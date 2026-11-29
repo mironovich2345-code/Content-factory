@@ -155,3 +155,37 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# ===== AI CONTENT FACTORY =====
+# Локальные секреты и токены — НИКОГДА не коммитить
+secrets/
+*.secret.json
+client_secret*.json
+*oauth-client*.json
+*-token.json
+token*.json
+*.pem
+*.key
+.env.local
+
+# Журнал операций, кеш озвучки, временные данные
+data/
+
+# Результаты рендера и медиа
+out/
+renders/
+*.mp4
+*.mov
+*.webm
+*.mp3
+*.wav
+!assets/**/*.mp3
+!assets/**/*.wav
+
+# Python
+python/.venv/
+__pycache__/
+*.pyc
+
+# Remotion
+.remotion/

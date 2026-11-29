@@ -1,0 +1,101 @@
+import type { Env } from '../config/env.js';
+import { BudgetGuard } from '../core/budget.js';
+import { HttpError, MissingConfigError } from '../core/errors.js';
+import { httpJson } from '../core/http.js';
+import type { Ledger } from '../core/ledger.js';
+import { registerSecret } from '../core/redact.js';
+import { estimateTavilyRub } from './pricing.js';
+import { type CheckResult, result } from './types.js';
+
+/**
+ * Адаптер Tavily (поиск трендов и фактов).
+ * Поиск расходует кредиты → проходит BudgetGuard. Проверка ключа — GET /usage (кредиты не тратит).
+ */
+
+export interface TavilySearchOptions {
+  query: string;
+  depth?: 'basic' | 'advanced';
+  maxResults?: number;
+  allowPaid: boolean;
+  videoId?: string;
+}
+
+export interface TavilyResult {
+  title: string;
+  url: string;
+  content: string;
+  score?: number;
+}
+
+export class TavilyAdapter {
+  constructor(
+    private readonly env: Env,
+    private readonly ledger: Ledger,
+    private readonly guard: BudgetGuard,
+  ) {
+    registerSecret(env.TAVILY_API_KEY);
+  }
+
+  private key(): string {
+    if (!this.env.TAVILY_API_KEY) throw new MissingConfigError(['TAVILY_API_KEY']);
+    return this.env.TAVILY_API_KEY;
+  }
+
+  async search(opts: TavilySearchOptions): Promise<TavilyResult[]> {
+    const key = this.key();
+    const depth = opts.depth ?? 'basic';
+    const credits = depth === 'advanced' ? 2 : 1;
+    const estimate = estimateTavilyRub(this.env, credits);
+    this.guard.authorize({
+      provider: 'tavily',
+      operation: `search.${depth}`,
+      estimatedCostRub: estimate,
+      explicitApproval: opts.allowPaid,
+      videoId: opts.videoId,
+    });
+    const res = await httpJson<{ results: TavilyResult[] }>({
+      url: 'https://api.tavily.com/search',
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}` },
+      body: { query: opts.query, search_depth: depth, max_results: Math.min(opts.maxResults ?? 5, 10) },
+      timeoutMs: this.env.TAVILY_TIMEOUT_MS,
+      retries: 0,
+      label: 'tavily.search',
+    });
+    this.ledger.record({
+      provider: 'tavily',
+      operation: `search.${depth}`,
+      status: 'ok',
+      paid: true,
+      units: { credits },
+      estimatedCostRub: estimate,
+      videoId: opts.videoId,
+    });
+    return res.data.results ?? [];
+  }
+
+  async check(): Promise<CheckResult> {
+    const name = 'Tavily API';
+    if (!this.env.TAVILY_API_KEY) return result(name, 'NOT_CONFIGURED', 'offline', 'не задан TAVILY_API_KEY');
+    try {
+      const res = await httpJson<Record<string, unknown>>({
+        url: 'https://api.tavily.com/usage',
+        headers: { Authorization: `Bearer ${this.key()}` },
+        timeoutMs: this.env.HTTP_TIMEOUT_MS,
+        label: 'tavily.usage',
+      });
+      this.ledger.record({ provider: 'tavily', operation: 'usage', status: 'ok', paid: false, estimatedCostRub: 0 });
+      return result(name, 'OK', 'real', 'ключ принят (GET /usage, кредиты не расходуются)', [
+        `ответ usage: ${JSON.stringify(res.data).slice(0, 300)}`,
+      ]);
+    } catch (e) {
+      if (e instanceof HttpError && (e.status === 401 || e.status === 403)) {
+        return result(name, 'FAIL', 'real', 'ключ отклонён (401/403)');
+      }
+      if (e instanceof HttpError && e.status === 404) {
+        return result(name, 'NOT_VERIFIED', 'real', 'эндпоинт /usage недоступен; ключ не проверен без платного поиска');
+      }
+      return result(name, 'FAIL', 'real', (e as Error).message);
+    }
+  }
+}

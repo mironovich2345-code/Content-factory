@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { InstagramAdapter } from '../src/adapters/instagram.js';
+import { PublishingDisabledError } from '../src/core/errors.js';
+import { assertPublishingAllowed, CURRENT_STAGE, publishingBlockReason, STAGES_ALLOWING_PUBLISHING } from '../src/core/publishing.js';
+import { testEnv } from './helpers.js';
+
+const sha = 'a'.repeat(64);
+const allOn = {
+  PUBLISHING_ENABLED: 'true',
+  INSTAGRAM_PUBLISH_ENABLED: 'true',
+  YOUTUBE_UPLOAD_ENABLED: 'true',
+  TELEGRAM_OWNER_ID: '111',
+};
+const approval = { videoId: 'v1', versionSha256: sha, approvedByTelegramId: '111', approvedAt: new Date().toISOString() };
+
+describe('запрет публикации', () => {
+  it('на CF-01 публикация запрещена кодом', () => {
+    expect(CURRENT_STAGE).toBe('CF-01');
+    expect(STAGES_ALLOWING_PUBLISHING).not.toContain('CF-01');
+  });
+
+  it('по умолчанию заблокировано', () => {
+    expect(() => assertPublishingAllowed(testEnv(), { platform: 'youtube', videoId: 'v1', fileSha256: sha })).toThrow(PublishingDisabledError);
+  });
+
+  it('на CF-01 заблокировано даже при всех включённых флагах и одобрении', () => {
+    const env = testEnv(allOn);
+    expect(publishingBlockReason(env, { platform: 'instagram', videoId: 'v1', fileSha256: sha, approval })).toMatch(/CF-01/);
+  });
+
+  it('на будущем этапе требуется одобрение именно этой версии владельцем', () => {
+    const env = testEnv(allOn);
+    const stage = 'CF-XX';
+    const allowed = ['CF-XX'];
+    const base = { platform: 'youtube' as const, videoId: 'v1', fileSha256: sha };
+    expect(publishingBlockReason(env, base, stage, allowed)).toMatch(/одобрения/);
+    expect(publishingBlockReason(env, { ...base, approval: { ...approval, versionSha256: 'b'.repeat(64) } }, stage, allowed)).toMatch(/другая версия/);
+    expect(publishingBlockReason(env, { ...base, approval: { ...approval, approvedByTelegramId: '999' } }, stage, allowed)).toMatch(/не владельцем/);
+    expect(publishingBlockReason(testEnv({ ...allOn, YOUTUBE_UPLOAD_ENABLED: 'false' }), { ...base, approval }, stage, allowed)).toMatch(/YOUTUBE_UPLOAD_ENABLED/);
+    expect(publishingBlockReason(env, { ...base, approval }, stage, allowed)).toBeUndefined();
+  });
+
+  it('Instagram publishReel отклоняется', async () => {
+    const ig = new InstagramAdapter(testEnv(allOn));
+    await expect(ig.publishReel({ videoId: 'v1', fileSha256: sha, approval })).rejects.toBeInstanceOf(PublishingDisabledError);
+  });
+});
