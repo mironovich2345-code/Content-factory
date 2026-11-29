@@ -6,282 +6,231 @@
 Целевой процесс: тренды → идеи → согласование → сценарий → раскадровка → озвучка → программная анимация →
 монтаж → согласование в Telegram → публикация → аналитика.
 
-> **Текущий этап: CF-01 — фундамент и интеграции.** Публикация запрещена в коде, платные запросы
-> выключены, движка анимации пока нет (есть только технический smoke-тест Remotion).
+> **Текущий этап: CF-01.1 — техническая приёмка и подключение интеграций.** Публикация запрещена в коде,
+> платные запросы выключены, движка анимации пока нет (есть только технический smoke-тест Remotion).
+
+---
+
+## Быстрый старт на Windows: мастер настройки
+
+Мастер сам проверит и при вашем согласии установит Node.js, Python и FFmpeg, затем попросит ключи
+(без отображения на экране), выбор OAuth JSON, авторизацию YouTube и подтверждение Telegram ID.
+После этого он запустит только бесплатные проверки и сохранит обезличенный отчёт.
+
+1. Скачайте проект: на странице репозитория **Code → Download ZIP**, распакуйте, например, в
+   `C:\Users\<вы>\Documents\content-factory`. Если Git уже установлен:
+   `git clone -b claude/cf01-foundation-voydqn https://github.com/mironovich2345-code/content-factory.git`.
+2. Откройте эту папку в Проводнике, кликните по адресной строке, введите `powershell` и нажмите Enter.
+3. Выполните одну команду:
+
+   ```powershell
+   .\setup.cmd
+   ```
+
+4. Отвечайте на вопросы мастера. Ключи вставляйте правым кликом или Ctrl+V и нажимайте Enter: символы на экране
+   не появятся, так и должно быть.
+
+Мастер можно запускать повторно. Существующие значения он показывает в замаскированном виде и меняет только
+после вашего «д». Если мастер установил Node.js, он попросит закрыть окно и снова выполнить `.\setup.cmd`.
+
+### Что делает мастер по шагам
+
+| Шаг | Действие | Где хранится результат |
+|---|---|---|
+| 1 | Проверка Node.js 20.11+, Python 3.10+, FFmpeg, Git | — |
+| 2 | Установка недостающего через `winget` — только после вашего «д»; `npm ci`; Python-окружение с `yandex-ai-studio-sdk` | `node_modules\`, `python\.venv\` |
+| 3 | Создание `.env` из шаблона (существующий не перезаписывается) | `.env` |
+| 4 | Ввод ключей без отображения: SpeechKit, ID каталога, Instagram, Telegram, OpenAI, Tavily | `.env` |
+| 5 | Выбор скачанного OAuth JSON в стандартном окне Windows; проверка типа «Desktop app» | `secrets\youtube-oauth-client.json` |
+| 6–7 | Авторизация YouTube в браузере и проверка, что выбран канал `UCg2ZExnaILzh-tX7nOXObKw` | `secrets\youtube-token.json` |
+| 8 | Telegram ID: вы отправляете боту одноразовый код, мастер находит отправителя через `getUpdates` и спрашивает «Это вы?» | `.env` (`TELEGRAM_OWNER_ID`) |
+| 9 | Бесплатные проверки всех интеграций | — |
+| 10 | Обезличенный отчёт без ключей, ID и путей профиля | `data\reports\setup-report-*.md` |
+
+`.env`, `secrets\` и `data\` исключены из Git. Ключи не попадают в историю PowerShell: их читает
+мастер на Node.js в режиме без эха, а не командная строка.
 
 ---
 
 ## Содержание
 
-1. [Что умеет CF-01](#что-умеет-cf-01)
+1. [Что умеет проект](#что-умеет-проект)
 2. [Структура проекта](#структура-проекта)
-3. [Пошаговая установка на Windows](#пошаговая-установка-на-windows)
-4. [Добавление секретов](#добавление-секретов-локально)
-5. [Команды](#команды)
-6. [Безопасность и экономика](#безопасность-и-экономика)
-7. [Переменные окружения](#переменные-окружения)
-8. [Известные ограничения](#известные-ограничения)
+3. [Ручная установка на Windows](#ручная-установка-на-windows-без-мастера)
+4. [Команды](#команды)
+5. [Безопасность и экономика](#безопасность-и-экономика)
+6. [Известные ограничения](#известные-ограничения)
 
----
-
-## Что умеет CF-01
+## Что умеет проект
 
 | Модуль | Что сделано |
 |---|---|
-| `doctor` | Проверка окружения **без сети и без расходов**: Node, npm-пакеты, FFmpeg/ffprobe, Remotion, Python + SDK, Git-гигиена, наличие и формат ключей, флаги публикации, бюджет |
-| `check` | **Реальные** read-only запросы к API (только бесплатные эндпоинты); явная пометка «реальный запрос» / «без сети» |
-| Yandex SpeechKit | Адаптер через официальный `yandex-ai-studio-sdk` (Python): vasily / sales / MP3 / LUFS, таймаут, кеш одинаковых запросов, учёт стоимости |
-| Instagram | Чтение профиля и квоты публикаций (Graph API v27.0). Публикация заблокирована |
-| YouTube | OAuth через браузер (loopback 127.0.0.1 + PKCE), хранение refresh token, **проверка Channel ID**, чтение канала и Analytics. Загрузка заблокирована |
-| Telegram | `getMe`, безопасное определение ID владельца, allowlist. Отправка сообщений выключена |
-| OpenAI / Tavily | Независимые адаптеры; генерация/поиск только через контроль бюджета, без автоповторов POST |
-| Расходы | Журнал операций (JSONL), лимиты на операцию/день/месяц, общий выключатель платных операций |
-| Сценарий | JSON-схема мультфильма (`schemas/scenario.schema.json`) + валидатор, проверки маркировки рекламы (38-ФЗ) |
+| `setup` | Мастер настройки (см. выше) |
+| `doctor` | Проверка окружения **без сети и без расходов** |
+| `check` | **Реальные** read-only запросы к API (только бесплатные эндпоинты) с пометкой «реальный запрос» / «без сети» |
+| Yandex SpeechKit | Официальный `yandex-ai-studio-sdk`: vasily / sales / MP3 / LUFS. Тариф livetts 0,25 ₽ за блок 250 символов в каждом запросе. Проверка длины и продолжительности, деление длинного текста по смыслу, склейка через FFmpeg, кеш |
+| Instagram | Чтение профиля и квоты. Публикация заблокирована; **реклама в Instagram запрещена политикой в коде** |
+| YouTube | OAuth через браузер (loopback + PKCE), проверка Channel ID, предупреждение об истечении авторизации. Запись заблокирована |
+| Telegram | `getMe`, ID владельца по одноразовому коду, allowlist. Отправка сообщений выключена |
+| OpenAI / Tavily | Платные вызовы только через резерв бюджета; повтор того же запроса блокируется |
+| Расходы | Резерв до отправки, межпроцессная блокировка, неопределённые исходы, аварийный стоп, сверка с биллингом |
+| Сценарий | JSON-схема мультфильма + валидатор с проверками маркировки рекламы (38-ФЗ) |
 
 ## Структура проекта
 
 ```
 content-factory/
+├─ setup.cmd                     # ← запуск мастера настройки на Windows
+├─ scripts/setup/setup.ps1       # шаги 1–2 мастера (проверка/установка программ)
 ├─ src/
-│  ├─ config/env.ts              # чтение .env, значения по умолчанию, флаги (всё опасное = false)
+│  ├─ config/                    # env.ts (значения по умолчанию), envFile.ts (безопасная правка .env)
 │  ├─ core/
-│  │  ├─ http.ts                 # fetch с таймаутом и ограниченными повторами (POST — без повторов)
-│  │  ├─ redact.ts, logger.ts    # маскирование секретов во всех выводах
-│  │  ├─ ledger.ts               # журнал операций и расходов (data/ledger/operations.jsonl)
-│  │  ├─ budget.ts               # BudgetGuard: разрешение на каждую платную операцию
-│  │  ├─ cache.ts                # файловый кеш (озвучка)
-│  │  └─ publishing.ts           # политика публикации (CF-01: запрещено в коде)
+│  │  ├─ budget.ts               # резервы, лимиты, аварийный стоп, классификация ошибок
+│  │  ├─ ledger.ts               # журнал (JSONL) + межпроцессная блокировка
+│  │  ├─ publishing.ts           # запрет публикации на CF-01 + политика рекламы по площадкам
+│  │  ├─ audio.ts                # склейка MP3 и длительность (FFmpeg)
+│  │  ├─ http.ts, redact.ts, cache.ts, logger.ts, errors.ts
 │  ├─ adapters/
-│  │  ├─ speechkit/              # SpeechKit: адаптер + транспорт через Python SDK
-│  │  ├─ youtube/                # OAuth, хранилище токена, защита канала, Data/Analytics API
+│  │  ├─ speechkit/              # адаптер, деление текста, Python-транспорт
+│  │  ├─ youtube/                # OAuth, токен и срок его действия, защита канала
 │  │  ├─ instagram.ts, telegram.ts, openai.ts, tavily.ts, pricing.ts
-│  ├─ schema/scenario.ts         # Zod-схема сценария (источник истины)
-│  ├─ cli/                       # команды doctor, check, youtube:auth, telegram:whoami, costs, scenario:validate
-│  └─ video/                     # Remotion smoke-композиция (не движок анимации)
-├─ python/
-│  ├─ speechkit_worker.py        # воркер синтеза через yandex-ai-studio-sdk
-│  └─ requirements.txt
-├─ schemas/scenario.schema.json  # сгенерированная JSON Schema (draft 2020-12)
-├─ examples/scenario.example.json
-├─ scripts/                      # генерация схемы, сканер секретов, smoke Remotion
-├─ tests/                        # unit- и mock-тесты (vitest)
-├─ docs/CF-01-REPORT.md          # отчёт по этапу CF-01
-├─ secrets/                      # (создаётся вами, в .gitignore) OAuth JSON и токены
-├─ data/                         # (в .gitignore) журнал расходов, кеш озвучки
-└─ out/                          # (в .gitignore) результаты рендера
+│  ├─ schema/scenario.ts         # схема сценария (источник истины)
+│  ├─ cli/                       # команды и мастер (commands/setupWizard.ts, prompt.ts)
+│  └─ video/                     # Remotion smoke-композиция
+├─ python/                       # воркер SpeechKit + requirements.txt
+├─ schemas/ examples/ tests/ docs/
+├─ secrets/  data/  out/         # создаются локально, исключены из Git
 ```
 
----
-
-## Пошаговая установка на Windows
+## Ручная установка на Windows (без мастера)
 
 Все команды выполняются в **PowerShell** из папки проекта.
 
-### 1. Установите программы (один раз)
-
-Откройте PowerShell и выполните (или скачайте установщики с официальных сайтов):
-
 ```powershell
-winget install OpenJS.NodeJS.LTS      # Node.js 22 LTS (нужно ≥ 20.11)
+winget install OpenJS.NodeJS.LTS
+winget install Python.Python.3.12
+winget install Gyan.FFmpeg
 winget install Git.Git
-winget install Python.Python.3.12     # Python 3.10+; при ручной установке отметьте «Add python.exe to PATH»
-winget install Gyan.FFmpeg            # FFmpeg + ffprobe
-```
-
-**Закройте и заново откройте PowerShell**, затем проверьте:
-
-```powershell
-node -v; npm -v; git --version; py --version; ffmpeg -version
-```
-
-> Если PowerShell пишет, что выполнение скриптов `npm.ps1` запрещено, выполните один раз:
-> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (или используйте `npm.cmd` вместо `npm`).
-
-### 2. Получите код
-
-```powershell
-cd $HOME\Documents
-git clone https://github.com/mironovich2345-code/content-factory.git
-cd content-factory
-git checkout claude/cf01-foundation-voydqn
-```
-
-### 3. Установите зависимости Node.js
-
-```powershell
-npm install
-```
-
-### 4. Python и SDK SpeechKit
-
-```powershell
+# закройте и снова откройте PowerShell
+npm.cmd ci
 py -3.12 -m venv python\.venv
 python\.venv\Scripts\python.exe -m pip install -r python\requirements.txt
-```
-
-Проект сам найдёт `python\.venv\Scripts\python.exe`. Другой путь можно задать в `.env` через `PYTHON_BIN`.
-
-### 5. Создайте `.env`
-
-```powershell
 Copy-Item .env.example .env
-notepad .env
+notepad .env                      # впишите ключи; файл не попадает в Git
+npm.cmd run doctor
+npm.cmd run youtube:auth          # OAuth JSON предварительно положите в secrets\youtube-oauth-client.json
+npm.cmd run telegram:whoami
+npm.cmd run check
 ```
 
-Заполните значения по разделу [«Добавление секретов»](#добавление-секретов-локально). Сохраните файл.
+`npm.cmd` вместо `npm` работает даже при запрете выполнения скриптов `npm.ps1` политикой PowerShell.
 
-### 6. Проверка окружения (без сети и без расходов)
+### Проверки интеграций
 
-```powershell
-npm run doctor
-```
+| Интеграция | Запрос | Стоимость | Статус без реального запроса |
+|---|---|---|---|
+| Telegram | `getMe`, `getWebhookInfo` | бесплатно | — |
+| Instagram | профиль + `content_publishing_limit` | бесплатно | — |
+| YouTube | `channels.list?mine=true` (1 ед. квоты) + Analytics | бесплатно | — |
+| OpenAI | `GET /v1/models` | бесплатно | — |
+| Tavily | `GET /usage` | кредиты не расходуются | — |
+| SpeechKit | бесплатного проверочного запроса **нет** | 1 запрос = 0,25 ₽ | **«требуется платный тест»** |
 
-Ожидаемо: все строки `[ OK ]` или `[ -- ]` (не настроено). `[FAIL]` нужно исправить.
-
-### 7. Авторизация YouTube
-
-1. Скачайте OAuth JSON клиента **«Content Factory YouTube»** (тип *Desktop app*) в Google Cloud Console →
-   *APIs & Services → Credentials*.
-2. Создайте папку `secrets` в корне проекта и сохраните файл как `secrets\youtube-oauth-client.json`.
-3. Выполните:
-
-   ```powershell
-   npm run youtube:auth
-   ```
-
-4. Откроется браузер. Войдите тестовым пользователем. Если Google предложит выбрать канал или аккаунт бренда,
-   выберите **Gena**. Приложение в режиме Testing покажет предупреждение «Google hasn't verified this app»:
-   нажмите *Continue*.
-5. Скрипт проверит ID канала. Если авторизован не `UCg2ZExnaILzh-tX7nOXObKw`, токен **не будет сохранён**,
-   а операции записи будут запрещены.
-
-Токен сохраняется в `secrets\youtube-token.json`. **В режиме Testing refresh token живёт около 7 дней**:
-когда `check youtube` покажет `invalid_grant`, повторите шаг 3.
-
-### 8. Определение Telegram ID владельца
-
-1. Впишите в `.env` только `TELEGRAM_BOT_TOKEN`.
-2. В Telegram откройте своего бота и отправьте ему `/start` из **личного** чата.
-3. Выполните:
-
-   ```powershell
-   npm run telegram:whoami
-   ```
-
-   Бот ничего не отправляет. Команда покажет ID отправителей последних сообщений.
-4. Сверьте имя и время со своим сообщением и впишите **свой** ID в `.env`: `TELEGRAM_OWNER_ID=123456789`.
-
-### 9. Реальные проверки интеграций
+Платный тест SpeechKit выполняется только по вашему решению:
 
 ```powershell
-npm run check                    # все интеграции
-npm run check -- telegram youtube
-```
-
-Все проверки — только чтение и бесплатные запросы:
-
-| Интеграция | Запрос | Стоимость |
-|---|---|---|
-| Telegram | `getMe`, `getWebhookInfo` | бесплатно |
-| Instagram | профиль + `content_publishing_limit` | бесплатно |
-| YouTube | `channels.list?mine=true` (1 ед. квоты) + Analytics `reports` | бесплатно (квота) |
-| OpenAI | `GET /v1/models` | бесплатно |
-| Tavily | `GET /usage` | кредиты не расходуются |
-| SpeechKit | только импорт SDK и наличие ключей | бесплатно; статус «не подтверждено» |
-
-**SpeechKit:** у API синтеза нет бесплатного запроса для проверки ключа. Реальная проверка — платный синтез
-одной фразы (~35 символов, доли копейки). Только после вашего решения:
-
-```powershell
-# в .env: PAID_OPERATIONS_ALLOWED=true и YANDEX_TTS_PRICE_RUB_PER_1M_CHARS=<тариф из прайса>
-npm run check -- speechkit --paid-test
+# в .env временно: PAID_OPERATIONS_ALLOWED=true
+npm.cmd run check -- speechkit --paid-test
 # после проверки верните PAID_OPERATIONS_ALLOWED=false
 ```
-
-### 10. Проверка Remotion (рендер одного кадра)
-
-```powershell
-npm run remotion:smoke
-```
-
-При первом запуске Remotion скачает Chrome Headless Shell (бесплатно). Результат: `out\smoke\smoke-frame.png`.
-
----
-
-## Добавление секретов локально
-
-Секреты хранятся **только** в `.env` и `secrets\` на вашем компьютере. Обе папки/файла исключены из Git.
-Не отправляйте ключи в чат, issue, PR и на скриншоты.
-
-| Переменная | Где взять |
-|---|---|
-| `YANDEX_SPEECHKIT_API_KEY` | Yandex Cloud → сервисный аккаунт → API-ключ (уже создан вами) |
-| `YANDEX_FOLDER_ID` | Yandex Cloud → ID каталога (вида `b1g…`) |
-| `YANDEX_TTS_PRICE_RUB_PER_1M_CHARS` | Прайс SpeechKit (синтез, API v3), ₽ за 1 млн символов |
-| `INSTAGRAM_ACCESS_TOKEN` | System User Access Token из Meta Business Settings (уже получен) |
-| `TELEGRAM_BOT_TOKEN` | @BotFather → ваш бот → API Token |
-| `TELEGRAM_OWNER_ID` | `npm run telegram:whoami` |
-| `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_PRICE_*` | platform.openai.com → API keys; модель и тариф выбираете вы |
-| `TAVILY_API_KEY`, `TAVILY_PRICE_USD_PER_CREDIT` | app.tavily.com |
-| `USD_RUB_RATE` | Текущий курс (для пересчёта расходов OpenAI/Tavily) |
-| `secrets\youtube-oauth-client.json` | Google Cloud Console → Credentials → OAuth client (Desktop) → Download JSON |
-
-Рекомендации для Windows: держите проект в своём профиле (`C:\Users\<вы>\…`), включите BitLocker на диске.
-Если ключ мог утечь, сразу отзовите и перевыпустите его.
 
 ## Команды
 
 | Команда | Назначение |
 |---|---|
+| `.\setup.cmd` | мастер настройки (Windows) |
+| `npm run setup` | мастер без шагов 1–2 (если программы уже установлены) |
 | `npm run doctor` | диагностика без сети |
 | `npm run check [-- <интеграции>]` | реальные read-only проверки |
 | `npm run youtube:auth` | OAuth YouTube в браузере |
 | `npm run telegram:whoami` | показать ID отправителей сообщений боту |
-| `npm run costs` | сводка журнала расходов |
+| `npm run costs` | журнал расходов, резервы, требующие сверки, аварийный стоп |
+| `npm run cf -- costs:resolve <id> --actual <₽>` | сверить неопределённый резерв с биллингом |
+| `npm run cf -- budget:unlock --confirm` | снять аварийный стоп после разбора причины |
 | `npm run scenario:validate -- <file>` | проверить сценарий и оценить стоимость озвучки |
 | `npm run schema:generate` | пересобрать `schemas/scenario.schema.json` |
 | `npm run remotion:smoke` | рендер тестового кадра |
-| `npm run remotion:studio` | Remotion Studio (просмотр композиции) |
 | `npm run lint` / `typecheck` / `test` | качество кода |
 | `npm run secrets:scan` | поиск секретов в файлах Git и во всей истории |
 | `npm run verify` | lint + typecheck + test + secrets:scan |
 
 ## Безопасность и экономика
 
-**Публикация** защищена четырьмя уровнями (`src/core/publishing.ts`):
+### Публикация
 
+Защищена уровнями (`src/core/publishing.ts`):
+
+0. **Политика рекламы по площадкам.** В Instagram рекламные публикации запрещены всегда. ERID, рекламодатель и
+   пометка «Реклама» этот запрет не снимают, переменной окружения для него нет. Изменение возможно только
+   отдельным решением владельца после консультации юриста.
 1. Этап проекта: на CF-01 публикация запрещена **в коде**, независимо от `.env`.
 2. `PUBLISHING_ENABLED=true`.
 3. Флаг платформы (`INSTAGRAM_PUBLISH_ENABLED`, `YOUTUBE_UPLOAD_ENABLED`).
-4. Одобрение владельцем **конкретной версии** ролика: sha256 файла + Telegram ID из allowlist.
+4. Одобрение владельцем **конкретной версии** ролика (sha256 файла + Telegram ID из allowlist).
 
-Для YouTube дополнительно: запись невозможна без подтверждения, что авторизован канал `YOUTUBE_CHANNEL_ID`.
+Для YouTube запись дополнительно невозможна без подтверждения, что авторизован канал `UCg2ZExnaILzh-tX7nOXObKw`.
 
-**Платные операции** (`src/core/budget.ts`):
+### Платные операции (`src/core/budget.ts`)
 
-- общий выключатель `PAID_OPERATIONS_ALLOWED=false`;
-- даже при `true` каждый вызов требует явного `--allow-paid` / `allowPaid: true`;
-- лимиты на операцию, день и месяц (по умолчанию 5 / 50 / 300 ₽);
-- если тариф не задан, стоимость неизвестна, и операция блокируется;
-- платные POST-запросы не повторяются автоматически;
-- одинаковые запросы озвучки берутся из кеша и не оплачиваются повторно;
-- каждая операция пишется в `data/ledger/operations.jsonl`, включая заблокированные.
+- Общий выключатель `PAID_OPERATIONS_ALLOWED=false`. При `true` каждый вызов ещё требует явного `--allow-paid`.
+- Лимиты: 5 ₽ на операцию, 50 ₽ в день, 300 ₽ в месяц.
+- **Резерв до отправки.** Максимальная оценка стоимости записывается в журнал под межпроцессной блокировкой.
+  Два параллельных запуска не могут потратить один и тот же остаток.
+- **Неопределённый исход** (таймаут, обрыв, 5xx): сумма резерва остаётся занятой, пока вы не сверите её с
+  биллингом (`costs:resolve`). Отказ API с кодом 4xx освобождает резерв.
+- **Перезапуск:** незавершённые резервы восстанавливаются из журнала и продолжают учитываться.
+- **Повтор того же материала** (тот же текст озвучки или тот же запрос к OpenAI/Tavily) блокируется, пока
+  предыдущий выполняется, а после оплаты — без явного `allowDuplicate`. Одинаковая озвучка берётся из кеша бесплатно.
+- **Факт дороже резерва** (более чем на 10%), выше лимита операции или сверх дневного/месячного лимита —
+  срабатывает **аварийный стоп** всех платных операций до `budget:unlock --confirm`.
+- Платные POST-запросы автоматически не повторяются.
 
-Целевая себестоимость ролика — до 5 ₽. Это гипотеза: она будет проверена на CF-02+ по журналу расходов.
+### Тарификация SpeechKit
 
-**Telegram:** административные действия доступны только ID из `TELEGRAM_OWNER_ID`. Отправка сообщений
-выключена (`TELEGRAM_SEND_ENABLED=false`) и даже при включении возможна только владельцу.
+По [официальному прайсу](https://aistudio.yandex.ru/ru/docs/speechkit/pricing): модель livetts в API v3 стоит
+**0,25 ₽ за единицу тарификации**. Единица — блок до 250 символов, считается **в каждом запросе отдельно**,
+с округлением вверх:
 
-## Переменные окружения
+| Текст запроса | Единиц | Стоимость |
+|---|---|---|
+| 1–250 символов | 1 | 0,25 ₽ |
+| 251–500 символов | 2 | 0,50 ₽ |
+| три запроса по 20 символов | 3 | 0,75 ₽ |
 
-Полный список с комментариями — в [`.env.example`](.env.example).
+Поэтому длинный текст делится по предложениям (затем по частям предложения и словам), а фрагменты плотно
+упаковываются до 250 символов. Каждый фрагмент — отдельный запрос со своим резервом и стоимостью, затем аудио
+склеивается через FFmpeg. Перед началом проверяется, что вся озвучка помещается в дневной и месячный лимит.
+Если не помещается, не отправляется ни один запрос.
+
+Целевая себестоимость ролика до 5 ₽ — гипотеза. Пример: 20-секундный ролик ≈ 3 реплики ≈ 0,75 ₽ за озвучку.
+
+### Telegram
+
+Административные действия доступны только ID из `TELEGRAM_OWNER_ID`. Отправка сообщений выключена
+(`TELEGRAM_SEND_ENABLED=false`), а при включении возможна только владельцу. Мастер не меняет настройки бота:
+webhook и список `allowed_updates` он не трогает.
 
 ## Известные ограничения
 
 Подробно — в [`docs/CF-01-REPORT.md`](docs/CF-01-REPORT.md). Главное:
 
-- YouTube в режиме Testing: refresh token живёт около 7 дней. Видео, загруженные через API непроверенного
-  проекта, Google блокирует в режиме «Приватный доступ» до прохождения аудита.
-- Instagram: приложение Meta в режиме разработки, компания не верифицирована. Реклама в Instagram
-  ограничена законодательством РФ; рекламные ролики требуют юридической проверки до публикации.
-- Тарифы SpeechKit/OpenAI/Tavily не зашиты в код: их вводит владелец. Без тарифов платные операции заблокированы.
+- **YouTube, OAuth в режиме Testing:** refresh token действует 7 дней. За сутки до истечения `doctor`/`check`
+  предупредят, после истечения попросят снова выполнить `npm run youtube:auth`.
+- **YouTube, непроверенный API-проект:** по журналу изменений Google от 02.11.2026 видео, загруженные такими
+  проектами, больше не ограничиваются исключительно приватным режимом
+  ([revision history](https://developers.google.com/youtube/data/revision_history),
+  [videos.insert](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert),
+  [quota & compliance audits](https://developers.google.com/youtube/data/guides/quota_and_compliance_audits)).
+  Квоты и аудит соответствия по-прежнему актуальны. На CF-01 загрузка запрещена.
+- **Instagram:** приложение Meta в режиме разработки, компания не верифицирована. Реклама на площадке запрещена политикой проекта.
+- Тарифы OpenAI/Tavily и курс USD/RUB вводит владелец. Без них платные операции этих сервисов заблокированы.

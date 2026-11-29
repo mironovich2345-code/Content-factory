@@ -53,3 +53,38 @@ export function tokenAgeDays(token: StoredToken, now = new Date()): number {
 }
 
 export const TESTING_MODE_REFRESH_TTL_DAYS = 7;
+
+export interface TokenExpiryInfo {
+  /** Ориентировочная дата истечения (только для режима Testing). */
+  expiresAt?: Date;
+  daysLeft?: number;
+  expired: boolean;
+  /** Пора переавторизоваться (осталось меньше суток или уже истёк). */
+  renewSoon: boolean;
+  message: string;
+}
+
+/**
+ * Понятное уведомление об истечении авторизации YouTube.
+ * В режиме Testing Google выдаёт refresh token сроком 7 дней (External, Testing).
+ */
+export function tokenExpiryInfo(token: StoredToken, now = new Date()): TokenExpiryInfo {
+  if (!token.testingMode) {
+    return { expired: false, renewSoon: false, message: 'режим Production: срок жизни refresh token не ограничен 7 днями' };
+  }
+  const expiresAt = new Date(new Date(token.obtainedAt).getTime() + TESTING_MODE_REFRESH_TTL_DAYS * 86_400_000);
+  const daysLeft = (expiresAt.getTime() - now.getTime()) / 86_400_000;
+  const date = expiresAt.toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+  if (daysLeft <= 0) {
+    return { expiresAt, daysLeft, expired: true, renewSoon: true, message: `авторизация YouTube истекла ${date}. Выполните: npm run youtube:auth` };
+  }
+  const renewSoon = daysLeft < 1;
+  const left = daysLeft >= 1 ? `${Math.floor(daysLeft)} дн.` : `${Math.max(1, Math.round(daysLeft * 24))} ч`;
+  return {
+    expiresAt,
+    daysLeft,
+    expired: false,
+    renewSoon,
+    message: `авторизация YouTube действует ещё ~${left} (до ${date}, режим Testing)${renewSoon ? '. Скоро потребуется npm run youtube:auth' : ''}`,
+  };
+}

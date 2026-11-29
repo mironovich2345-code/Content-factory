@@ -66,8 +66,47 @@ describe('OpenAI (mock)', () => {
     m.restore();
     const fail = mockFetch(() => [500, {}]);
     restore = fail.restore;
-    await expect(ai.generate({ instructions: 'i', input: 'x', allowPaid: true })).rejects.toThrow();
+    await expect(ai.generate({ instructions: 'i', input: 'другой текст', allowPaid: true })).rejects.toThrow();
     expect(fail.calls.length).toBe(1);
+    // 500 → исход неизвестен: резерв остаётся занятым до сверки
+    expect(ledger.needsReconciliation()).toHaveLength(1);
+  });
+
+  it('повторная генерация того же материала блокируется без allowDuplicate', async () => {
+    const m = mockFetch(() => [200, { id: 'r1', output_text: 'ok', usage: { input_tokens: 10, output_tokens: 10 } }]);
+    restore = m.restore;
+    const env = testEnv(paidEnv);
+    const { ledger, guard } = ctxFor(env);
+    const ai = new OpenAiAdapter(env, ledger, guard);
+    await ai.generate({ instructions: 'i', input: 'x', allowPaid: true });
+    await expect(ai.generate({ instructions: 'i', input: 'x', allowPaid: true })).rejects.toThrow(/уже был оплачен/);
+    expect(m.calls.length).toBe(1);
+    await ai.generate({ instructions: 'i', input: 'x', allowPaid: true, allowDuplicate: true });
+    expect(m.calls.length).toBe(2);
+  });
+
+  it('резерв записан до отправки запроса; 401 освобождает резерв', async () => {
+    const env = testEnv(paidEnv);
+    const { ledger, guard } = ctxFor(env);
+    let statusAtSend: string | undefined;
+    const m = mockFetch(() => {
+      statusAtSend = ledger.readAll().at(-1)?.status;
+      return [401, { error: 'bad key' }];
+    });
+    restore = m.restore;
+    await expect(new OpenAiAdapter(env, ledger, guard).generate({ instructions: 'i', input: 'x', allowPaid: true })).rejects.toThrow();
+    expect(statusAtSend).toBe('reserved');
+    expect(ledger.spentRub()).toBe(0);
+  });
+
+  it('фактическая стоимость выше резерва → аварийный стоп', async () => {
+    // usage сильно больше оценки (оценка по max_output_tokens=2000)
+    const m = mockFetch(() => [200, { id: 'r', output_text: 'x', usage: { input_tokens: 2_000_000, output_tokens: 10 } }]);
+    restore = m.restore;
+    const env = testEnv(paidEnv);
+    const { ledger, guard } = ctxFor(env);
+    await new OpenAiAdapter(env, ledger, guard).generate({ instructions: 'i', input: 'x', allowPaid: true });
+    expect(ledger.breakerState().tripped).toBe(true);
   });
 });
 

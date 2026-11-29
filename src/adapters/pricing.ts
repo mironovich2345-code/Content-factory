@@ -2,8 +2,8 @@ import type { Env } from '../config/env.js';
 
 /**
  * Оценка стоимости платных операций в рублях.
- * Все тарифы задаются в .env владельцем по актуальным прайсам.
- * Если тариф не задан — возвращается NaN, и BudgetGuard блокирует операцию.
+ * Тарифы OpenAI/Tavily задаются владельцем; если тариф не задан — возвращается NaN,
+ * и BudgetGuard блокирует операцию.
  */
 
 export function usdToRub(env: Env, usd: number): number {
@@ -40,12 +40,35 @@ export function estimateTavilyRub(env: Env, credits: number): number {
   return usdToRub(env, credits * env.TAVILY_PRICE_USD_PER_CREDIT);
 }
 
-/** Тарифицируемые символы SpeechKit (с учётом возможного минимума на запрос). */
-export function speechkitBillableChars(env: Env, text: string): number {
-  return Math.max([...text].length, env.YANDEX_TTS_MIN_BILLABLE_CHARS);
+// ---------------- Yandex SpeechKit ----------------
+
+/** Число символов так, как его видит провайдер: кодовые точки Unicode, включая пробелы и знаки. */
+export function speechkitChars(text: string): number {
+  return [...text].length;
 }
 
-export function estimateSpeechkitRub(env: Env, text: string): number {
-  if (env.YANDEX_TTS_PRICE_RUB_PER_1M_CHARS === undefined) return Number.NaN;
-  return (speechkitBillableChars(env, text) * env.YANDEX_TTS_PRICE_RUB_PER_1M_CHARS) / 1_000_000;
+/**
+ * Единицы тарификации ОДНОГО запроса: блоки по YANDEX_TTS_UNIT_CHARS символов,
+ * округление вверх, минимум одна единица за непустой запрос.
+ * Пример при блоке 250: 1 симв. → 1 ед., 250 → 1 ед., 251 → 2 ед.
+ */
+export function speechkitBillingUnits(env: Env, text: string): number {
+  const chars = speechkitChars(text);
+  if (chars === 0) return 0;
+  return Math.max(1, Math.ceil(chars / env.YANDEX_TTS_UNIT_CHARS));
+}
+
+/** Стоимость одного запроса синтеза. */
+export function estimateSpeechkitRequestRub(env: Env, text: string): number {
+  return speechkitBillingUnits(env, text) * env.YANDEX_TTS_PRICE_RUB_PER_UNIT;
+}
+
+/** Стоимость серии запросов: каждый запрос тарифицируется отдельно. */
+export function estimateSpeechkitRequestsRub(env: Env, requests: string[]): number {
+  return requests.reduce((sum, t) => sum + estimateSpeechkitRequestRub(env, t), 0);
+}
+
+/** Оценка продолжительности речи в секундах. */
+export function estimateSpeechSeconds(env: Env, text: string, speed = env.YANDEX_TTS_SPEED): number {
+  return speechkitChars(text) / (env.YANDEX_TTS_CHARS_PER_SECOND * Math.max(speed, 0.1));
 }

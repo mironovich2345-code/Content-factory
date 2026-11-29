@@ -1,5 +1,6 @@
 import type { Env } from '../config/env.js';
 import { BudgetGuard } from '../core/budget.js';
+import { stableHash } from '../core/cache.js';
 import { HttpError, MissingConfigError } from '../core/errors.js';
 import { httpJson } from '../core/http.js';
 import type { Ledger } from '../core/ledger.js';
@@ -17,6 +18,7 @@ export interface TavilySearchOptions {
   depth?: 'basic' | 'advanced';
   maxResults?: number;
   allowPaid: boolean;
+  allowDuplicate?: boolean;
   videoId?: string;
 }
 
@@ -46,31 +48,33 @@ export class TavilyAdapter {
     const depth = opts.depth ?? 'basic';
     const credits = depth === 'advanced' ? 2 : 1;
     const estimate = estimateTavilyRub(this.env, credits);
-    this.guard.authorize({
+    const body = { query: opts.query, search_depth: depth, max_results: Math.min(opts.maxResults ?? 5, 10) };
+    const reservation = await this.guard.reserve({
       provider: 'tavily',
       operation: `search.${depth}`,
       estimatedCostRub: estimate,
       explicitApproval: opts.allowPaid,
+      idempotencyKey: stableHash({ provider: 'tavily', body }),
+      allowDuplicate: opts.allowDuplicate,
       videoId: opts.videoId,
     });
-    const res = await httpJson<{ results: TavilyResult[] }>({
-      url: 'https://api.tavily.com/search',
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}` },
-      body: { query: opts.query, search_depth: depth, max_results: Math.min(opts.maxResults ?? 5, 10) },
-      timeoutMs: this.env.TAVILY_TIMEOUT_MS,
-      retries: 0,
-      label: 'tavily.search',
-    });
-    this.ledger.record({
-      provider: 'tavily',
-      operation: `search.${depth}`,
-      status: 'ok',
-      paid: true,
-      units: { credits },
-      estimatedCostRub: estimate,
-      videoId: opts.videoId,
-    });
+    let res;
+    try {
+      res = await httpJson<{ results: TavilyResult[]; usage?: { credits?: number } }>({
+        url: 'https://api.tavily.com/search',
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}` },
+        body: { ...body, include_usage: true },
+        timeoutMs: this.env.TAVILY_TIMEOUT_MS,
+        retries: 0,
+        label: 'tavily.search',
+      });
+    } catch (e) {
+      reservation.fail(e);
+      throw e;
+    }
+    const usedCredits = res.data.usage?.credits ?? credits;
+    reservation.settle(estimateTavilyRub(this.env, usedCredits), { credits: usedCredits });
     return res.data.results ?? [];
   }
 

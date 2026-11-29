@@ -7,6 +7,7 @@ const icon: Record<CheckStatus, string> = {
   FAIL: '[FAIL]',
   NOT_CONFIGURED: '[ -- ]',
   NOT_VERIFIED: '[ ?? ]',
+  PAID_TEST_REQUIRED: '[ $$ ]',
 };
 
 export function printResults(title: string, results: CheckResult[]): void {
@@ -17,9 +18,9 @@ export function printResults(title: string, results: CheckResult[]): void {
   }
   const count = (s: CheckStatus) => results.filter((r) => r.status === s).length;
   console.log(
-    `\nИтого: OK ${count('OK')}, WARN ${count('WARN')}, FAIL ${count('FAIL')}, не настроено ${count('NOT_CONFIGURED')}, не подтверждено ${count('NOT_VERIFIED')}`,
+    `\nИтого: OK ${count('OK')}, WARN ${count('WARN')}, FAIL ${count('FAIL')}, не настроено ${count('NOT_CONFIGURED')}, не подтверждено ${count('NOT_VERIFIED')}, требуется платный тест ${count('PAID_TEST_REQUIRED')}`,
   );
-  console.log('Легенда: [ -- ] не настроено (нет ключа), [ ?? ] не подтверждено реальным запросом.');
+  console.log('Легенда: [ -- ] не настроено (нет ключа), [ ?? ] не подтверждено реальным запросом, [ $$ ] требуется платный тест (бесплатной проверки нет).');
 }
 
 export function exitCodeFor(results: CheckResult[]): number {

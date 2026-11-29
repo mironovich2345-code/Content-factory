@@ -9,6 +9,7 @@
   },
   "scripts": {
     "cf": "tsx src/cli/index.ts",
+    "setup": "tsx src/cli/index.ts setup",
     "doctor": "tsx src/cli/index.ts doctor",
     "check": "tsx src/cli/index.ts check",
     "youtube:auth": "tsx src/cli/index.ts youtube:auth",

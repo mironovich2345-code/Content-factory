@@ -71,7 +71,8 @@ def synthesize(req: dict) -> dict:
 
 def main() -> int:
     try:
-        req = json.loads(sys.stdin.read() or "{}")
+        # lstrip BOM: Windows PowerShell 5.1 может добавить его при передаче через конвейер.
+        req = json.loads(sys.stdin.read().lstrip("\ufeff") or "{}")
         cmd = req.get("cmd")
         if cmd == "selftest":
             _reply(selftest())

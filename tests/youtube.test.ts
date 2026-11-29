@@ -33,19 +33,19 @@ describe('защита YouTube Channel ID', () => {
     restore = m.restore;
     const yt = new YouTubeAdapter(testEnv(), undefined, async () => 'fake-access');
     await expect(yt.verifyChannel()).rejects.toBeInstanceOf(ChannelMismatchError);
-    await expect(yt.uploadVideo({ videoId: 'v', fileSha256: 'a'.repeat(64) })).rejects.toBeInstanceOf(ChannelMismatchError);
+    await expect(yt.uploadVideo({ videoId: 'v', fileSha256: 'a'.repeat(64), containsAdvertising: false })).rejects.toBeInstanceOf(ChannelMismatchError);
   });
 
   it('mock: без verifyChannel запись запрещена', () => {
     const yt = new YouTubeAdapter(testEnv(), undefined, async () => 'fake-access');
-    expect(() => yt.assertWriteAllowed({ videoId: 'v', fileSha256: 'a'.repeat(64) })).toThrow(ChannelMismatchError);
+    expect(() => yt.assertWriteAllowed({ videoId: 'v', fileSha256: 'a'.repeat(64), containsAdvertising: false })).toThrow(ChannelMismatchError);
   });
 
   it('mock: верный канал, но публикация на CF-01 запрещена', async () => {
     const m = mockFetch(() => channelsResponse(TARGET));
     restore = m.restore;
     const yt = new YouTubeAdapter(testEnv({ PUBLISHING_ENABLED: 'true', YOUTUBE_UPLOAD_ENABLED: 'true' }), undefined, async () => 'fake-access');
-    await expect(yt.uploadVideo({ videoId: 'v', fileSha256: 'a'.repeat(64) })).rejects.toBeInstanceOf(PublishingDisabledError);
+    await expect(yt.uploadVideo({ videoId: 'v', fileSha256: 'a'.repeat(64), containsAdvertising: false })).rejects.toBeInstanceOf(PublishingDisabledError);
     expect(m.calls[0]?.url).toContain('mine=true');
   });
 
@@ -83,5 +83,49 @@ describe('OAuth JSON и хранилище токена', () => {
     expect(tokenAgeDays(loadToken(f)!)).toBeGreaterThan(1.9);
     if (process.platform !== 'win32') expect(statSync(f).mode & 0o777).toBe(0o600);
     expect(readFileSync(f, 'utf8')).toContain('channelId');
+  });
+});
+
+describe('уведомление об истечении авторизации YouTube', () => {
+  const base = { refresh_token: 'fake-refresh-token-000', scope: 's', channelId: TARGET, testingMode: true };
+  const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+
+  it('свежий токен: осталось ~7 дней', async () => {
+    const { tokenExpiryInfo } = await import('../src/adapters/youtube/tokenStore.js');
+    const i = tokenExpiryInfo({ ...base, obtainedAt: at(0.1) });
+    expect(i.expired).toBe(false);
+    expect(i.renewSoon).toBe(false);
+    expect(i.message).toMatch(/ещё ~6 дн\./);
+  });
+
+  it('меньше суток — предупреждение', async () => {
+    const { tokenExpiryInfo } = await import('../src/adapters/youtube/tokenStore.js');
+    const i = tokenExpiryInfo({ ...base, obtainedAt: at(6.5) });
+    expect(i.renewSoon).toBe(true);
+    expect(i.message).toMatch(/youtube:auth/);
+  });
+
+  it('истёк — понятное сообщение и check = FAIL без сетевого запроса', async () => {
+    const { tokenExpiryInfo } = await import('../src/adapters/youtube/tokenStore.js');
+    const i = tokenExpiryInfo({ ...base, obtainedAt: at(8) });
+    expect(i.expired).toBe(true);
+    expect(i.message).toMatch(/истекла.*npm run youtube:auth/);
+
+    const dir = tmpDir();
+    const clientFile = path.join(dir, 'client.json');
+    writeFileSync(clientFile, JSON.stringify({ installed: { client_id: 'id.apps.googleusercontent.com', client_secret: 'fake-secret-x' } }));
+    const tokenFile = path.join(dir, 'token.json');
+    saveToken(tokenFile, { ...base, obtainedAt: at(8) });
+    const m = mockFetch(() => [200, {}]);
+    restore = m.restore;
+    const r = await new YouTubeAdapter(testEnv({ YOUTUBE_OAUTH_CLIENT_FILE: clientFile, YOUTUBE_TOKEN_FILE: tokenFile })).check();
+    expect(r.status).toBe('FAIL');
+    expect(r.summary).toMatch(/истекла/);
+    expect(m.calls).toHaveLength(0);
+  });
+
+  it('Production — без ограничения 7 дней', async () => {
+    const { tokenExpiryInfo } = await import('../src/adapters/youtube/tokenStore.js');
+    expect(tokenExpiryInfo({ ...base, testingMode: false, obtainedAt: at(30) }).expired).toBe(false);
   });
 });

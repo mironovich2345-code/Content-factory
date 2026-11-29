@@ -4,17 +4,26 @@ import { Command } from 'commander';
 import { getEnv, resolveProjectPath } from '../config/env.js';
 import { redact } from '../core/redact.js';
 import { scenarioVoiceLines, validateScenario } from '../schema/scenario.js';
-import { estimateSpeechkitRub } from '../adapters/pricing.js';
+import { estimateSpeechkitRequestsRub } from '../adapters/pricing.js';
+import { splitForSynthesis } from '../adapters/speechkit/splitText.js';
 import { runYouTubeAuth } from '../adapters/youtube/authFlow.js';
 import { INTEGRATIONS, type IntegrationName, runCheck } from './commands/check.js';
 import { runCosts } from './commands/costs.js';
 import { runDoctor } from './commands/doctor.js';
+import { runSetupWizard } from './commands/setupWizard.js';
 import { runTelegramWhoami } from './commands/telegramWhoami.js';
 import { buildContext } from './context.js';
 import { exitCodeFor, printResults } from './output.js';
 
 const program = new Command();
 program.name('cf').description('AI CONTENT FACTORY — CLI этапа CF-01').showHelpAfterError();
+
+program
+  .command('setup')
+  .description('мастер локальной настройки: ключи, OAuth JSON, YouTube, Telegram ID, бесплатные проверки, отчёт')
+  .action(async () => {
+    process.exitCode = await runSetupWizard();
+  });
 
 program
   .command('doctor')
@@ -53,7 +62,7 @@ program
     console.log(`\nГотово. Канал подтверждён: ${r.channelTitle ?? '?'} (${r.channelId}).`);
     console.log(`Refresh token сохранён: ${r.tokenFile}`);
     if (env.YOUTUBE_OAUTH_TESTING_MODE) {
-      console.log('Режим Testing: Google ограничивает срок жизни refresh token (~7 дней). Повторяйте авторизацию при ошибке invalid_grant.');
+      console.log('Режим Testing: refresh token действует 7 дней. За сутки до истечения doctor/check предупредят; после — попросят повторить npm run youtube:auth.');
     }
   });
 
@@ -68,6 +77,38 @@ program
   .command('costs')
   .description('сводка журнала операций и расходов')
   .action(() => runCosts(buildContext()));
+
+program
+  .command('costs:resolve')
+  .description('сверка неопределённого резерва с биллингом провайдера')
+  .argument('<reservationId>', 'ID резерва из npm run costs')
+  .requiredOption('--actual <rub>', 'фактическая сумма из биллинга, ₽')
+  .action((id: string, opts: { actual: string }) => {
+    const ctx = buildContext();
+    const r = ctx.guard.resolve(id, Number(opts.actual.replace(',', '.')));
+    console.log(`Резерв ${r.id} сверен: ${r.actualRub?.toFixed(4)} ₽.`);
+  });
+
+program
+  .command('budget:unlock')
+  .description('снять аварийный стоп платных операций (после разбора причины)')
+  .option('--confirm', 'подтверждаю, что причина превышения разобрана')
+  .action((opts: { confirm?: boolean }) => {
+    const ctx = buildContext();
+    const b = ctx.ledger.breakerState();
+    if (!b.tripped) {
+      console.log('Аварийный стоп не активен.');
+      return;
+    }
+    console.log(`Аварийный стоп с ${b.at}: ${b.reason}`);
+    if (!opts.confirm) {
+      console.log('Для снятия повторите с флагом --confirm.');
+      process.exitCode = 1;
+      return;
+    }
+    ctx.guard.reset();
+    console.log('Аварийный стоп снят. Платные операции по-прежнему требуют PAID_OPERATIONS_ALLOWED=true и --allow-paid.');
+  });
 
 program
   .command('scenario:validate')
@@ -85,9 +126,11 @@ program
     }
     const lines = scenarioVoiceLines(r.scenario);
     const chars = lines.reduce((a, l) => a + [...l].length, 0);
-    const rub = lines.reduce((a, l) => a + estimateSpeechkitRub(env, l), 0);
+    // Каждая реплика — отдельный запрос (длинная делится на фрагменты); каждый запрос тарифицируется отдельно.
+    const requests = lines.flatMap((l) => splitForSynthesis(l, Math.floor(env.YANDEX_TTS_MAX_CHARS_PER_REQUEST)));
+    const rub = estimateSpeechkitRequestsRub(env, requests);
     console.log(`Сценарий «${r.scenario.title}» корректен. Сцен: ${r.scenario.scenes.length}, реплик: ${lines.length}, символов: ${chars}.`);
-    console.log(`Оценка озвучки: ${Number.isFinite(rub) ? `${rub.toFixed(4)} ₽` : 'тариф YANDEX_TTS_PRICE_RUB_PER_1M_CHARS не задан'}`);
+    console.log(`Оценка озвучки: ${requests.length} запр. × блоки по ${env.YANDEX_TTS_UNIT_CHARS} симв. = ${rub.toFixed(2)} ₽ (цель ≤ ${env.TARGET_COST_PER_VIDEO_RUB} ₽ на ролик)`);
   });
 
 program.parseAsync(process.argv).catch((e: unknown) => {

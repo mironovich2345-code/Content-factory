@@ -8,7 +8,7 @@ import { registerSecret } from '../../core/redact.js';
 import { type CheckResult, result } from '../types.js';
 import { assertChannelMatch, isValidChannelId } from './channelGuard.js';
 import { readOAuthClientFile } from './oauthClient.js';
-import { loadToken, type StoredToken, TESTING_MODE_REFRESH_TTL_DAYS, tokenAgeDays } from './tokenStore.js';
+import { loadToken, type StoredToken, tokenExpiryInfo } from './tokenStore.js';
 
 /**
  * Адаптер YouTube Data API v3 + YouTube Analytics API.
@@ -58,7 +58,7 @@ export class YouTubeAdapter {
         const msg = String((e as Error)?.message ?? e);
         if (msg.includes('invalid_grant')) {
           throw new CfError(
-            'refresh token недействителен (истёк или отозван; в режиме Testing живёт ~7 дней). Выполните npm run youtube:auth',
+            'Авторизация YouTube истекла или отозвана (в режиме Testing refresh token действует 7 дней). Выполните: npm run youtube:auth',
             'YOUTUBE_INVALID_GRANT',
           );
         }
@@ -144,12 +144,12 @@ export class YouTubeAdapter {
     }
     let status: CheckResult['status'] = 'OK';
     if (token) {
-      const age = tokenAgeDays(token);
-      details.push(`refresh token получен ${age.toFixed(1)} дн. назад для канала ${token.channelId}`);
-      if (token.testingMode && age > TESTING_MODE_REFRESH_TTL_DAYS - 1) {
-        status = 'WARN';
-        details.push(`режим Testing: токен скоро истечёт (~${TESTING_MODE_REFRESH_TTL_DAYS} дн.) — повторите npm run youtube:auth`);
+      const exp = tokenExpiryInfo(token);
+      details.push(exp.message);
+      if (exp.expired) {
+        return result(name, 'FAIL', 'offline', exp.message, details);
       }
+      if (exp.renewSoon) status = 'WARN';
     }
     try {
       const ch = await this.verifyChannel();

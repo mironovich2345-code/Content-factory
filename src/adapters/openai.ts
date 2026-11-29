@@ -1,5 +1,6 @@
 import type { Env } from '../config/env.js';
 import { BudgetGuard } from '../core/budget.js';
+import { stableHash } from '../core/cache.js';
 import { MissingConfigError } from '../core/errors.js';
 import { httpJson } from '../core/http.js';
 import type { Ledger } from '../core/ledger.js';
@@ -17,6 +18,8 @@ export interface GenerateOptions {
   instructions: string;
   input: string;
   allowPaid: boolean;
+  /** Разрешить повторную оплату идентичного запроса. */
+  allowDuplicate?: boolean;
   videoId?: string;
   /** JSON Schema для structured output (необязательно). */
   jsonSchema?: { name: string; schema: Record<string, unknown> };
@@ -59,14 +62,6 @@ export class OpenAiAdapter {
     if (!this.env.OPENAI_MODEL) throw new MissingConfigError(['OPENAI_MODEL']);
     const maxOut = this.env.OPENAI_MAX_OUTPUT_TOKENS;
     const estimate = estimateOpenAiRub(this.env, opts.instructions + opts.input, maxOut);
-    this.guard.authorize({
-      provider: 'openai',
-      operation: 'responses.create',
-      estimatedCostRub: estimate,
-      explicitApproval: opts.allowPaid,
-      videoId: opts.videoId,
-    });
-
     const body: Record<string, unknown> = {
       model: this.env.OPENAI_MODEL,
       instructions: opts.instructions,
@@ -77,8 +72,18 @@ export class OpenAiAdapter {
     if (opts.jsonSchema) {
       body.text = { format: { type: 'json_schema', name: opts.jsonSchema.name, schema: opts.jsonSchema.schema, strict: true } };
     }
+    const reservation = await this.guard.reserve({
+      provider: 'openai',
+      operation: 'responses.create',
+      estimatedCostRub: estimate,
+      explicitApproval: opts.allowPaid,
+      idempotencyKey: stableHash({ provider: 'openai', body }),
+      allowDuplicate: opts.allowDuplicate,
+      videoId: opts.videoId,
+    });
+    let res;
     try {
-      const res = await httpJson<ResponsesApiResult>({
+      res = await httpJson<ResponsesApiResult>({
         url: 'https://api.openai.com/v1/responses',
         method: 'POST',
         headers: { Authorization: `Bearer ${key}` },
@@ -87,31 +92,19 @@ export class OpenAiAdapter {
         retries: 0,
         label: 'openai.responses',
       });
-      const usage = res.data.usage ?? { input_tokens: 0, output_tokens: 0 };
-      const cost = actualOpenAiRub(this.env, usage.input_tokens, usage.output_tokens);
-      this.ledger.record({
-        provider: 'openai',
-        operation: 'responses.create',
-        status: 'ok',
-        paid: true,
-        units: { input_tokens: usage.input_tokens, output_tokens: usage.output_tokens },
-        estimatedCostRub: Number.isFinite(cost) ? cost : estimate,
-        videoId: opts.videoId,
-      });
-      return { text: extractText(res.data), costRub: cost };
     } catch (e) {
-      // Фиксируем ошибку в журнале. Автоматического повтора нет — решение о повторе принимает владелец.
-      this.ledger.record({
-        provider: 'openai',
-        operation: 'responses.create',
-        status: 'error',
-        paid: true,
-        estimatedCostRub: 0,
-        videoId: opts.videoId,
-        note: (e as Error).message,
-      });
+      // Таймаут/обрыв → «неопределённо» (сумма остаётся занятой); 4xx → резерв освобождается.
+      // Автоматического повтора нет — решение о повторе принимает владелец.
+      reservation.fail(e);
       throw e;
     }
+    const usage = res.data.usage;
+    const cost = usage ? actualOpenAiRub(this.env, usage.input_tokens, usage.output_tokens) : Number.NaN;
+    const charged = reservation.settle(
+      cost,
+      usage ? { input_tokens: usage.input_tokens, output_tokens: usage.output_tokens } : undefined,
+    );
+    return { text: extractText(res.data), costRub: charged };
   }
 
   async check(): Promise<CheckResult> {

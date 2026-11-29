@@ -29,7 +29,32 @@ export interface PublishRequest {
   platform: Platform;
   videoId: string;
   fileSha256: string;
+  /** Является ли ролик рекламой (из compliance сценария). Обязательное поле — без умолчаний. */
+  containsAdvertising: boolean;
+  /** ERID и маркировка не влияют на политику Instagram — поле нужно только для журнала. */
+  erid?: string;
   approval?: VersionApproval;
+}
+
+/**
+ * Политика площадок по рекламному контенту. Задаётся в коде, а не в .env.
+ *
+ * Instagram: рекламные публикации запрещены полностью. Наличие ERID, рекламодателя и пометки
+ * «Реклама» НЕ разрешает публикацию: ограничения законодательства РФ относятся к самой площадке
+ * (ресурс организации, признанной в РФ экстремистской), а не к маркировке.
+ * Изменение — только отдельным решением владельца после консультации юриста.
+ */
+export const ADVERTISING_ALLOWED: Readonly<Record<Platform, boolean>> = {
+  instagram: false,
+  youtube: true,
+};
+
+export function contentPolicyBlockReason(req: Pick<PublishRequest, 'platform' | 'containsAdvertising'>): string | undefined {
+  if (typeof req.containsAdvertising !== 'boolean') return 'не указано, является ли ролик рекламой';
+  if (req.containsAdvertising && !ADVERTISING_ALLOWED[req.platform]) {
+    return `рекламные публикации на площадке ${req.platform} запрещены политикой проекта (ERID и маркировка не снимают запрет)`;
+  }
+  return undefined;
 }
 
 const platformFlag: Record<Platform, keyof Env> = {
@@ -43,6 +68,8 @@ export function publishingBlockReason(
   stage: string = CURRENT_STAGE,
   allowedStages: readonly string[] = STAGES_ALLOWING_PUBLISHING,
 ): string | undefined {
+  const content = contentPolicyBlockReason(req);
+  if (content) return content;
   if (!allowedStages.includes(stage)) return `на этапе ${stage} публикация отключена в коде`;
   if (!env.PUBLISHING_ENABLED) return 'PUBLISHING_ENABLED не равен true';
   if (!env[platformFlag[req.platform]]) return `${platformFlag[req.platform]} не равен true`;

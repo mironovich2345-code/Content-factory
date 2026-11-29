@@ -7,7 +7,7 @@ import { PythonSdkTransport } from '../../adapters/speechkit/pythonTransport.js'
 import { isValidBotTokenFormat } from '../../adapters/telegram.js';
 import { isValidChannelId } from '../../adapters/youtube/channelGuard.js';
 import { readOAuthClientFile } from '../../adapters/youtube/oauthClient.js';
-import { loadToken, TESTING_MODE_REFRESH_TTL_DAYS, tokenAgeDays } from '../../adapters/youtube/tokenStore.js';
+import { loadToken, tokenExpiryInfo } from '../../adapters/youtube/tokenStore.js';
 import { type Env, loadDotenvOnce, PROJECT_ROOT, resolveProjectPath } from '../../config/env.js';
 import { Ledger } from '../../core/ledger.js';
 import { maskSecret } from '../../core/redact.js';
@@ -35,6 +35,11 @@ function gitIgnored(rel: string): boolean | undefined {
   const r = spawnSync('git', ['check-ignore', '-q', rel], { cwd: PROJECT_ROOT, windowsHide: true });
   if (r.error) return undefined;
   return r.status === 0;
+}
+
+function insideGitRepo(): boolean {
+  const r = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: PROJECT_ROOT, windowsHide: true, encoding: 'utf8' });
+  return !r.error && r.status === 0 && r.stdout.trim() === 'true';
 }
 
 function gitTracked(rel: string): boolean {
@@ -97,19 +102,27 @@ export async function runDoctor(env: Env): Promise<CheckResult[]> {
   const envFileRel = '.env';
   const hygiene: string[] = [];
   let hygieneStatus: CheckResult['status'] = 'OK';
-  if (gitTracked(envFileRel)) {
+  if (!insideGitRepo()) {
+    out.push(
+      result('Git-гигиена секретов', 'OK', 'offline', 'папка не является Git-репозиторием (например, скачана ZIP-архивом) — коммит секретов невозможен', [
+        'если позже инициализируете Git, .gitignore уже исключает .env, secrets/, data/, out/',
+      ]),
+    );
+  } else if (gitTracked(envFileRel)) {
     hygieneStatus = 'FAIL';
     hygiene.push('.env отслеживается Git — немедленно удалите из индекса (git rm --cached .env) и смените ключи!');
   }
-  for (const rel of ['.env', 'secrets/youtube-token.json', 'secrets/youtube-oauth-client.json', 'data/ledger/operations.jsonl', 'out/video.mp4']) {
-    const ig = gitIgnored(rel);
-    if (ig === false) {
-      hygieneStatus = 'FAIL';
-      hygiene.push(`${rel} НЕ игнорируется Git`);
+  if (insideGitRepo()) {
+    for (const rel of ['.env', 'secrets/youtube-token.json', 'secrets/youtube-oauth-client.json', 'data/ledger/operations.jsonl', 'out/video.mp4']) {
+      const ig = gitIgnored(rel);
+      if (ig === false) {
+        hygieneStatus = 'FAIL';
+        hygiene.push(`${rel} НЕ игнорируется Git`);
+      }
     }
+    if (!hygiene.length) hygiene.push('.env, secrets/, data/, out/ исключены из Git');
+    out.push(result('Git-гигиена секретов', hygieneStatus, 'offline', hygieneStatus === 'OK' ? 'в порядке' : 'есть проблемы', hygiene));
   }
-  if (!hygiene.length) hygiene.push('.env, secrets/, data/, out/ исключены из Git');
-  out.push(result('Git-гигиена секретов', hygieneStatus, 'offline', hygieneStatus === 'OK' ? 'в порядке' : 'есть проблемы', hygiene));
 
   out.push(
     result('.env', dot.loaded ? 'OK' : 'WARN', 'offline', dot.loaded ? `загружен (${path.relative(PROJECT_ROOT, dot.file)})` : 'файл .env не найден — скопируйте .env.example в .env'),
@@ -132,7 +145,8 @@ export async function runDoctor(env: Env): Promise<CheckResult[]> {
     result('Yandex SpeechKit (конфиг)', yMissing ? 'NOT_CONFIGURED' : 'OK', 'offline', yMissing ? 'ключи не заданы' : 'ключи заданы (не проверены)', [
       secretLine('YANDEX_SPEECHKIT_API_KEY'),
       `YANDEX_FOLDER_ID: ${env.YANDEX_FOLDER_ID ? 'задан' : 'не задан'}`,
-      `голос ${env.YANDEX_TTS_VOICE}/${env.YANDEX_TTS_ROLE}, тариф: ${env.YANDEX_TTS_PRICE_RUB_PER_1M_CHARS ?? 'НЕ ЗАДАН'} ₽/1 млн симв.`,
+      `голос ${env.YANDEX_TTS_VOICE}/${env.YANDEX_TTS_ROLE}, тариф: ${env.YANDEX_TTS_PRICE_RUB_PER_UNIT} ₽ за блок до ${env.YANDEX_TTS_UNIT_CHARS} симв. в каждом запросе`,
+      'проверка ключа возможна только платным тестом (1 запрос = 0,25 ₽)',
     ]),
   );
 
@@ -188,14 +202,17 @@ export async function runDoctor(env: Env): Promise<CheckResult[]> {
           ytStatus = 'NOT_CONFIGURED';
           ytSummary = 'нет refresh token — выполните npm run youtube:auth';
         } else {
-          const age = tokenAgeDays(tok);
-          ytDetails.push(`токен для канала ${tok.channelId}, возраст ${age.toFixed(1)} дн.`);
+          const exp = tokenExpiryInfo(tok);
+          ytDetails.push(`токен для канала ${tok.channelId}`, exp.message);
           if (tok.channelId !== env.YOUTUBE_CHANNEL_ID) {
             ytStatus = 'FAIL';
             ytSummary = 'токен выпущен для другого канала — запись запрещена';
-          } else if (tok.testingMode && age > TESTING_MODE_REFRESH_TTL_DAYS) {
+          } else if (exp.expired) {
+            ytStatus = 'FAIL';
+            ytSummary = exp.message;
+          } else if (exp.renewSoon) {
             ytStatus = 'WARN';
-            ytSummary = `токену больше ${TESTING_MODE_REFRESH_TTL_DAYS} дн. (режим Testing) — вероятно, истёк`;
+            ytSummary = exp.message;
           }
         }
       } catch (e) {
@@ -229,7 +246,8 @@ export async function runDoctor(env: Env): Promise<CheckResult[]> {
   out.push(
     result('Бюджет', env.PAID_OPERATIONS_ALLOWED ? 'WARN' : 'OK', 'offline', `платные операции ${env.PAID_OPERATIONS_ALLOWED ? 'РАЗРЕШЕНЫ (только с --allow-paid)' : 'запрещены'}`, [
       `лимиты: операция ${env.BUDGET_PER_OPERATION_RUB} ₽, день ${env.BUDGET_DAILY_RUB} ₽, месяц ${env.BUDGET_MONTHLY_RUB} ₽`,
-      `потрачено (оценка): сегодня ${s.today.toFixed(2)} ₽, месяц ${s.month.toFixed(2)} ₽, всего ${s.total.toFixed(2)} ₽`,
+      `потрачено и зарезервировано: сегодня ${s.today.toFixed(2)} ₽, месяц ${s.month.toFixed(2)} ₽, всего ${s.total.toFixed(2)} ₽`,
+      `требуют сверки: ${ledger.needsReconciliation().length}; аварийный стоп: ${ledger.breakerState().tripped ? 'АКТИВЕН' : 'нет'}`,
       `курс USD/RUB: ${env.USD_RUB_RATE ?? 'НЕ ЗАДАН'}`,
     ]),
   );

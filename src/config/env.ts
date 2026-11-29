@@ -70,9 +70,21 @@ export const EnvSchema = z.object({
   YANDEX_TTS_ROLE: str('sales'),
   YANDEX_TTS_SPEED: num(1),
   YANDEX_TTS_TIMEOUT_MS: num(60_000),
-  /** Оценочная цена; ОБЯЗАТЕЛЬНО сверить с актуальным прайсом Yandex Cloud. */
-  YANDEX_TTS_PRICE_RUB_PER_1M_CHARS: optionalNum,
-  YANDEX_TTS_MIN_BILLABLE_CHARS: num(0),
+  /**
+   * Тариф SpeechKit API v3, модель livetts: 0,25 ₽ за единицу тарификации,
+   * единица = блок до 250 символов, считается для КАЖДОГО запроса отдельно
+   * (https://aistudio.yandex.ru/ru/docs/speechkit/pricing, проверено владельцем).
+   */
+  YANDEX_TTS_PRICE_RUB_PER_UNIT: num(0.25),
+  YANDEX_TTS_UNIT_CHARS: num(250),
+  /** Максимум символов в одном запросе синтеза; длинный текст делится на фрагменты. */
+  YANDEX_TTS_MAX_CHARS_PER_REQUEST: num(250),
+  /** Максимум символов во всей озвучке одного вызова synthesizeLong. */
+  YANDEX_TTS_MAX_TOTAL_CHARS: num(3000),
+  /** Оценка темпа речи (символов в секунду при speed=1) для проверки продолжительности. */
+  YANDEX_TTS_CHARS_PER_SECOND: num(14),
+  YANDEX_TTS_MAX_SECONDS_PER_REQUEST: num(30),
+  YANDEX_TTS_MAX_TOTAL_SECONDS: num(180),
   PYTHON_BIN: optionalSecret,
 
   // --- Instagram / Meta Graph API ---

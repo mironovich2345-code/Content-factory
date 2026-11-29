@@ -6,7 +6,16 @@
  *  - "offline" — проверка без сети (наличие ключей, формат, файлы).
  * Mock-тесты никогда не возвращают mode=real.
  */
-export type CheckStatus = 'OK' | 'WARN' | 'FAIL' | 'NOT_CONFIGURED' | 'NOT_VERIFIED';
+export type CheckStatus = 'OK' | 'WARN' | 'FAIL' | 'NOT_CONFIGURED' | 'NOT_VERIFIED' | 'PAID_TEST_REQUIRED';
+
+export const STATUS_LABEL_RU: Record<CheckStatus, string> = {
+  OK: 'подключено',
+  WARN: 'подключено, есть предупреждения',
+  FAIL: 'ошибка',
+  NOT_CONFIGURED: 'не настроено',
+  NOT_VERIFIED: 'не подтверждено',
+  PAID_TEST_REQUIRED: 'требуется платный тест',
+};
 
 export interface CheckResult {
   integration: string;

@@ -84,7 +84,8 @@ export class TelegramAdapter {
    * и ничего не отправляет. Используется только для определения ID владельца.
    */
   getRecentUpdates(): Promise<TgUpdate[]> {
-    return this.call<TgUpdate[]>('getUpdates', { limit: 20, timeout: 0, allowed_updates: ['message'] });
+    // allowed_updates не передаём: Telegram запоминает этот список и это изменило бы настройку бота.
+    return this.call<TgUpdate[]>('getUpdates', { limit: 100, timeout: 0 });
   }
 
   /** Отправка сообщения. Разрешена только владельцу и только при TELEGRAM_SEND_ENABLED=true. */
