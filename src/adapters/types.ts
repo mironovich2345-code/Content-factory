@@ -19,10 +19,16 @@ export const STATUS_LABEL_RU: Record<CheckStatus, string> = {
 
 export interface CheckResult {
   integration: string;
+  /** Машинное имя проверки (telegram, youtube, ffmpeg…). */
+  key?: string;
   status: CheckStatus;
   mode: 'real' | 'offline';
   summary: string;
   details?: string[];
+  /** Код результата (см. adapters/diagnostics.ts). */
+  code?: string;
+  /** Что делать владельцу. */
+  recommendation?: string;
 }
 
 export function result(

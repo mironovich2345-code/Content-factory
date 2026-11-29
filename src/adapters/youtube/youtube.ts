@@ -5,10 +5,11 @@ import { httpJson } from '../../core/http.js';
 import type { Ledger } from '../../core/ledger.js';
 import { assertPublishingAllowed, type PublishRequest } from '../../core/publishing.js';
 import { registerSecret } from '../../core/redact.js';
+import { errorResult } from '../diagnostics.js';
 import { type CheckResult, result } from '../types.js';
 import { assertChannelMatch, isValidChannelId } from './channelGuard.js';
-import { readOAuthClientFile } from './oauthClient.js';
-import { loadToken, type StoredToken, tokenExpiryInfo } from './tokenStore.js';
+import { resolveOAuthClient } from './oauthClient.js';
+import { loadToken, type StoredToken, tokenExpiryInfo, tokenStoreOptions } from './tokenStore.js';
 
 /**
  * Адаптер YouTube Data API v3 + YouTube Analytics API.
@@ -37,14 +38,20 @@ export class YouTubeAdapter {
   }
 
   storedToken(): StoredToken | undefined {
-    return loadToken(resolveProjectPath(this.env.YOUTUBE_TOKEN_FILE));
+    return loadToken(resolveProjectPath(this.env.YOUTUBE_TOKEN_FILE), tokenStoreOptions(this.env));
   }
 
   private provider(): AccessTokenProvider {
     if (this.accessTokenProvider) return this.accessTokenProvider;
-    const cfg = readOAuthClientFile(resolveProjectPath(this.env.YOUTUBE_OAUTH_CLIENT_FILE));
+    const cfg = resolveOAuthClient(this.env, resolveProjectPath);
     const token = this.storedToken();
-    if (!token) throw new MissingConfigError([`refresh token (${this.env.YOUTUBE_TOKEN_FILE}) — выполните npm run youtube:auth`]);
+    if (!token) throw new MissingConfigError(['refresh token YouTube — выполните авторизацию владельца']);
+    if (token.oauthMode && token.oauthMode !== cfg.mode) {
+      throw new CfError(
+        `токен выдан клиентом типа ${token.oauthMode}, а сейчас настроен ${cfg.mode}; повторите авторизацию`,
+        'YOUTUBE_TOKEN_REFRESH',
+      );
+    }
     registerSecret(token.refresh_token);
     const client = new OAuth2Client({ clientId: cfg.clientId, clientSecret: cfg.clientSecret });
     client.setCredentials({ refresh_token: token.refresh_token });
@@ -58,7 +65,7 @@ export class YouTubeAdapter {
         const msg = String((e as Error)?.message ?? e);
         if (msg.includes('invalid_grant')) {
           throw new CfError(
-            'Авторизация YouTube истекла или отозвана (в режиме Testing refresh token действует 7 дней). Выполните: npm run youtube:auth',
+            'Авторизация YouTube истекла или отозвана (в режиме Testing refresh token действует 7 дней). Повторите авторизацию владельца.',
             'YOUTUBE_INVALID_GRANT',
           );
         }
@@ -126,48 +133,78 @@ export class YouTubeAdapter {
     throw new PublishingDisabledError('загрузка YouTube не реализована на этапе CF-01');
   }
 
-  async check(): Promise<CheckResult> {
-    const name = 'YouTube Data/Analytics API';
+  /** Офлайн-часть проверки: формат канала, клиент, наличие и срок токена. */
+  private precheck(name: string): { stop?: CheckResult; details: string[]; warn: boolean } {
     const details: string[] = [];
     if (!isValidChannelId(this.env.YOUTUBE_CHANNEL_ID)) {
-      return result(name, 'FAIL', 'offline', `YOUTUBE_CHANNEL_ID имеет неверный формат: ${this.env.YOUTUBE_CHANNEL_ID}`);
+      return {
+        stop: { ...result(name, 'FAIL', 'offline', `YOUTUBE_CHANNEL_ID имеет неверный формат`), code: 'CONFIG_INVALID', recommendation: 'Укажите YOUTUBE_CHANNEL_ID=UCg2ZExnaILzh-tX7nOXObKw.' },
+        details,
+        warn: false,
+      };
     }
+    if (this.accessTokenProvider) return { details, warn: false };
     let token: StoredToken | undefined;
     try {
-      readOAuthClientFile(resolveProjectPath(this.env.YOUTUBE_OAUTH_CLIENT_FILE));
+      const c = resolveOAuthClient(this.env, resolveProjectPath);
+      details.push(`OAuth-клиент: ${c.mode === 'web' ? 'Web application (сервер)' : 'Desktop app (локально)'}`);
       token = this.storedToken();
     } catch (e) {
-      return result(name, 'NOT_CONFIGURED', 'offline', (e as Error).message);
+      return { stop: errorResult(name, 'youtube', e, details), details, warn: false };
     }
-    if (!token && !this.accessTokenProvider) {
-      return result(name, 'NOT_CONFIGURED', 'offline', 'OAuth JSON найден, но авторизация не выполнена — npm run youtube:auth');
+    if (!token) {
+      return {
+        stop: {
+          ...result(name, 'NOT_CONFIGURED', 'offline', 'OAuth-клиент настроен, авторизация владельца не выполнена', details),
+          code: 'CONFIG_MISSING',
+          recommendation: this.env.IS_RAILWAY
+            ? 'Выполните авторизацию: railway ssh → npm run cf -- youtube:web-link, затем откройте ссылку в браузере.'
+            : 'Выполните: npm run youtube:auth',
+        },
+        details,
+        warn: false,
+      };
     }
-    let status: CheckResult['status'] = 'OK';
-    if (token) {
-      const exp = tokenExpiryInfo(token);
-      details.push(exp.message);
-      if (exp.expired) {
-        return result(name, 'FAIL', 'offline', exp.message, details);
-      }
-      if (exp.renewSoon) status = 'WARN';
+    const exp = tokenExpiryInfo(token);
+    details.push(exp.message);
+    if (exp.expired) {
+      return {
+        stop: { ...result(name, 'FAIL', 'offline', exp.message, details), code: 'TOKEN_EXPIRED', recommendation: 'Повторите авторизацию владельца YouTube.' },
+        details,
+        warn: false,
+      };
     }
+    return { details, warn: exp.renewSoon };
+  }
+
+  /** YouTube Data API: обновление токена + проверка целевого канала. */
+  async check(): Promise<CheckResult> {
+    const name = 'YouTube Data API';
+    const pre = this.precheck(name);
+    if (pre.stop) return pre.stop;
     try {
       const ch = await this.verifyChannel();
-      details.push(`канал подтверждён: ${ch.title ?? '?'} (${ch.id})`);
+      pre.details.push(`канал подтверждён: ${ch.title ?? '?'} (${ch.id})`, 'загрузка видео: запрещена на CF-01');
+      return result(name, pre.warn ? 'WARN' : 'OK', 'real', 'токен обновлён, канал совпадает с целевым', pre.details);
     } catch (e) {
-      return result(name, 'FAIL', 'real', (e as Error).message, details);
+      return errorResult(name, 'youtube', e, pre.details);
     }
+  }
+
+  /** YouTube Analytics API: отчёт за 28 дней (только чтение). */
+  async checkAnalytics(): Promise<CheckResult> {
+    const name = 'YouTube Analytics API';
+    const pre = this.precheck(name);
+    if (pre.stop) return { ...pre.stop, integration: name };
     try {
       const end = new Date();
       const start = new Date(end.getTime() - 28 * 86_400_000);
       const fmt = (d: Date) => d.toISOString().slice(0, 10);
       const a = await this.getAnalyticsSummary(fmt(start), fmt(end));
-      details.push(`Analytics (28 дн.): ${a.headers.join(', ')} = ${JSON.stringify(a.rows[0] ?? [])}`);
+      pre.details.push(`28 дн.: ${a.headers.join(', ')} = ${JSON.stringify(a.rows[0] ?? [])}`);
+      return result(name, pre.warn ? 'WARN' : 'OK', 'real', 'отчёт Analytics получен', pre.details);
     } catch (e) {
-      status = 'WARN';
-      details.push(`Analytics API: ${(e as Error).message}`);
+      return errorResult(name, 'youtube-analytics', e, pre.details);
     }
-    details.push('загрузка видео: запрещена на CF-01');
-    return result(name, status, 'real', 'токен обновлён, канал совпадает с целевым', details);
   }
 }

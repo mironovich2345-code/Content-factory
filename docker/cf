@@ -1,0 +1,9 @@
+#!/bin/sh
+# Серверная команда проверки/управления: cf doctor | cf check [--json] | cf youtube:web-link | …
+# При запуске от root (railway ssh) понижает права до app, чтобы файлы на томе оставались доступны сервису.
+set -eu
+cd /app
+if [ "$(id -u)" = "0" ]; then
+  exec setpriv --reuid=app --regid=app --init-groups node /app/dist/cli/index.js "$@"
+fi
+exec node /app/dist/cli/index.js "$@"

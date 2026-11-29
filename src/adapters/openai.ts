@@ -6,6 +6,7 @@ import { httpJson } from '../core/http.js';
 import type { Ledger } from '../core/ledger.js';
 import { registerSecret } from '../core/redact.js';
 import { actualOpenAiRub, estimateOpenAiRub } from './pricing.js';
+import { errorResult } from './diagnostics.js';
 import { type CheckResult, result } from './types.js';
 
 /**
@@ -127,7 +128,7 @@ export class OpenAiAdapter {
       }
       return result(name, status, 'real', 'ключ принят (GET /v1/models, бесплатно)', details);
     } catch (e) {
-      return result(name, 'FAIL', 'real', (e as Error).message);
+      return errorResult(name, 'openai', e);
     }
   }
 }

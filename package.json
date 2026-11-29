@@ -24,7 +24,11 @@
     "secrets:scan": "tsx scripts/scan-secrets.ts",
     "remotion:studio": "remotion studio src/video/index.ts",
     "remotion:smoke": "tsx scripts/remotion-smoke.ts",
-    "verify": "npm run lint && npm run typecheck && npm test && npm run secrets:scan"
+    "verify": "npm run lint && npm run typecheck && npm test && npm run secrets:scan",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server/main.js",
+    "cf:prod": "node dist/cli/index.js",
+    "docker:build": "docker build -t content-factory:local ."
   },
   "dependencies": {
     "@remotion/bundler": "^4.0.547",

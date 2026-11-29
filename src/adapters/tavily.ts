@@ -6,6 +6,7 @@ import { httpJson } from '../core/http.js';
 import type { Ledger } from '../core/ledger.js';
 import { registerSecret } from '../core/redact.js';
 import { estimateTavilyRub } from './pricing.js';
+import { errorResult } from './diagnostics.js';
 import { type CheckResult, result } from './types.js';
 
 /**
@@ -99,7 +100,7 @@ export class TavilyAdapter {
       if (e instanceof HttpError && e.status === 404) {
         return result(name, 'NOT_VERIFIED', 'real', 'эндпоинт /usage недоступен; ключ не проверен без платного поиска');
       }
-      return result(name, 'FAIL', 'real', (e as Error).message);
+      return errorResult(name, 'tavily', e);
     }
   }
 }

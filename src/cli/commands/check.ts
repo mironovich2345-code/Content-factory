@@ -1,38 +1,53 @@
+import path from 'node:path';
+import { enrich } from '../../adapters/diagnostics.js';
+import { checkFfmpeg, checkRemotion } from '../../adapters/localTools.js';
 import type { CheckResult } from '../../adapters/types.js';
+import { resolveProjectPath } from '../../config/env.js';
 import type { Context } from '../context.js';
 
 /**
- * check: РЕАЛЬНЫЕ запросы к внешним API, только чтение и только бесплатные эндпоинты.
- * Единственное исключение — speechkit --paid-test (платный синтез одной короткой фразы,
- * проходит BudgetGuard и требует PAID_OPERATIONS_ALLOWED=true).
+ * check: реальные запросы к внешним API — только чтение и только бесплатные эндпоинты,
+ * плюс локальные проверки FFmpeg и Remotion. Платных запросов здесь нет: платный тест
+ * SpeechKit — отдельная команда speechkit:paid-test.
  */
 
-export const INTEGRATIONS = ['telegram', 'instagram', 'youtube', 'openai', 'tavily', 'speechkit'] as const;
+export const INTEGRATIONS = ['telegram', 'instagram', 'youtube', 'youtube-analytics', 'openai', 'tavily', 'speechkit', 'ffmpeg', 'remotion'] as const;
 export type IntegrationName = (typeof INTEGRATIONS)[number];
 
-export async function runCheck(ctx: Context, which: IntegrationName[], opts: { paidTest?: boolean }): Promise<CheckResult[]> {
+export async function runCheck(ctx: Context, which: readonly IntegrationName[]): Promise<CheckResult[]> {
   const out: CheckResult[] = [];
   for (const name of which) {
+    let r: CheckResult;
     switch (name) {
       case 'telegram':
-        out.push(await ctx.telegram.check());
+        r = await ctx.telegram.check();
         break;
       case 'instagram':
-        out.push(await ctx.instagram.check());
+        r = await ctx.instagram.check();
         break;
       case 'youtube':
-        out.push(await ctx.youtube.check());
+        r = await ctx.youtube.check();
+        break;
+      case 'youtube-analytics':
+        r = await ctx.youtube.checkAnalytics();
         break;
       case 'openai':
-        out.push(await ctx.openai.check());
+        r = await ctx.openai.check();
         break;
       case 'tavily':
-        out.push(await ctx.tavily.check());
+        r = await ctx.tavily.check();
         break;
       case 'speechkit':
-        out.push(await ctx.speechkit.check({ paidTest: opts.paidTest }));
+        r = await ctx.speechkit.check({ paidTest: false });
+        break;
+      case 'ffmpeg':
+        r = await checkFfmpeg();
+        break;
+      case 'remotion':
+        r = await checkRemotion(path.join(resolveProjectPath(ctx.env.CF_DATA_DIR), 'tmp', 'remotion-check'));
         break;
     }
+    out.push(enrich(name, r));
   }
   return out;
 }

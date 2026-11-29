@@ -19,6 +19,11 @@ export interface BudgetLimits {
   perOperationRub: number;
   dailyRub: number;
   monthlyRub: number;
+  /**
+   * Журнал хранится на постоянном носителе. На Railway без Volume журнал обнулился бы при деплое,
+   * и лимиты перестали бы работать, поэтому платные операции в этом случае запрещены.
+   */
+  persistentLedger?: boolean;
 }
 
 export function limitsFromEnv(env: Env): BudgetLimits {
@@ -27,8 +32,11 @@ export function limitsFromEnv(env: Env): BudgetLimits {
     perOperationRub: env.BUDGET_PER_OPERATION_RUB,
     dailyRub: env.BUDGET_DAILY_RUB,
     monthlyRub: env.BUDGET_MONTHLY_RUB,
+    persistentLedger: !env.IS_RAILWAY || env.DATA_ON_VOLUME,
   };
 }
+
+const NO_VOLUME = 'журнал бюджета не на постоянном томе Railway (подключите Volume и CF_DATA_DIR) — платные операции запрещены';
 
 export interface PaidRequest {
   provider: Provider;
@@ -140,6 +148,7 @@ export class BudgetGuard {
     if (!Number.isFinite(req.estimatedCostRub) || req.estimatedCostRub < 0) {
       return 'стоимость операции не определена (не настроены тарифы)';
     }
+    if (this.limits.persistentLedger === false) return NO_VOLUME;
     if (!this.limits.paidAllowed) return 'PAID_OPERATIONS_ALLOWED не равен true';
     if (!req.explicitApproval) return 'нет явного разрешения владельца на этот вызов (--allow-paid)';
     const entries = this.ledger.readAll();
@@ -174,6 +183,7 @@ export class BudgetGuard {
    */
   precheckTotal(totalRub: number, explicitApproval: boolean): string | undefined {
     if (!Number.isFinite(totalRub) || totalRub < 0) return 'стоимость операции не определена (не настроены тарифы)';
+    if (this.limits.persistentLedger === false) return NO_VOLUME;
     if (!this.limits.paidAllowed) return 'PAID_OPERATIONS_ALLOWED не равен true';
     if (!explicitApproval) return 'нет явного разрешения владельца на этот вызов (--allow-paid)';
     const entries = this.ledger.readAll();

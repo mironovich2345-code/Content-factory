@@ -6,12 +6,37 @@
 Целевой процесс: тренды → идеи → согласование → сценарий → раскадровка → озвучка → программная анимация →
 монтаж → согласование в Telegram → публикация → аналитика.
 
-> **Текущий этап: CF-01.1 — техническая приёмка и подключение интеграций.** Публикация запрещена в коде,
-> платные запросы выключены, движка анимации пока нет (есть только технический smoke-тест Remotion).
+> **Текущий этап: CF-01.2 — перенос на Railway.** Основное окружение — сервис Content Factory на Railway.
+> Публикация запрещена в коде, платные запросы выключены, движка анимации пока нет (есть только smoke-тест Remotion).
 
 ---
 
-## Быстрый старт на Windows: мастер настройки
+## Основной вариант: Railway
+
+Полная инструкция — в [`docs/RAILWAY.md`](docs/RAILWAY.md). Коротко:
+
+1. Railway → **New → GitHub Repo** → `content-factory`, сервис **Content Factory**, 1 реплика (сборка по `Dockerfile` из `railway.json`).
+2. **Volume** с mount path **`/data`** (1 ГБ на пилоте). Без него платные операции блокируются.
+3. **Variables → Raw Editor**: вставить [`.env.railway.example`](.env.railway.example) и заполнить ключи в интерфейсе Railway.
+4. **Generate Domain** → Redirect URI `https://<домен>/oauth/youtube/callback` → OAuth-клиент **Web application** в Google Cloud.
+5. `https://<домен>/healthz` → `{"status":"ok"}`.
+6. `railway ssh`, затем `cf youtube:web-link` (авторизация канала Gena) и `cf check` (бесплатные проверки).
+
+| Серверная команда (`railway ssh`) | Назначение |
+|---|---|
+| `cf doctor` | окружение без сети |
+| `cf check [--json] [проверки…]` | бесплатные проверки: telegram, instagram, youtube, youtube-analytics, openai, tavily, speechkit, ffmpeg, remotion |
+| `cf youtube:redirect-uri` | точный Redirect URI |
+| `cf youtube:web-link` | одноразовая ссылка авторизации YouTube (10 мин) |
+| `cf telegram:whoami` | ID отправителей сообщений боту (бот ничего не отправляет) |
+| `cf speechkit:paid-test --confirm` | **платный** тест SpeechKit, 0,25 ₽; только при `PAID_OPERATIONS_ALLOWED=true` |
+| `cf costs` | журнал расходов на API (на Volume) |
+
+Локальная сборка и проверка образа: `npm run docker:build`, затем `docker run -p 8080:8080 content-factory:local`.
+
+---
+
+## Резервный вариант: локальный мастер настройки (Windows)
 
 Мастер сам проверит и при вашем согласии установит Node.js, Python и FFmpeg, затем попросит ключи
 (без отображения на экране), выбор OAuth JSON, авторизацию YouTube и подтверждение Telegram ID.
@@ -140,7 +165,7 @@ npm.cmd run check
 
 ```powershell
 # в .env временно: PAID_OPERATIONS_ALLOWED=true
-npm.cmd run check -- speechkit --paid-test
+npm.cmd run cf -- speechkit:paid-test --confirm
 # после проверки верните PAID_OPERATIONS_ALLOWED=false
 ```
 
@@ -148,6 +173,9 @@ npm.cmd run check -- speechkit --paid-test
 
 | Команда | Назначение |
 |---|---|
+| `npm run build` / `npm start` | сборка в `dist/` и запуск HTTP-сервиса (как на Railway) |
+| `npm run cf -- speechkit:paid-test --confirm` | платный тест SpeechKit (0,25 ₽) |
+| `npm run cf -- youtube:web-link` | серверная авторизация YouTube (Web-клиент) |
 | `.\setup.cmd` | мастер настройки (Windows) |
 | `npm run setup` | мастер без шагов 1–2 (если программы уже установлены) |
 | `npm run doctor` | диагностика без сети |

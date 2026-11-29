@@ -9,7 +9,7 @@ import { registerSecret } from '../../core/redact.js';
 import { assertChannelMatch } from './channelGuard.js';
 import { readOAuthClientFile } from './oauthClient.js';
 import { YOUTUBE_SCOPES } from './scopes.js';
-import { saveToken } from './tokenStore.js';
+import { saveToken, tokenStoreOptions } from './tokenStore.js';
 import { YouTubeAdapter } from './youtube.js';
 
 /**
@@ -136,7 +136,8 @@ export async function runYouTubeAuth(env: Env, opts: AuthFlowOptions = {}): Prom
       obtainedAt: new Date().toISOString(),
       clientIdSuffix: cfg.clientId.slice(-12),
       testingMode: env.YOUTUBE_OAUTH_TESTING_MODE,
-    });
+      oauthMode: 'desktop',
+    }, tokenStoreOptions(env));
     return { channelId: match!.id, channelTitle: match!.title, tokenFile };
   } finally {
     server.close();

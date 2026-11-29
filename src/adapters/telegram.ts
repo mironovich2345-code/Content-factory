@@ -3,6 +3,7 @@ import { MissingConfigError, PublishingDisabledError } from '../core/errors.js';
 import { httpJson } from '../core/http.js';
 import type { Ledger } from '../core/ledger.js';
 import { registerSecret } from '../core/redact.js';
+import { errorResult } from './diagnostics.js';
 import { type CheckResult, result } from './types.js';
 
 /**
@@ -125,7 +126,7 @@ export class TelegramAdapter {
       details.push(`отправка сообщений: ${this.env.TELEGRAM_SEND_ENABLED ? 'РАЗРЕШЕНА' : 'выключена'}`);
       return result(name, status, 'real', 'getMe выполнен успешно', details);
     } catch (e) {
-      return result(name, 'FAIL', 'real', (e as Error).message);
+      return errorResult(name, 'telegram', e);
     }
   }
 }

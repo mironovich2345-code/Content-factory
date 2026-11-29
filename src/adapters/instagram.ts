@@ -4,6 +4,7 @@ import { httpJson } from '../core/http.js';
 import type { Ledger } from '../core/ledger.js';
 import { assertPublishingAllowed, type PublishRequest } from '../core/publishing.js';
 import { registerSecret } from '../core/redact.js';
+import { errorResult } from './diagnostics.js';
 import { type CheckResult, result } from './types.js';
 
 /**
@@ -97,7 +98,7 @@ export class InstagramAdapter {
       details.push(`публикация: ${this.env.INSTAGRAM_PUBLISH_ENABLED && this.env.PUBLISHING_ENABLED ? 'флаги включены, но этап CF-01 блокирует' : 'выключена'}`);
       return result(name, status, 'real', 'профиль прочитан', details);
     } catch (e) {
-      return result(name, 'FAIL', 'real', (e as Error).message);
+      return errorResult(name, 'instagram', e);
     }
   }
 }

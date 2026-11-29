@@ -356,7 +356,7 @@ export async function runSetupWizard(): Promise<number> {
   step(9, 'Бесплатные проверки интеграций');
   const env = currentEnv();
   for (const k of SECRET_KEYS) registerSecret(env[k]);
-  const checks = await runCheck(buildContext(env), [...INTEGRATIONS], { paidTest: false });
+  const checks = await runCheck(buildContext(env), INTEGRATIONS.filter((i) => i !== 'remotion'));
   printResults('Проверки (только бесплатные запросы)', checks);
 
   step(10, 'Обезличенный отчёт');

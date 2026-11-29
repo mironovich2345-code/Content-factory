@@ -23,7 +23,7 @@ const RULES: Array<[string, RegExp]> = [
   ['Private key', /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/],
 ];
 
-const FORBIDDEN_FILES = [/^\.env$/, /^\.env\.(?!example$)/, /^secrets\//, /client_secret.*\.json$/, /youtube-token\.json$/, /\.pem$/];
+const FORBIDDEN_FILES = [/^\.env$/, /^\.env\.(?!(?:[a-z]+\.)?example$)/, /^secrets\//, /client_secret.*\.json$/, /youtube-token\.json$/, /\.pem$/];
 
 /** Строки-примеры, которые намеренно похожи на секреты (тестовые фикстуры). */
 const ALLOW_MARKER = 'cf-allow-fake-secret';

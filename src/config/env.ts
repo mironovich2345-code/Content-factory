@@ -95,8 +95,13 @@ export const EnvSchema = z.object({
 
   // --- YouTube ---
   YOUTUBE_CHANNEL_ID: str('UCg2ZExnaILzh-tX7nOXObKw'),
+  /** Локальный резервный вариант: OAuth JSON клиента типа Desktop app. */
   YOUTUBE_OAUTH_CLIENT_FILE: str('secrets/youtube-oauth-client.json'),
-  YOUTUBE_TOKEN_FILE: str('secrets/youtube-token.json'),
+  /** Серверный вариант (Railway): клиент типа Web application. Секрет — только в Railway Variables. */
+  YOUTUBE_OAUTH_CLIENT_ID: optionalSecret,
+  YOUTUBE_OAUTH_CLIENT_SECRET: optionalSecret,
+  /** Путь к refresh token. По умолчанию — <CF_DATA_DIR>/secrets/youtube-token.json (на Railway это Volume). */
+  YOUTUBE_TOKEN_FILE: optionalSecret,
   YOUTUBE_OAUTH_TESTING_MODE: z
     .string()
     .optional()
@@ -134,11 +139,51 @@ export const EnvSchema = z.object({
   TELEGRAM_SEND_ENABLED: boolFlag,
 
   // --- Пути ---
-  CF_DATA_DIR: str('data'),
+  /** Каталог данных. По умолчанию — Railway Volume (RAILWAY_VOLUME_MOUNT_PATH), локально — ./data. */
+  CF_DATA_DIR: optionalSecret,
   HTTP_TIMEOUT_MS: num(15_000),
+
+  // --- Сервер (Railway) ---
+  PORT: num(8080),
+  HOST: str('0.0.0.0'),
+  /** Публичный адрес сервиса (https://…). По умолчанию — https://$RAILWAY_PUBLIC_DOMAIN. */
+  PUBLIC_BASE_URL: optionalSecret,
+  /** Токен владельца для защищённых эндпоинтов (≥ 32 символов). Без него админ-эндпоинты выключены. */
+  ADMIN_TOKEN: optionalSecret,
+  /** Ключ шифрования токенов на диске (32 байта в base64). Обязателен на Railway для хранения refresh token. */
+  TOKEN_ENCRYPTION_KEY: optionalSecret,
+  /** Задаются самим Railway. */
+  RAILWAY_ENVIRONMENT_NAME: optionalSecret,
+  RAILWAY_PUBLIC_DOMAIN: optionalSecret,
+  RAILWAY_VOLUME_MOUNT_PATH: optionalSecret,
+  RAILWAY_SERVICE_NAME: optionalSecret,
 });
 
-export type Env = z.infer<typeof EnvSchema>;
+type RawEnv = z.infer<typeof EnvSchema>;
+
+export type Env = Omit<RawEnv, 'CF_DATA_DIR' | 'YOUTUBE_TOKEN_FILE'> & {
+  CF_DATA_DIR: string;
+  YOUTUBE_TOKEN_FILE: string;
+  /** Запуск на Railway (определяется по переменным, которые задаёт Railway). */
+  IS_RAILWAY: boolean;
+  /** Каталог данных лежит на постоянном томе Railway (журнал бюджета переживает деплои). */
+  DATA_ON_VOLUME: boolean;
+};
+
+function finalize(raw: RawEnv): Env {
+  const isRailway = Boolean(raw.RAILWAY_ENVIRONMENT_NAME || raw.RAILWAY_SERVICE_NAME);
+  const dataDir = raw.CF_DATA_DIR ?? raw.RAILWAY_VOLUME_MOUNT_PATH ?? 'data';
+  const volume = raw.RAILWAY_VOLUME_MOUNT_PATH;
+  const absData = path.resolve(PROJECT_ROOT, dataDir);
+  const dataOnVolume = Boolean(volume) && (absData === path.resolve(volume!) || absData.startsWith(path.resolve(volume!) + path.sep));
+  return {
+    ...raw,
+    CF_DATA_DIR: dataDir,
+    YOUTUBE_TOKEN_FILE: raw.YOUTUBE_TOKEN_FILE ?? path.join(dataDir, 'secrets', 'youtube-token.json'),
+    IS_RAILWAY: isRailway,
+    DATA_ON_VOLUME: dataOnVolume,
+  };
+}
 
 export class ConfigError extends Error {
   override name = 'ConfigError';
@@ -162,7 +207,7 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     const details = result.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new ConfigError(`Ошибка конфигурации .env:\n${details}`);
   }
-  return result.data;
+  return finalize(result.data);
 }
 
 export function getEnv(source: Record<string, string | undefined> = process.env): Env {
@@ -182,4 +227,7 @@ export const SECRET_KEYS = [
   'TELEGRAM_BOT_TOKEN',
   'OPENAI_API_KEY',
   'TAVILY_API_KEY',
+  'ADMIN_TOKEN',
+  'TOKEN_ENCRYPTION_KEY',
+  'YOUTUBE_OAUTH_CLIENT_SECRET',
 ] as const;

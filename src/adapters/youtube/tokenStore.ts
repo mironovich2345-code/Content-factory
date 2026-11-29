@@ -1,6 +1,8 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { CfError } from '../../core/errors.js';
+import { isSealedBox, open, seal } from '../../core/secretBox.js';
 
 /**
  * Локальное хранение refresh token YouTube.
@@ -18,15 +20,28 @@ export const StoredTokenSchema = z.object({
   obtainedAt: z.string(),
   clientIdSuffix: z.string().optional(),
   testingMode: z.boolean(),
+  /** Тип OAuth-клиента, выдавшего токен: обновлять токен можно только тем же клиентом. */
+  oauthMode: z.enum(['web', 'desktop']).optional(),
 });
 
 export type StoredToken = z.infer<typeof StoredTokenSchema>;
 
-export function saveToken(file: string, token: StoredToken): void {
+export interface TokenStoreOptions {
+  /** Ключ шифрования (TOKEN_ENCRYPTION_KEY). Если задан — файл пишется зашифрованным. */
+  encryptionKey?: string;
+  /** Требовать шифрование (Railway): без ключа сохранение запрещено. */
+  requireEncryption?: boolean;
+}
+
+export function saveToken(file: string, token: StoredToken, opts: TokenStoreOptions = {}): void {
   StoredTokenSchema.parse(token);
+  if (opts.requireEncryption && !opts.encryptionKey) {
+    throw new CfError('на сервере refresh token хранится только зашифрованным: задайте TOKEN_ENCRYPTION_KEY в Railway Variables', 'NO_ENCRYPTION_KEY');
+  }
   mkdirSync(path.dirname(file), { recursive: true });
+  const payload = opts.encryptionKey ? seal(JSON.stringify(token), opts.encryptionKey) : token;
   const tmp = `${file}.tmp`;
-  writeFileSync(tmp, JSON.stringify(token, null, 2), { encoding: 'utf8', mode: 0o600 });
+  writeFileSync(tmp, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
   renameSync(tmp, file);
   try {
     chmodSync(file, 0o600);
@@ -35,9 +50,19 @@ export function saveToken(file: string, token: StoredToken): void {
   }
 }
 
-export function loadToken(file: string): StoredToken | undefined {
+export function loadToken(file: string, opts: TokenStoreOptions = {}): StoredToken | undefined {
   if (!existsSync(file)) return undefined;
-  return StoredTokenSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+  const raw: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  if (isSealedBox(raw)) return StoredTokenSchema.parse(JSON.parse(open(raw, opts.encryptionKey)));
+  if (opts.requireEncryption) {
+    throw new CfError('файл токена не зашифрован; на сервере допускается только зашифрованное хранение', 'TOKEN_NOT_ENCRYPTED');
+  }
+  return StoredTokenSchema.parse(raw);
+}
+
+/** Параметры хранилища токена из окружения. */
+export function tokenStoreOptions(env: { TOKEN_ENCRYPTION_KEY?: string; IS_RAILWAY: boolean }): TokenStoreOptions {
+  return { encryptionKey: env.TOKEN_ENCRYPTION_KEY, requireEncryption: env.IS_RAILWAY };
 }
 
 export function deleteToken(file: string): void {

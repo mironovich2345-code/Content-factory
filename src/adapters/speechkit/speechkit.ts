@@ -278,28 +278,13 @@ export class SpeechKitAdapter {
     ].filter(Boolean) as string[];
     if (missing.length) return result(name, 'NOT_CONFIGURED', 'offline', `не заданы: ${missing.join(', ')}`, details);
     if (!st.ok) return result(name, 'FAIL', 'offline', 'Python SDK не установлен', details);
-    if (!opts.paidTest) {
-      return result(
-        name,
-        'PAID_TEST_REQUIRED',
-        'offline',
-        'ключи заданы, SDK установлен; бесплатного проверочного запроса нет — требуется платный тест (1 запрос = 0,25 ₽)',
-        details,
-      );
-    }
-    try {
-      const r = await this.synthesize({
-        text: 'Геннадий на связи. Проверка озвучки.',
-        allowPaid: true,
-        allowDuplicate: true,
-        videoId: 'cf01-healthcheck',
-      });
-      details.push(`файл: ${r.file}`, `стоимость: ${r.costRub.toFixed(2)} ₽ (${r.billingUnits} ед.)${r.cached ? ', из кеша — без оплаты' : ''}`);
-      return r.cached
-        ? result(name, 'PAID_TEST_REQUIRED', 'offline', 'ответ взят из кеша — API не вызывался; удалите data/cache/tts для повторного теста', details)
-        : result(name, 'OK', 'real', 'тестовый синтез выполнен', details);
-    } catch (e) {
-      return result(name, 'FAIL', 'real', (e as Error).message, details);
-    }
+    void opts;
+    return result(
+      name,
+      'PAID_TEST_REQUIRED',
+      'offline',
+      'ключи заданы, SDK установлен; бесплатного проверочного запроса нет — требуется платный тест (1 запрос = 0,25 ₽)',
+      details,
+    );
   }
 }

@@ -1,13 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync, mkdirSync } from 'node:fs';
+import { accessSync, constants, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { type CheckResult, result } from '../../adapters/types.js';
 import { PythonSdkTransport } from '../../adapters/speechkit/pythonTransport.js';
 import { isValidBotTokenFormat } from '../../adapters/telegram.js';
 import { isValidChannelId } from '../../adapters/youtube/channelGuard.js';
-import { readOAuthClientFile } from '../../adapters/youtube/oauthClient.js';
-import { loadToken, tokenExpiryInfo } from '../../adapters/youtube/tokenStore.js';
+import { resolveOAuthClient } from '../../adapters/youtube/oauthClient.js';
+import { loadToken, tokenExpiryInfo, tokenStoreOptions } from '../../adapters/youtube/tokenStore.js';
 import { type Env, loadDotenvOnce, PROJECT_ROOT, resolveProjectPath } from '../../config/env.js';
 import { Ledger } from '../../core/ledger.js';
 import { maskSecret } from '../../core/redact.js';
@@ -125,14 +125,24 @@ export async function runDoctor(env: Env): Promise<CheckResult[]> {
   }
 
   out.push(
-    result('.env', dot.loaded ? 'OK' : 'WARN', 'offline', dot.loaded ? `загружен (${path.relative(PROJECT_ROOT, dot.file)})` : 'файл .env не найден — скопируйте .env.example в .env'),
+    env.IS_RAILWAY
+      ? result('Переменные', 'OK', 'offline', 'берутся из Railway Variables (.env на сервере не используется)')
+      : result('.env', dot.loaded ? 'OK' : 'WARN', 'offline', dot.loaded ? `загружен (${path.relative(PROJECT_ROOT, dot.file)})` : 'файл .env не найден — скопируйте .env.example в .env'),
   );
 
   const dataDir = resolveProjectPath(env.CF_DATA_DIR);
   try {
     mkdirSync(dataDir, { recursive: true });
     accessSync(dataDir, constants.W_OK);
-    out.push(result('Каталог данных', 'OK', 'offline', `${path.relative(PROJECT_ROOT, dataDir) || dataDir} доступен для записи`));
+    const volumeIssue = env.IS_RAILWAY && !env.DATA_ON_VOLUME;
+    out.push(
+      result(
+        'Каталог данных',
+        volumeIssue ? 'WARN' : 'OK',
+        'offline',
+        `${path.relative(PROJECT_ROOT, dataDir) || dataDir} доступен для записи${env.IS_RAILWAY ? `; Railway Volume: ${env.DATA_ON_VOLUME ? 'да' : 'НЕТ — платные операции заблокированы'}` : ''}`,
+      ),
+    );
   } catch (e) {
     out.push(result('Каталог данных', 'FAIL', 'offline', (e as Error).message));
   }
@@ -189,36 +199,30 @@ export async function runDoctor(env: Env): Promise<CheckResult[]> {
     ytStatus = 'FAIL';
     ytSummary = 'неверный формат YOUTUBE_CHANNEL_ID';
   } else {
-    const clientFile = resolveProjectPath(env.YOUTUBE_OAUTH_CLIENT_FILE);
-    if (!existsSync(clientFile)) {
-      ytStatus = 'NOT_CONFIGURED';
-      ytSummary = `нет OAuth JSON: ${env.YOUTUBE_OAUTH_CLIENT_FILE}`;
-    } else {
-      try {
-        const c = readOAuthClientFile(clientFile);
-        ytDetails.push(`OAuth-клиент Desktop: …${c.clientId.slice(-24)}`);
-        const tok = loadToken(resolveProjectPath(env.YOUTUBE_TOKEN_FILE));
-        if (!tok) {
-          ytStatus = 'NOT_CONFIGURED';
-          ytSummary = 'нет refresh token — выполните npm run youtube:auth';
-        } else {
-          const exp = tokenExpiryInfo(tok);
-          ytDetails.push(`токен для канала ${tok.channelId}`, exp.message);
-          if (tok.channelId !== env.YOUTUBE_CHANNEL_ID) {
-            ytStatus = 'FAIL';
-            ytSummary = 'токен выпущен для другого канала — запись запрещена';
-          } else if (exp.expired) {
-            ytStatus = 'FAIL';
-            ytSummary = exp.message;
-          } else if (exp.renewSoon) {
-            ytStatus = 'WARN';
-            ytSummary = exp.message;
-          }
+    try {
+      const c = resolveOAuthClient(env, resolveProjectPath);
+      ytDetails.push(`OAuth-клиент ${c.mode === 'web' ? 'Web application' : 'Desktop'}: …${c.clientId.slice(-24)}`);
+      const tok = loadToken(resolveProjectPath(env.YOUTUBE_TOKEN_FILE), tokenStoreOptions(env));
+      if (!tok) {
+        ytStatus = 'NOT_CONFIGURED';
+        ytSummary = env.IS_RAILWAY ? 'нет refresh token — выполните cf youtube:web-link' : 'нет refresh token — выполните npm run youtube:auth';
+      } else {
+        const exp = tokenExpiryInfo(tok);
+        ytDetails.push(`токен для канала ${tok.channelId}`, exp.message);
+        if (tok.channelId !== env.YOUTUBE_CHANNEL_ID) {
+          ytStatus = 'FAIL';
+          ytSummary = 'токен выпущен для другого канала — запись запрещена';
+        } else if (exp.expired) {
+          ytStatus = 'FAIL';
+          ytSummary = exp.message;
+        } else if (exp.renewSoon) {
+          ytStatus = 'WARN';
+          ytSummary = exp.message;
         }
-      } catch (e) {
-        ytStatus = 'FAIL';
-        ytSummary = (e as Error).message;
       }
+    } catch (e) {
+      ytStatus = (e as { code?: string }).code === 'MISSING_CONFIG' ? 'NOT_CONFIGURED' : 'FAIL';
+      ytSummary = (e as Error).message;
     }
   }
   out.push(result('YouTube (конфиг)', ytStatus, 'offline', ytSummary, ytDetails));

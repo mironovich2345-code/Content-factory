@@ -11,6 +11,8 @@ import { INTEGRATIONS, type IntegrationName, runCheck } from './commands/check.j
 import { runCosts } from './commands/costs.js';
 import { runDoctor } from './commands/doctor.js';
 import { runSetupWizard } from './commands/setupWizard.js';
+import { runSpeechkitPaidTest } from './commands/speechkitPaidTest.js';
+import { createAuthLink, redirectUri } from '../server/youtubeWebAuth.js';
 import { runTelegramWhoami } from './commands/telegramWhoami.js';
 import { buildContext } from './context.js';
 import { exitCodeFor, printResults } from './output.js';
@@ -36,20 +38,54 @@ program
 
 program
   .command('check')
-  .description(`реальные read-only проверки интеграций: ${INTEGRATIONS.join(', ')} или all`)
-  .argument('[integrations...]', 'список интеграций', ['all'])
-  .option('--paid-test', 'SpeechKit: выполнить платный тестовый синтез одной фразы (нужен PAID_OPERATIONS_ALLOWED=true)')
-  .action(async (names: string[], opts: { paidTest?: boolean }) => {
-    const list = names.includes('all') ? [...INTEGRATIONS] : names;
-    const bad = list.filter((n) => !INTEGRATIONS.includes(n as IntegrationName));
-    if (bad.length) {
-      console.error(`Неизвестные интеграции: ${bad.join(', ')}`);
+  .description(`проверки интеграций (только бесплатные запросы): ${INTEGRATIONS.join(', ')} или all`)
+  .argument('[integrations...]', 'список проверок', ['all'])
+  .option('--json', 'вывод в JSON (для серверного журнала и автоматизации)')
+  .option('--paid-test', 'устарело: используйте speechkit:paid-test')
+  .action(async (names: string[], opts: { json?: boolean; paidTest?: boolean }) => {
+    if (opts.paidTest) {
+      console.error('Платный тест вынесен в отдельную команду: npm run cf -- speechkit:paid-test --confirm');
       process.exitCode = 2;
       return;
     }
-    const results = await runCheck(buildContext(), list as IntegrationName[], opts);
-    printResults('CF-01 check (реальные запросы, только чтение)', results);
+    const list = names.includes('all') ? [...INTEGRATIONS] : names;
+    const bad = list.filter((n) => !INTEGRATIONS.includes(n as IntegrationName));
+    if (bad.length) {
+      console.error(`Неизвестные проверки: ${bad.join(', ')}`);
+      process.exitCode = 2;
+      return;
+    }
+    const results = await runCheck(buildContext(), list as IntegrationName[]);
+    if (opts.json) console.log(redact(JSON.stringify({ at: new Date().toISOString(), results }, null, 2)));
+    else printResults('Проверки интеграций (только бесплатные запросы)', results);
     process.exitCode = exitCodeFor(results);
+  });
+
+program
+  .command('speechkit:paid-test')
+  .description('ПЛАТНЫЙ тест SpeechKit: один запрос ≤ 250 символов = 0,25 ₽ (нужны PAID_OPERATIONS_ALLOWED=true и --confirm)')
+  .option('--confirm', 'подтверждаю платный запрос')
+  .action(async (opts: { confirm?: boolean }) => {
+    const r = await runSpeechkitPaidTest(buildContext(), { confirm: Boolean(opts.confirm) });
+    printResults('Платный тест SpeechKit', [r]);
+    process.exitCode = r.status === 'OK' ? 0 : 1;
+  });
+
+program
+  .command('youtube:redirect-uri')
+  .description('показать точный Redirect URI для OAuth-клиента Web application')
+  .action(() => {
+    console.log(redirectUri(getEnv()));
+  });
+
+program
+  .command('youtube:web-link')
+  .description('серверная авторизация YouTube: одноразовая ссылка для владельца (действует 10 минут)')
+  .action(() => {
+    const link = createAuthLink(getEnv());
+    console.log('Откройте ссылку в браузере, войдите тестовым пользователем и выберите канал «Gena».');
+    console.log(`Ссылка действует до ${link.expiresAt} и может быть использована один раз:\n\n${link.url}\n`);
+    console.log(`Redirect URI (должен быть в OAuth-клиенте): ${link.redirectUri}`);
   });
 
 program

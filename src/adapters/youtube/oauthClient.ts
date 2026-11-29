@@ -47,3 +47,32 @@ export function readOAuthClientFile(file: string): OAuthClientConfig {
     projectId: parsed.data.installed.project_id,
   };
 }
+
+export type OAuthMode = 'web' | 'desktop';
+
+export interface ResolvedOAuthClient extends OAuthClientConfig {
+  mode: OAuthMode;
+}
+
+/**
+ * Выбор OAuth-клиента:
+ *  - web: YOUTUBE_OAUTH_CLIENT_ID + YOUTUBE_OAUTH_CLIENT_SECRET (Railway Variables, клиент «Web application»);
+ *  - desktop: OAuth JSON из YOUTUBE_OAUTH_CLIENT_FILE (локальный резервный вариант).
+ */
+export function resolveOAuthClient(
+  env: { YOUTUBE_OAUTH_CLIENT_ID?: string; YOUTUBE_OAUTH_CLIENT_SECRET?: string; YOUTUBE_OAUTH_CLIENT_FILE: string; IS_RAILWAY?: boolean },
+  resolvePath: (p: string) => string,
+): ResolvedOAuthClient {
+  // На сервере файл Desktop-клиента не используется: только Web application из Railway Variables.
+  if (env.IS_RAILWAY && !env.YOUTUBE_OAUTH_CLIENT_ID && !env.YOUTUBE_OAUTH_CLIENT_SECRET) {
+    throw new MissingConfigError(['YOUTUBE_OAUTH_CLIENT_ID', 'YOUTUBE_OAUTH_CLIENT_SECRET']);
+  }
+  if (env.YOUTUBE_OAUTH_CLIENT_ID || env.YOUTUBE_OAUTH_CLIENT_SECRET) {
+    if (!env.YOUTUBE_OAUTH_CLIENT_ID || !env.YOUTUBE_OAUTH_CLIENT_SECRET) {
+      throw new MissingConfigError([!env.YOUTUBE_OAUTH_CLIENT_ID ? 'YOUTUBE_OAUTH_CLIENT_ID' : 'YOUTUBE_OAUTH_CLIENT_SECRET']);
+    }
+    registerSecret(env.YOUTUBE_OAUTH_CLIENT_SECRET);
+    return { mode: 'web', clientId: env.YOUTUBE_OAUTH_CLIENT_ID, clientSecret: env.YOUTUBE_OAUTH_CLIENT_SECRET };
+  }
+  return { mode: 'desktop', ...readOAuthClientFile(resolvePath(env.YOUTUBE_OAUTH_CLIENT_FILE)) };
+}
