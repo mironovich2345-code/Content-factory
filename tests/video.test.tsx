@@ -7,12 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { PROJECT_ROOT } from '../src/config/env.js';
 import { Character, STILL } from '../src/video/characters/Character.js';
 import { CHARACTER_IDS, CHARACTERS } from '../src/video/characters/specs.js';
-import { buildUtmUrl, parseChatplacePlatforms, PLATFORMS, resolveCta } from '../src/video/engine/cta.js';
+import { buildUtmUrl, CTA_LEGAL, CTA_STANDARD, parseChatplacePlatforms, PLATFORMS, resolveCta } from '../src/video/engine/cta.js';
 import { layoutCaption } from '../src/video/engine/layout.js';
 import { computeEnvelope } from '../src/video/engine/envelope.js';
 import { blinkAt, sampleCamera, sampleDiscrete, sampleNumber, talkAt } from '../src/video/engine/sample.js';
 import { episodeDurationSec, parseEpisode } from '../src/video/engine/schema.js';
-import { checkEpisode } from '../src/video/engine/validate.js';
+import { checkEpisode, FORBIDDEN_IN_VIDEO } from '../src/video/engine/validate.js';
 import { LOCATIONS, Location } from '../src/video/locations/Locations.js';
 import { Prop, PROP_TYPES } from '../src/video/props/Props.js';
 import { EMOTION_PARAMS, EMOTIONS } from '../src/video/rig/emotions.js';
@@ -166,46 +166,52 @@ describe('JSON-сценарии', () => {
   });
 });
 
-describe('коммерческая механика (CTA) и ChatPlace', () => {
-  it('без подтверждённого ChatPlace: ссылка в описании с UTM, без кодового слова и обещания Direct', () => {
+describe('стандарт CTA и ChatPlace', () => {
+  const STD = 'Напиши «КАК» в комментариях, и я отправлю тебе материал';
+  it('утверждённый текст CTA — дословно', () => {
+    expect(CTA_STANDARD('КАК')).toBe(STD);
+  });
+  it('ChatPlace подтверждён и площадка допускает CTA → стандартная фраза и кодовое слово', () => {
+    for (const p of ['youtube', 'telegram'] as const) {
+      const c = resolveCta(demo, p, { chatplaceConfirmed: [p] });
+      expect(c).toMatchObject({ show: true, mechanism: 'chatplace', text: STD, keyword: 'КАК', containsAdvertising: true });
+      const u = new URL(c.attributionUrl!);
+      expect(u.searchParams.get('utm_source')).toBe(p);
+      expect(u.searchParams.get('utm_content')).toBe('ai-replacement_v3');
+    }
+  });
+  it('ChatPlace не подтверждён → нейтральная концовка, отправку материала не обещаем', () => {
     const c = resolveCta(demo, 'youtube');
-    expect(c).toMatchObject({ show: true, commercial: true, mechanism: 'link', containsAdvertising: true });
+    expect(c).toMatchObject({ show: true, mechanism: 'none', containsAdvertising: false });
     expect(c.keyword).toBeUndefined();
-    expect(c.text).not.toMatch(/«КАК»|Direct|директ|пришлю/i);
-    expect(c.productSubtitle).toBe('Как стать ценнее для компании с помощью ИИ');
-    const u = new URL(c.url!);
-    expect(u.searchParams.get('utm_source')).toBe('youtube');
-    expect(u.searchParams.get('utm_campaign')).toBe('ai-career');
-    expect(u.searchParams.get('utm_content')).toBe('ai-replacement_v2');
-    expect(u.hostname).toBe('mironovich.pro');
+    expect(c.text).not.toMatch(/«КАК»|отправлю|материал/);
+    expect(c.reason).toMatch(/не подтверждена/);
   });
-  it('ChatPlace подтверждён для площадки → «КАК» в комментариях и ссылка', () => {
-    const c = resolveCta(demo, 'telegram', { chatplaceConfirmed: ['telegram'] });
-    expect(c).toMatchObject({ mechanism: 'chatplace', keyword: 'КАК' });
-    expect(c.text).toMatch(/«КАК» в комментариях/);
-    expect(resolveCta(demo, 'youtube', { chatplaceConfirmed: ['telegram'] }).mechanism).toBe('link');
-  });
-  it('Instagram: даже с подтверждённым ChatPlace коммерческий финал запрещён политикой рекламы', () => {
+  it('Instagram: CTA-воронка выключена юридическим правилом даже при подтверждённом ChatPlace', () => {
     const c = resolveCta(demo, 'instagram', { chatplaceConfirmed: ['instagram'] });
-    expect(c).toMatchObject({ show: true, commercial: false, mechanism: 'none', containsAdvertising: false });
-    expect(c.url).toBeUndefined();
-    expect(c.text).not.toMatch(/КАК|ссылк/i);
-    expect(c.reason).toMatch(/запрещён политикой/);
+    expect(c).toMatchObject({ mechanism: 'none', containsAdvertising: false });
+    expect(c.reason).toMatch(/запрещена/);
+    expect(CTA_LEGAL.instagram.allowed).toBe(false);
+  });
+  it('CTA отключается в сценарии и отдельно для площадки', () => {
+    expect(resolveCta({ ...demo, cta: { ...demo.cta, enabled: false } }, 'telegram', { chatplaceConfirmed: ['telegram'] }).show).toBe(false);
+    expect(resolveCta({ ...demo, cta: { ...demo.cta, overrides: { telegram: { enabled: false } } } }, 'telegram', { chatplaceConfirmed: ['telegram'] }).show).toBe(false);
+  });
+  it('в ролике не показываются продукт, цена, покупка и платное обучение', () => {
+    for (const p of PLATFORMS) for (const m of [[], [...PLATFORMS]]) {
+      const c = resolveCta(demo, p, { chatplaceConfirmed: m as (typeof PLATFORMS)[number][] });
+      for (const [re] of FORBIDDEN_IN_VIDEO) expect(c.text, `${p}: ${c.text}`).not.toMatch(re);
+    }
   });
   it('список площадок ChatPlace берётся из переменной и фильтруется', () => {
     expect(parseChatplacePlatforms(' Telegram , vk ,youtube')).toEqual(['telegram', 'youtube']);
     expect(parseChatplacePlatforms(undefined)).toEqual([]);
   });
-  it('коммерческий финал отключается в сценарии и по площадке', () => {
-    expect(resolveCta({ ...demo, cta: { ...demo.cta, commercial: false } }, 'youtube').commercial).toBe(false);
-    expect(resolveCta({ ...demo, cta: { ...demo.cta, enabled: false } }, 'telegram').show).toBe(false);
-    expect(resolveCta({ ...demo, cta: { ...demo.cta, overrides: { telegram: { enabled: false } } } }, 'telegram').show).toBe(false);
-  });
-  it('у каждой площадки свой текст; цены продукта в текстах нет', () => {
-    const texts = PLATFORMS.map((p) => resolveCta(demo, p, { chatplaceConfirmed: [...PLATFORMS] }).text);
-    expect(new Set(texts).size).toBe(3);
-    for (const p of PLATFORMS) for (const m of [[], [...PLATFORMS]]) expect(resolveCta(demo, p, { chatplaceConfirmed: m as typeof PLATFORMS[number][] }).text).not.toMatch(/1\s?993|₽/);
+  it('UTM строится корректно; кодовое слово — только «КАК»', () => {
     expect(buildUtmUrl('https://mironovich.pro/?a=1', { source: 's', campaign: 'c', content: 'x' })).toContain('a=1&utm_source=s');
+    const x = JSON.parse(JSON.stringify(demoRaw));
+    x.cta.keyword = 'ХОЧУ';
+    expect(checkEpisode(x).ok).toBe(false);
   });
   it('собственной рассылки в Direct нет: в движке нет отправки сообщений', () => {
     const src = readdirSync(path.join(PROJECT_ROOT, 'src/video/engine')).map((f) => readFileSync(path.join(PROJECT_ROOT, 'src/video/engine', f), 'utf8')).join('\n');
@@ -228,10 +234,17 @@ describe('контент-стратегия: правила сценария', (
     g.track.push({ t: 3.9, x: -400 }, { t: 4.3, x: 540 });
     expect(checkEpisode(x).errors.join()).toMatch(/первые 3 с/);
   });
-  it('цена продукта в репликах и надписях запрещена', () => {
-    const x = clone();
-    x.scenes[0].lines[0].text = 'Курс всего за 1 993 ₽';
-    expect(checkEpisode(x).errors.join()).toMatch(/цена продукта/);
+  it('в репликах, надписях и CTA нельзя упоминать продукт, цену, покупку и платное обучение', () => {
+    const cases = ['Курс всего за 1 993 ₽', 'Заходи в AI Career', 'Купи сейчас со скидкой', 'Платное обучение для офиса', 'Всего 990 руб.'];
+    for (const text of cases) {
+      const x = clone();
+      x.scenes[0].lines[0].text = text;
+      expect(checkEpisode(x).errors.join(), text).toMatch(/нельзя упоминать/);
+    }
+    const y = clone();
+    y.cta.overrides = { youtube: { text: 'Покупай курс по ссылке' } };
+    expect(checkEpisode(y).errors.join()).toMatch(/нельзя упоминать/);
+    expect(checkEpisode(clone()).ok).toBe(true);
   });
   it('надпись, которая не помещается даже после уменьшения шрифта, — ошибка', () => {
     const x = clone();

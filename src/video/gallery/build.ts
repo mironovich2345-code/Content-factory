@@ -45,13 +45,13 @@ export async function buildGallery(opts: { outDir: string; withEpisode?: boolean
     [23.5, 'Поворот: ИИ «оптимизирует» шефа'],
     [27.6, 'Вывод: ИИ заменяет тех, кто с ним не работает'],
     [31.0, 'Вывод: стань незаменимым'],
-    [36.5, 'Финал YouTube: ссылка в описании (ChatPlace не подтверждён)'],
+    [36.5, 'Финал без подтверждённого ChatPlace: нейтральная концовка'],
   ];
   for (const [i, [sec, title]] of sceneShots.entries()) {
     await still(`07-scene-${i + 1}.png`, title, 'Episode', { episode: ep, platform: 'youtube', chatplaceConfirmed: [] }, Math.round(sec * 30));
   }
-  await still('08-cta-instagram.png', 'Финал для Instagram (коммерческий финал запрещён политикой)', 'Episode', { episode: ep, platform: 'instagram' }, Math.round(36.5 * 30));
-  await still('08-cta-chatplace.png', 'Финал при подтверждённом ChatPlace (пример для Telegram)', 'Episode', { episode: ep, platform: 'telegram', chatplaceConfirmed: ['telegram'] }, Math.round(36.5 * 30));
+  await still('08-cta-instagram.png', 'Финал для Instagram (CTA-воронка запрещена юридическим правилом)', 'Episode', { episode: ep, platform: 'instagram' }, Math.round(36.5 * 30));
+  await still('08-cta-chatplace.png', 'Стандартный CTA при подтверждённом ChatPlace (пример для Telegram)', 'Episode', { episode: ep, platform: 'telegram', chatplaceConfirmed: ['telegram'] }, Math.round(36.5 * 30));
 
   const motion = await renderVideo({ id: 'Sheet', props: { mode: 'motions', character: 'gennady' }, out: path.join(outDir, '09-motions-gennady.mp4') });
   items.push({ file: '09-motions-gennady.mp4', title: 'Геннадий: движения (анимация)', kind: 'video' });

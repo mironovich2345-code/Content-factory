@@ -369,8 +369,9 @@ function CtaCard({ ep, platform, chatplaceConfirmed }: { ep: EpisodeT; platform:
   const cta = resolveCta(ep, platform, { chatplaceConfirmed });
   const pop = spring({ frame, fps, config: { damping: 11, stiffness: 120 } });
   const gennady = CHARACTERS.gennady!;
+  const funnel = cta.mechanism === 'chatplace';
   const lines = wrapText(cta.text, 20);
-  const textY = cta.commercial ? 330 : 520;
+  const textY = funnel ? 330 : 300;
   return (
     <AbsoluteFill style={{ backgroundColor: P.cream, opacity: Math.min(1, frame / 8) }}>
       <svg viewBox="0 0 1080 1920" width="100%" height="100%">
@@ -378,33 +379,19 @@ function CtaCard({ ep, platform, chatplaceConfirmed }: { ep: EpisodeT; platform:
         <g transform="translate(330 1640) scale(0.78)">
           <Character
             spec={gennady}
-            face={EMOTION_PARAMS[cta.commercial ? 'confident' : 'sarcastic']}
-            pose={POSE_PARAMS[cta.commercial ? 'point' : 'crossArms']}
-            hands={POSE_HANDS[cta.commercial ? 'point' : 'crossArms']}
+            face={EMOTION_PARAMS[funnel ? 'confident' : 'sarcastic']}
+            pose={POSE_PARAMS[funnel ? 'point' : 'crossArms']}
+            hands={POSE_HANDS[funnel ? 'point' : 'crossArms']}
             motion={{ t, blink: 0, headTurn: 0.25, talk: 0, walk: null, lookX: 0.4, lookY: 0, browBounce: 0 }}
             uid="cta"
           />
         </g>
-        {cta.mechanism === 'chatplace' && cta.keyword && (
+        {funnel && cta.keyword && (
           <g transform={`translate(760 760) scale(${pop})`}>
             <rect x={-230} y={-120} width={460} height={220} rx={24} fill={P.red} stroke={P.ink} strokeWidth={STROKE.main} />
             <text x={0} y={46} textAnchor="middle" fontSize={150} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.creamLight}>
               {cta.keyword}
             </text>
-          </g>
-        )}
-        {cta.mechanism === 'link' && cta.productTitle && (
-          <g transform={`translate(740 800) scale(${pop})`}>
-            <rect x={-280} y={-150} width={560} height={300} rx={24} fill={P.ink} stroke={P.ink} strokeWidth={STROKE.main} />
-            <rect x={-280} y={-150} width={560} height={26} rx={12} fill={P.red} />
-            <text x={0} y={-30} textAnchor="middle" fontSize={76} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.creamLight}>
-              {cta.productTitle}
-            </text>
-            {wrapText(cta.productSubtitle ?? '', 22).map((l, i) => (
-              <text key={i} x={0} y={40 + i * 46} textAnchor="middle" fontSize={36} fontWeight={600} fontFamily={FONT_FAMILY} fill={P.grey200}>
-                {l}
-              </text>
-            ))}
           </g>
         )}
         <g transform={`translate(540 ${textY})`} opacity={Math.min(1, frame / 12)}>

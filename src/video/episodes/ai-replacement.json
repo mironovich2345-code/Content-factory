@@ -3,7 +3,7 @@
   "style": "gennady-editorial-v1",
   "id": "ai-replacement",
   "title": "С понедельника всех заменят ИИ",
-  "version": "v2",
+  "version": "v3",
   "strategy": {
     "audience": "employees",
     "triggers": [
@@ -831,7 +831,6 @@
   ],
   "cta": {
     "enabled": true,
-    "commercial": true,
     "keyword": "КАК",
     "product": "ai-career",
     "duration": 4

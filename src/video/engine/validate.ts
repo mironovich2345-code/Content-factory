@@ -19,6 +19,17 @@ export interface EpisodeCheck {
 }
 
 export const DURATION_RANGE = { min: 30, max: 45 } as const;
+
+/**
+ * В роликах не упоминаются название продукта, цена, покупка и платное обучение
+ * (утверждённый стандарт CTA: «Напиши „КАК“ в комментариях, и я отправлю тебе материал»).
+ */
+export const FORBIDDEN_IN_VIDEO: Array<[RegExp, string]> = [
+  [/ai[\s-]?career|mironovich/i, 'название продукта или сайта'],
+  [/\d[\d\s\u2009\u00a0]*(₽|руб)|1[\s\u2009\u00a0]?993/i, 'цену'],
+  [/купи|купа[йе]|покупк|оплат|прода[её]м|скидк|промокод/i, 'покупку'],
+  [/платн\S*\s+(обучени|курс)|(курс|обучени)\S*\s+за\s+\d/i, 'платное обучение'],
+];
 /** Максимальная скорость субтитров для комфортного чтения, символов в секунду. */
 export const MAX_CPS = 20;
 
@@ -51,7 +62,10 @@ export function checkEpisode(data: unknown): EpisodeCheck {
     ...ep.scenes.flatMap((s) => [...s.lines.map((l) => l.text), ...s.captions.map((c) => c.text), ...s.props.map((p) => p.params.text ?? '')]),
     ...Object.values(ep.cta.overrides).map((o) => o?.text ?? ''),
   ];
-  for (const tx of texts) if (/1[\s\u2009\u00a0]?993/.test(tx)) errors.push(`в тексте указана цена продукта: «${tx.slice(0, 30)}»`);
+  for (const tx of texts) {
+    const hit = FORBIDDEN_IN_VIDEO.find(([re]) => re.test(tx));
+    if (hit) errors.push(`в ролике нельзя упоминать ${hit[1]}: «${tx.slice(0, 40)}»`);
+  }
 
   ep.scenes.forEach((s) => {
     for (const l of s.lines) {

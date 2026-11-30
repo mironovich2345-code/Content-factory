@@ -2,78 +2,55 @@ import { ADVERTISING_ALLOWED } from '../../core/publishing.js';
 import type { EpisodeT } from './schema.js';
 
 /**
- * Коммерческий финал (CTA) по площадкам + UTM-атрибуция.
+ * CTA мультфильмов по площадкам.
  *
- * Воронка: зритель пишет кодовое слово «КАК» → существующий ChatPlace владельца присылает ссылку
- * на AI Career (MIRONOVICH.PRO). Собственной рассылки в Direct Content Factory не делает.
- *
- * Instagram: коммерческий финал ЗАПРЕЩЁН той же политикой, что и рекламные публикации
- * (ADVERTISING_ALLOWED.instagram = false). Вместо него — нейтральная концовка без продукта.
+ * Воронка: комментарий «КАК» → существующий ChatPlace владельца отправляет материал в Direct →
+ * там ссылка на продукт. Content Factory ничего не рассылает и не дублирует ChatPlace.
+ * В ролике — только стандартная фраза CTA_STANDARD: без названия продукта, цены, покупки и платного обучения.
+ * CTA-воронка показывается, только если: CTA включён (в сценарии и для площадки), площадка юридически
+ * допускает её (CTA_LEGAL) и интеграция ChatPlace на площадке подтверждена владельцем. Иначе — нейтральная концовка.
  */
 
 export type Platform = 'instagram' | 'youtube' | 'telegram';
 export const PLATFORMS: readonly Platform[] = ['instagram', 'youtube', 'telegram'];
 
+/** Внутренние данные продукта — только для атрибуции (UTM в настройках ChatPlace). В роликах не показываются. */
 export const PRODUCTS = {
-  'ai-career': {
-    title: 'AI Career',
-    subtitle: 'Как стать ценнее для компании с помощью ИИ',
-    url: 'https://mironovich.pro/',
-    // Цена продукта (1 993 ₽) в роликах НЕ указывается — правило проверяется валидатором.
-  },
+  'ai-career': { url: 'https://mironovich.pro/' },
 } as const;
 
 /**
- * Механика коммерческого финала:
- *  - chatplace: «Напишите КАК в комментариях — пришлю ссылку в Direct». Только на площадках, где владелец
- *    ПОДТВЕРДИЛ интеграцию ChatPlace (CHATPLACE_CONFIRMED_PLATFORMS). По умолчанию — ни на одной.
- *  - link: ссылка в описании/под постом с UTM, без обещания отправки в Direct.
- *  - none: нейтральная концовка без продукта (в т.ч. Instagram по политике рекламы).
+ * Утверждённый стандарт CTA мультфильмов. Без названия продукта, цены, упоминаний покупки и платного обучения.
+ * Материал в Direct отправляет существующая интеграция ChatPlace — Content Factory ничего не рассылает.
  */
-export type CtaMechanism = 'chatplace' | 'link' | 'none';
+export const CTA_STANDARD = (keyword: string) => `Напиши «${keyword}» в комментариях, и я отправлю тебе материал`;
+export const CTA_NEUTRAL = 'Узнал себя? Подписывайся — Геннадий разберёт ещё';
 
-export interface PlatformCtaConfig {
-  chatplaceText: (keyword: string) => string;
-  linkText: string;
-  neutralText: string;
-  utmSource: string;
-}
-
-export const PLATFORM_CTA: Record<Platform, PlatformCtaConfig> = {
-  instagram: {
-    chatplaceText: (k) => `Напишите «${k}» в комментариях — пришлю ссылку в Direct`,
-    linkText: 'Как стать ценнее для компании с ИИ — ссылка в профиле',
-    neutralText: 'Узнал себя? Подписывайся — Геннадий разберёт ещё',
-    utmSource: 'instagram',
-  },
-  youtube: {
-    chatplaceText: (k) => `Напишите «${k}» в комментариях — пришлю ссылку`,
-    linkText: 'Как стать ценнее для компании с ИИ — ссылка в описании',
-    neutralText: 'Узнал себя? Подписывайся — Геннадий разберёт ещё',
-    utmSource: 'youtube',
-  },
-  telegram: {
-    chatplaceText: (k) => `Напишите «${k}» в комментариях — пришлю ссылку в личные сообщения`,
-    linkText: 'Как стать ценнее для компании с ИИ — ссылка под видео',
-    neutralText: 'Узнал себя? Подписывайся — Геннадий разберёт ещё',
-    utmSource: 'telegram',
-  },
+/**
+ * Юридические правила площадок для CTA-воронки. CTA ведёт в воронку продаж, поэтому для Instagram
+ * он выключен той же политикой, что и реклама (ADVERTISING_ALLOWED.instagram = false): ограничения РФ касаются
+ * самой площадки, и отсутствие платного продвижения не делает такой CTA допустимым.
+ * Изменение — только в коде после юридической проверки и решения владельца.
+ */
+export const CTA_LEGAL: Record<Platform, { allowed: boolean; note: string }> = {
+  instagram: { allowed: ADVERTISING_ALLOWED.instagram, note: 'реклама на ресурсах Meta в РФ запрещена; CTA-воронка выключена до юридической проверки' },
+  youtube: { allowed: ADVERTISING_ALLOWED.youtube, note: 'перед публикацией — юридическая проверка (CF-05)' },
+  telegram: { allowed: true, note: 'перед публикацией — юридическая проверка (CF-05)' },
 };
+
+export type CtaMechanism = 'chatplace' | 'none';
 
 export interface ResolvedCta {
   show: boolean;
-  commercial: boolean;
   mechanism: CtaMechanism;
   text: string;
-  /** Кодовое слово показывается только при подтверждённой интеграции ChatPlace. */
+  /** Кодовое слово показывается только при работающей воронке ChatPlace. */
   keyword?: string;
-  productTitle?: string;
-  productSubtitle?: string;
-  /** Ссылка с UTM (для описания/ChatPlace), только для коммерческого финала. */
-  url?: string;
-  /** Ролик с этим финалом считается рекламой (для политики публикации). */
+  /** Ссылка с UTM для настройки ChatPlace (не показывается в ролике). */
+  attributionUrl?: string;
+  /** Ролик с CTA-воронкой считается коммерческим (для политики публикации). */
   containsAdvertising: boolean;
-  /** Почему коммерческий финал отключён или ограничен. */
+  /** Почему CTA-воронка не показана. */
   reason?: string;
 }
 
@@ -95,34 +72,20 @@ export function parseChatplacePlatforms(value: string | undefined): Platform[] {
 }
 
 export function resolveCta(ep: EpisodeT, platform: Platform, opts: { chatplaceConfirmed?: readonly Platform[] } = {}): ResolvedCta {
-  const cfg = PLATFORM_CTA[platform];
   const o = ep.cta.overrides[platform] ?? {};
-  const enabled = o.enabled ?? ep.cta.enabled;
-  if (!enabled) return { show: false, commercial: false, mechanism: 'none', text: '', containsAdvertising: false, reason: 'CTA отключён в сценарии' };
-  let commercial = ep.cta.commercial;
-  let reason: string | undefined;
-  // Telegram не входит в политику площадок публикации CF-01: реклама там допустима с маркировкой (решение — владельца).
-  const allowed = platform === 'telegram' ? true : ADVERTISING_ALLOWED[platform];
-  if (commercial && !allowed) {
-    commercial = false;
-    reason = `коммерческий финал на площадке ${platform} запрещён политикой рекламы`;
-  }
-  if (!commercial) {
-    return { show: true, commercial: false, mechanism: 'none', text: o.text ?? cfg.neutralText, containsAdvertising: false, reason: reason ?? 'коммерческий финал отключён' };
+  const neutral = (reason: string): ResolvedCta => ({ show: true, mechanism: 'none', text: CTA_NEUTRAL, containsAdvertising: false, reason });
+  if (!(o.enabled ?? ep.cta.enabled)) return { show: false, mechanism: 'none', text: '', containsAdvertising: false, reason: 'CTA отключён в сценарии' };
+  if (!CTA_LEGAL[platform].allowed) return neutral(`CTA-воронка на площадке ${platform} запрещена: ${CTA_LEGAL[platform].note}`);
+  if (!(opts.chatplaceConfirmed ?? []).includes(platform)) {
+    return neutral(`интеграция ChatPlace на площадке ${platform} не подтверждена — отправку материала не обещаем`);
   }
   const product = PRODUCTS[ep.cta.product as keyof typeof PRODUCTS] ?? PRODUCTS['ai-career'];
-  const url = buildUtmUrl(product.url, { source: cfg.utmSource, campaign: ep.cta.product, content: `${ep.id}_${ep.version}` });
-  const chatplace = (opts.chatplaceConfirmed ?? []).includes(platform);
   return {
     show: true,
-    commercial: true,
-    mechanism: chatplace ? 'chatplace' : 'link',
-    text: o.text ?? (chatplace ? cfg.chatplaceText(ep.cta.keyword) : cfg.linkText),
-    keyword: chatplace ? ep.cta.keyword : undefined,
-    productTitle: product.title,
-    productSubtitle: product.subtitle,
-    url,
+    mechanism: 'chatplace',
+    text: o.text ?? CTA_STANDARD(ep.cta.keyword),
+    keyword: ep.cta.keyword,
+    attributionUrl: buildUtmUrl(product.url, { source: platform, campaign: ep.cta.product, content: `${ep.id}_${ep.version}` }),
     containsAdvertising: true,
-    reason: chatplace ? undefined : 'интеграция ChatPlace на площадке не подтверждена — ссылка без обещания отправки в Direct',
   };
 }

@@ -143,10 +143,11 @@ export const CtaPlatformOverride = z.object({
 });
 
 export const Cta = z.object({
+  /** CTA в финале. На каждой площадке дополнительно действуют overrides и юридические правила. */
   enabled: z.boolean().default(true),
-  /** Коммерческий финал (продукт). Отключаемый. */
-  commercial: z.boolean().default(true),
-  keyword: z.string().max(20).default('КАК'),
+  /** Кодовое слово воронки ChatPlace. Утверждённый стандарт — «КАК». */
+  keyword: z.literal('КАК').default('КАК'),
+  /** Внутренняя метка продукта для UTM-атрибуции. В ролике НЕ показывается. */
   product: z.string().default('ai-career'),
   /** Длительность финальной карточки, с. */
   duration: z.number().min(1).max(8).default(4),
