@@ -1,0 +1,57 @@
+{
+  "name": "content-factory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI CONTENT FACTORY — автоматизированное производство коротких анимационных роликов с котом Геннадием (этап CF-01: фундамент и интеграции)",
+  "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "cf": "tsx src/cli/index.ts",
+    "setup": "tsx src/cli/index.ts setup",
+    "doctor": "tsx src/cli/index.ts doctor",
+    "check": "tsx src/cli/index.ts check",
+    "youtube:auth": "tsx src/cli/index.ts youtube:auth",
+    "telegram:whoami": "tsx src/cli/index.ts telegram:whoami",
+    "costs": "tsx src/cli/index.ts costs",
+    "scenario:validate": "tsx src/cli/index.ts scenario:validate",
+    "schema:generate": "tsx scripts/generate-schema.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "secrets:scan": "tsx scripts/scan-secrets.ts",
+    "remotion:studio": "remotion studio src/video/index.ts",
+    "remotion:smoke": "tsx scripts/remotion-smoke.ts",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run secrets:scan",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server/main.js",
+    "cf:prod": "node dist/cli/index.js",
+    "docker:build": "docker build -t content-factory:local ."
+  },
+  "dependencies": {
+    "@remotion/bundler": "^4.0.547",
+    "@remotion/cli": "^4.0.547",
+    "@remotion/renderer": "^4.0.547",
+    "commander": "^15.1.0",
+    "dotenv": "^18.0.10",
+    "google-auth-library": "^11.3.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.547",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
