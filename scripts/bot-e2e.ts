@@ -50,15 +50,17 @@ const worker = new RenderWorker({
   render: noRender
     ? async ({ out }) => {
         writeFileSync(out, 'no-render');
-        return { ms: 0, frames: 0 };
+        return { file: out, ms: 0, frames: 0, segments: 1, reusedSegments: 0, peakGroupRss: 0, peakCgroupUsage: 0, peakCgroupWorkingSet: 0, leftoverProcesses: 0, bundleMs: 0, browserMs: 0 };
       }
     : async (a) =>
         remotionRender(env)({
           ...a,
-          onProgress: (p) => {
-            a.onProgress(p);
-            const pct = Math.floor(p * 10) * 10;
-            if (pct !== lastPct) console.log(`рендер ${(lastPct = pct)}%`);
+          onEvent: (e) => {
+            a.onEvent(e);
+            if (e.type === 'progress' && e.total) {
+              const pct = Math.floor(((e.rendered ?? 0) / e.total) * 10) * 10;
+              if (pct !== lastPct) console.log(`рендер ${(lastPct = pct)}%`);
+            }
           },
         }),
 });

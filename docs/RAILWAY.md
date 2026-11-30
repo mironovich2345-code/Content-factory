@@ -211,6 +211,11 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 | `BOT_ENABLED` | `false` | | запуск бота (long polling) вместе с сервером, CF-03.1 |
 | `BOT_POLL_TIMEOUT_SEC` | `25` | | таймаут long polling |
 | `RENDER_CONCURRENCY` | `1` | | потоки рендера; на 1 vCPU — только 1 |
+| `RENDER_FRAME_TIMEOUT_MS` | `120000` | | тайм-аут отрисовки одного кадра |
+| `RENDER_JOB_TIMEOUT_MIN` | `60` | | ограничение общего времени задачи рендера |
+| `RENDER_GL` | `default` | | режим GL Chromium; `swangle` в 3,9 раза медленнее на 1 vCPU |
+| `RENDER_SEGMENT_FRAMES` | `300` | | кадров в сегменте (каждый — отдельный процесс) |
+| `REMOTION_BUNDLE_DIR` | `/app/remotion-bundle` | | готовая сборка Remotion в образе; не менять |
 | `CHATPLACE_CONFIRMED_PLATFORMS` | пусто | | площадки с подтверждённым ChatPlace; пусто — нейтральный финал |
 | `ADMIN_TOKEN` | — | да | доступ к `/admin/*` (≥ 32 символов) |
 | `CF_DATA_DIR` | `/data` | | каталог на Volume |

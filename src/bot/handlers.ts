@@ -441,6 +441,7 @@ export class BotApp {
       p.video ? `Видео: <code>${p.video.sha256.slice(0, 12)}</code>, ${(p.video.bytes / 1048576).toFixed(1)} МБ, ${p.video.durationSec.toFixed(1)} с` : '',
       p.video?.compare ? `Сверка с эталоном: ${p.video.compare.ok ? '✅' : '⚠️'} ${esc(p.video.compare.summary)}` : '',
       p.approvedVideoSha256 ? `Утверждено видео: <code>${p.approvedVideoSha256.slice(0, 12)}</code>` : '',
+      ...this.lastDiagnosis(p.id),
       p.feedback.length ? `Замечаний: ${p.feedback.length} (последнее: «${esc(p.feedback.at(-1)!.text.slice(0, 120))}»)` : '',
       '',
       '<b>История</b>',
@@ -449,6 +450,14 @@ export class BotApp {
     const kb = this.projectButtons(p);
     kb.push([{ text: '📖 Полный сценарий', callback_data: `full|${p.id}` }]);
     await this.d.messenger.send(chat, lines.join('\n'), { inline_keyboard: kb });
+  }
+
+  private lastDiagnosis(pid: string): string[] {
+    const jobs = Object.values(this.d.store.snapshot().jobs).filter((j) => j.projectId === pid && j.diagnosis);
+    const j = jobs.sort((a, b) => (b.finishedAt ?? b.createdAt).localeCompare(a.finishedAt ?? a.createdAt))[0];
+    if (!j?.diagnosis || this.d.store.snapshot().projects[pid]?.status !== 'needs_attention') return [];
+    const d = j.diagnosis;
+    return [`Последняя ошибка (${j.id}): ${esc(d.stage)}, кадр ${d.frame}/${d.totalFrames} — ${esc(d.reason)}`];
   }
 
   /** Отправка видео владельцу с кнопками решения. Возвращает file_id Telegram. */
@@ -492,7 +501,10 @@ export class BotApp {
             { text: '🏁 Утвердить видео', callback_data: `va|${p.id}|${sha}|${t}` },
             { text: '📝 Замечания', callback_data: `vf|${p.id}|${sha}|${t}` },
           ],
-          [{ text: '⬇️ Скачать файлом', callback_data: `vd|${p.id}|${sha}` }],
+          [
+            { text: '▶️ Прислать видео', callback_data: `vs|${p.id}|${sha}` },
+            { text: '⬇️ Скачать файлом', callback_data: `vd|${p.id}|${sha}` },
+          ],
         ];
       }
       case 'video_approved':

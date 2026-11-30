@@ -308,6 +308,44 @@ program
     for (const j of Object.values(st.jobs)) console.log(`  ${j.id} ${j.kind} ${j.projectId} v${j.version}: ${j.status}, попыток ${j.attempts}${j.paid ? ', платная' : ''}${j.error ? ` — ${j.error}` : ''}`);
   });
 
+program
+  .command('render:job')
+  .description('изолированный рендер (дочерний процесс, как в боте) с замером памяти и времени; JSON-итог')
+  .argument('[episode]', 'id эпизода', 'tasks-200')
+  .option('--platform <p>', 'площадка финала', 'youtube')
+  .option('--gl <mode>', 'default | swangle | angle | swiftshader | egl (по умолчанию RENDER_GL)')
+  .option('--segment <n>', 'кадров в сегменте (0 — одним процессом; по умолчанию RENDER_SEGMENT_FRAMES)')
+  .option('--frames <n>', 'только первые N кадров (замер)')
+  .option('--out <file>', 'куда сохранить MP4')
+  .action(async (id: string, opts: { platform: string; gl?: string; segment?: string; frames?: string; out?: string }) => {
+    const env = getEnv();
+    const path = await import('node:path');
+    const { loadEpisode } = await import('../bot/catalog.js');
+    const { renderEpisodeIsolated } = await import('../video/renderRunner.js');
+    const { renderPlanFor } = await import('../bot/renderPlan.js');
+    const ep = loadEpisode(id);
+    const data = resolveProjectPath(env.CF_DATA_DIR);
+    const out = opts.out ? resolveProjectPath(opts.out) : path.join(data, 'renders', `job-${id}-${opts.platform}.mp4`);
+    const plan = renderPlanFor(env, { episode: ep, platform: opts.platform, out, workDir: path.join(data, 'renders', `work-${id}`) });
+    if (opts.gl) plan.gl = opts.gl as typeof plan.gl;
+    if (opts.segment !== undefined) plan.segmentFrames = Number(opts.segment);
+    if (opts.frames) {
+      plan.totalFrames = Math.min(plan.totalFrames, Number(opts.frames));
+      plan.partial = true;
+    }
+    let last = 0;
+    plan.onEvent = (e) => {
+      if (e.type === 'stage') console.log(`[этап] ${e.stage}${e.detail ? `: ${e.detail}` : ''}${e.segment ? ` (сегмент ${e.segment.index}/${e.segment.count})` : ''}`);
+      else if (e.type === 'log') console.log(`[журнал] ${e.message}`);
+      else if (e.type === 'progress' && Date.now() - last > 15000) {
+        last = Date.now();
+        console.log(`[кадры] ${e.rendered}/${e.total}`);
+      }
+    };
+    const r = await renderEpisodeIsolated(plan);
+    console.log(JSON.stringify({ ...r, gl: plan.gl, segmentFrames: plan.segmentFrames, concurrency: plan.concurrency, frameTimeoutMs: plan.frameTimeoutMs }, null, 2));
+  });
+
 program.parseAsync(process.argv).catch((e: unknown) => {
   console.error(redact(`Ошибка: ${(e as Error)?.message ?? String(e)}`));
   process.exitCode = 1;

@@ -2,10 +2,9 @@ import type { Env } from '../config/env.js';
 import { isValidBotTokenFormat } from '../adapters/telegram.js';
 import { Ledger } from '../core/ledger.js';
 import { redact } from '../core/redact.js';
-import { parseChatplacePlatforms, type Platform } from '../video/engine/cta.js';
 import { BotApp } from './handlers.js';
 import { BotStore } from './store.js';
-import { HttpTelegramTransport, Messenger, type TgTransport, type TgUpdate } from './telegram.js';
+import { esc, HttpTelegramTransport, Messenger, type TgTransport, type TgUpdate } from './telegram.js';
 import { type RenderFn, RenderWorker } from './worker.js';
 
 /**
@@ -23,14 +22,14 @@ export function botStartBlockers(env: Env): string[] {
   return r;
 }
 
-/** Реальный рендер Remotion (загружается лениво, чтобы не тянуть рендерер в процессы без бота). */
+/** Реальный рендер: Remotion в отдельном дочернем процессе (renderRunner), параметры из окружения. */
 export const remotionRender =
   (env: Env): RenderFn =>
-  async ({ episode, out, platform, concurrency, onProgress }) => {
-    const { renderVideo } = await import('../video/render.js');
-    const chatplaceConfirmed = parseChatplacePlatforms(env.CHATPLACE_CONFIRMED_PLATFORMS);
-    const r = await renderVideo({ id: 'Episode', props: { episode, platform: platform as Platform, chatplaceConfirmed }, out, concurrency, onProgress });
-    return { ms: r.ms, frames: r.frames };
+  async ({ episode, out, platform, workDir, onEvent, signal }) => {
+    const { renderEpisodeIsolated } = await import('../video/renderRunner.js');
+    const { renderPlanFor } = await import('./renderPlan.js');
+    const plan = renderPlanFor(env, { episode, platform, out, workDir });
+    return renderEpisodeIsolated({ ...plan, onEvent, cancel: signal });
   };
 
 export interface RunningBot {
@@ -68,7 +67,16 @@ export async function startBot(env: Env, opts: { log: (l: string) => void; trans
       await messenger.send(ownerChatId, `⚠️ После перезапуска сервера задачи ${rec.attention.join(', ')} требуют внимания (повторной оплаты не было). Откройте «📂 Мои мультфильмы».`).catch(() => {});
     }
   }
+  // Мультфильмы, ожидающие решения после сбоя (в том числе до обновления): напоминание с кнопкой повтора.
+  const waiting = Object.values(store.snapshot().projects).filter((p) => p.status === 'needs_attention');
+  for (const p of waiting) {
+    await messenger
+      .send(ownerChatId, `⚠️ Мультфильм <code>${p.id}</code> «${esc(p.title)}» ждёт решения после сбоя рендера. Сценарий и история сохранены.`, { inline_keyboard: app.projectButtons(p) })
+      .catch(() => {});
+  }
   void worker.wake();
+  // Периодическая повторная доставка готовых, но не отправленных видео (без перерендера).
+  const redeliver = setInterval(() => void worker.wake(), 5 * 60_000);
 
   let stopped = false;
   const loop = (async () => {
@@ -94,12 +102,15 @@ export async function startBot(env: Env, opts: { log: (l: string) => void; trans
       }
     }
   })();
-  log(`бот запущен (long polling, владелец ${ownerChatId}, параллельность рендера ${env.RENDER_CONCURRENCY})`);
+  log(
+    `бот запущен (long polling, владелец ${ownerChatId}); рендер: отдельный процесс, параллельность ${env.RENDER_CONCURRENCY}, GL ${env.RENDER_GL}, сегмент ${env.RENDER_SEGMENT_FRAMES} кадров, тайм-аут кадра ${env.RENDER_FRAME_TIMEOUT_MS / 1000} с, задачи ${env.RENDER_JOB_TIMEOUT_MIN} мин, сборка Remotion: ${env.REMOTION_BUNDLE_DIR ?? 'webpack при рендере'}`,
+  );
   return {
     store,
     worker,
     async stop() {
       stopped = true;
+      clearInterval(redeliver);
       worker.stop();
       await Promise.race([loop, sleep(1000)]);
     },

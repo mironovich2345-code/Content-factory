@@ -83,8 +83,9 @@ export class HttpTelegramTransport implements TgTransport {
       method: 'POST',
       body: params,
       timeoutMs: opts.timeoutMs ?? this.env.HTTP_TIMEOUT_MS,
-      // Отправка сообщений не повторяется автоматически: повтор мог бы продублировать сообщение.
-      retries: method === 'getUpdates' ? 1 : 0,
+      // Сетевые сбои (fetch failed), 429 и 5xx повторяются с паузой. Для sendMessage это редко может дать дубль
+      // сообщения — это лучше, чем потерянный статус рендера.
+      retries: 2,
       label: `telegram.${method}`,
     });
     if (!res.data.ok) throw new Error(redact(`telegram.${method}: ${res.data.description ?? 'ok=false'}`));

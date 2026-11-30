@@ -14,7 +14,10 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
-RUN npm run build
+COPY public ./public
+RUN npm run build \
+ # Бандл Remotion собирается здесь, а не на сервере во время рендера (CF-03.1.1)
+ && node dist/video/prebundle.js /app/remotion-bundle
 
 # ---------- 2. Только production-зависимости Node ----------
 FROM ${NODE_IMAGE} AS deps
@@ -31,6 +34,7 @@ ENV NODE_ENV=production \
     PYTHONUNBUFFERED=1 \
     PYTHON_BIN=/app/python/.venv/bin/python \
     REMOTION_BROWSER_EXECUTABLE=/usr/bin/chromium \
+    REMOTION_BUNDLE_DIR=/app/remotion-bundle \
     PATH=/app/bin:$PATH
 
 # Системные пакеты: Python для SDK, FFmpeg, Chromium для Remotion, шрифты с кириллицей,
@@ -56,6 +60,7 @@ COPY --from=deps /app/node_modules ./node_modules
 # node_modules остаётся только для чтения пользователю app.
 RUN ln -s /tmp/cf-webpack-cache /app/node_modules/.cache
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/remotion-bundle ./remotion-bundle
 COPY package.json package-lock.json tsconfig.json ./
 # Исходники видео нужны Remotion-бандлеру во время рендера
 COPY src ./src

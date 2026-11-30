@@ -105,6 +105,7 @@ export async function makeReference(opts: {
   concurrency: number;
   dir?: string;
   times?: number[];
+  environment?: string;
 }): Promise<ReferenceMeta> {
   const dir = opts.dir ?? path.join(REFERENCE_ROOT, opts.episodeId);
   const meta = await probeVideo(opts.video);
@@ -119,7 +120,11 @@ export async function makeReference(opts: {
     videoSha256: await sha256File(opts.video),
     renderedAt: new Date().toISOString(),
     renderSettings: { codec: 'h264', crf: 20, pixelFormat: 'yuv420p', concurrency: opts.concurrency },
-    environment: 'dev (Claude Code cloud container), Remotion 4.0.547, Chromium headless',
+    environment:
+      opts.environment ??
+      (process.env.REMOTION_BUNDLE_DIR
+        ? `production Docker-образ (Chromium ${process.env.REMOTION_BROWSER_EXECUTABLE ?? ''}), изолированный рендер, GL ${process.env.RENDER_GL ?? 'default'}`
+        : 'среда разработки, Remotion 4.0.547'),
   };
   writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(ref, null, 2) + '\n');
   return ref;

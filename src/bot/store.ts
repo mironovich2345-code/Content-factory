@@ -7,7 +7,7 @@ import {
   type BotState,
   type Job,
   type JobKind,
-  MAX_RENDER_ATTEMPTS,
+  MAX_RESTART_RESUMES,
   type Project,
   type ProjectStatus,
   TRANSITIONS,
@@ -184,15 +184,17 @@ export class BotStore {
     for (const j of Object.values(s.jobs)) {
       if (j.status !== 'running') continue;
       const p = s.projects[j.projectId];
-      if (!j.paid && j.attempts < MAX_RENDER_ATTEMPTS) {
+      const restarts = (j.restarts ?? 0) + 1;
+      if (!j.paid && restarts <= MAX_RESTART_RESUMES) {
         j.status = 'queued';
-        j.error = 'прервано перезапуском — повтор';
+        j.restarts = restarts;
+        j.error = 'прервано перезапуском сервера — продолжение';
         if (p && p.status === 'rendering') this.transition(p, 'script_approved', 'перезапуск: рендер возвращён в очередь');
         requeued.push(j.id);
       } else {
         j.status = 'needs_attention';
         j.finishedAt = this.nowIso();
-        j.error = j.paid ? 'прервано на платном шаге — автоматический повтор запрещён' : 'исчерпаны попытки';
+        j.error = j.paid ? 'прервано на платном шаге — автоматический повтор запрещён' : 'рендер прерывался перезапуском несколько раз — нужен владелец';
         if (p && TRANSITIONS[p.status].includes('needs_attention')) this.transition(p, 'needs_attention', j.error);
         attention.push(j.id);
       }

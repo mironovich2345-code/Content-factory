@@ -79,6 +79,37 @@ export interface VideoInfo {
   /** Сверка с эталонным рендером (если для сценария есть эталон). */
   compare?: { ok: boolean; summary: string };
   telegramFileId?: string;
+  /** Видео доставлено владельцу. false — готово, но отправка не удалась (повтор без перерендера). */
+  delivered?: boolean;
+  deliveryAttempts?: number;
+  /** Замеры рендера: пиковая память, сегменты, этапы. */
+  stats?: RenderStats;
+}
+
+export interface RenderStats {
+  peakGroupRssMb: number;
+  peakContainerMb: number;
+  peakContainerWithCacheMb: number;
+  segments: number;
+  reusedSegments: number;
+  leftoverProcesses: number;
+  oomKills?: number;
+  gl: string;
+  concurrency: number;
+}
+
+/** Диагностика неудачного рендера — показывается владельцу и хранится в задаче. */
+export interface RenderDiagnosis {
+  stage: string;
+  frame: number;
+  totalFrames: number;
+  kind: string;
+  reason: string;
+  elapsedSec: number;
+  peakGroupRssMb?: number;
+  peakContainerMb?: number;
+  /** Версия образа, на которой случилась ошибка (RAILWAY_DEPLOYMENT_ID / git sha). */
+  build?: string;
 }
 
 export interface Project {
@@ -121,6 +152,9 @@ export interface Job {
   startedAt?: string;
   finishedAt?: string;
   error?: string;
+  diagnosis?: RenderDiagnosis;
+  /** Сколько раз задача была прервана перезапуском контейнера и возвращена в очередь. */
+  restarts?: number;
   /** Сообщение с прогрессом (редактируется, а не отправляется заново). */
   progress?: { chatId: number; messageId: number; pct: number; at: number };
 }
@@ -148,4 +182,10 @@ export interface BotState {
   pending?: PendingInput;
 }
 
-export const MAX_RENDER_ATTEMPTS = 3;
+/**
+ * CF-03.1.1: ошибка рендера НЕ повторяется автоматически (повтор заведомо неработающего рендера без диагностики
+ * бесполезен и занимает сервер). Владелец получает причину и кнопку «Повторить рендер».
+ * Автоматически продолжается только задача, прерванная перезапуском контейнера (готовые сегменты сохраняются).
+ */
+export const MAX_RENDER_ATTEMPTS = 1;
+export const MAX_RESTART_RESUMES = 2;

@@ -150,6 +150,16 @@ export const EnvSchema = z.object({
   BOT_POLL_TIMEOUT_SEC: num(25),
   /** Параллельность рендера Remotion. На Railway (1 vCPU) — 1: при 2 рендер медленнее. */
   RENDER_CONCURRENCY: num(1),
+  /** Тайм-аут отрисовки одного кадра в Chromium, мс (по умолчанию Remotion — 30 000). */
+  RENDER_FRAME_TIMEOUT_MS: num(120_000),
+  /** Ограничение общего времени одной задачи рендера, минуты. */
+  RENDER_JOB_TIMEOUT_MIN: num(60),
+  /** Режим GL Chromium: default | swangle | angle | swiftshader | egl. */
+  RENDER_GL: str('default'),
+  /** Кадров в сегменте рендера (каждый сегмент — отдельный процесс; 0 — весь ролик одним процессом). */
+  RENDER_SEGMENT_FRAMES: num(300),
+  /** Каталог заранее собранного бандла Remotion (задаётся в Docker-образе). */
+  REMOTION_BUNDLE_DIR: optionalSecret,
 
   // --- Пути ---
   /** Каталог данных. По умолчанию — Railway Volume (RAILWAY_VOLUME_MOUNT_PATH), локально — ./data. */

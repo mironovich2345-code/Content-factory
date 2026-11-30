@@ -51,9 +51,19 @@ function render(step: Step): string {
   const bubbles: string[] = [];
   const who = step.input.kind === 'click' ? `нажата кнопка «${escHtml(step.input.value)}»` : escHtml(step.input.value);
   bubbles.push(`<div class="me ${step.input.kind}">${who}</div>`);
+  // Прогресс в Telegram — одно сообщение, которое редактируется. Показываем промежуточное состояние и итог.
+  const edits = new Map<unknown, RecordedCall[]>();
+  for (const c of step.output) if (c.method === 'editMessageText') edits.set(c.params.message_id, [...(edits.get(c.params.message_id) ?? []), c]);
+  const keep = new Set<RecordedCall>();
+  for (const list of edits.values()) {
+    const mid = list.find((c) => /Рендер кадров: \d+ \/ \d+ \([4-6]\d%\)/.test(String(c.params.text))) ?? list[Math.floor(list.length / 2)]!;
+    keep.add(mid);
+    keep.add(list.at(-1)!);
+  }
   for (const c of step.output) {
+    if (c.method === 'editMessageText' && !keep.has(c)) continue;
     if (c.method === 'sendMessage') bubbles.push(`<div class="bot">${String(c.params.text)}${keyboard(c)}</div>`);
-    else if (c.method === 'editMessageText') bubbles.push(`<div class="bot edited"><span class="tag">сообщение обновлено</span>${String(c.params.text)}${keyboard(c)}</div>`);
+    else if (c.method === 'editMessageText') bubbles.push(`<div class="bot edited"><span class="tag">сообщение обновлено (${edits.get(c.params.message_id)!.length} раз; показано ${edits.get(c.params.message_id)!.at(-1) === c ? 'итоговое' : 'промежуточное'} состояние)</span>${String(c.params.text)}${keyboard(c)}</div>`);
     else if (c.method === 'sendVideo' || c.method === 'sendDocument') {
       const media = c.method === 'sendVideo' ? `<div class="video"><img src="${thumb(c.file!)}"><span class="play">▶</span></div>` : `<div class="doc">📄 ${escHtml(path.basename(c.file!))}</div>`;
       bubbles.push(`<div class="bot media">${media}<div class="cap">${String(c.params.caption ?? '')}</div>${keyboard(c)}</div>`);
