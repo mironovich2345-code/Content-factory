@@ -1,0 +1,118 @@
+import type { Env } from '../config/env.js';
+import { isValidBotTokenFormat } from '../adapters/telegram.js';
+import { Ledger } from '../core/ledger.js';
+import { redact } from '../core/redact.js';
+import { BotApp } from './handlers.js';
+import { BotStore } from './store.js';
+import { esc, HttpTelegramTransport, Messenger, type TgTransport, type TgUpdate } from './telegram.js';
+import { type RenderFn, RenderWorker } from './worker.js';
+
+/**
+ * Запуск бота в процессе сервера (long polling). Webhook и настройки бота не меняются:
+ * если у бота установлен webhook, бот не запускается и сообщает причину в журнал.
+ */
+
+export function botStartBlockers(env: Env): string[] {
+  const r: string[] = [];
+  if (!env.BOT_ENABLED) r.push('BOT_ENABLED не равен true');
+  if (!env.TELEGRAM_SEND_ENABLED) r.push('TELEGRAM_SEND_ENABLED не равен true (бот не сможет отвечать владельцу)');
+  if (!isValidBotTokenFormat(env.TELEGRAM_BOT_TOKEN)) r.push('TELEGRAM_BOT_TOKEN не задан или неверного формата');
+  if (!env.TELEGRAM_OWNER_ID || !/^\d+$/.test(env.TELEGRAM_OWNER_ID.split(',')[0]!.trim())) r.push('TELEGRAM_OWNER_ID не задан');
+  if (env.IS_RAILWAY && !env.DATA_ON_VOLUME) r.push('каталог данных не на Volume — очередь и история потерялись бы при деплое');
+  return r;
+}
+
+/** Реальный рендер: Remotion в отдельном дочернем процессе (renderRunner), параметры из окружения. */
+export const remotionRender =
+  (env: Env): RenderFn =>
+  async ({ episode, out, platform, workDir, onEvent, signal }) => {
+    const { renderEpisodeIsolated } = await import('../video/renderRunner.js');
+    const { renderPlanFor } = await import('./renderPlan.js');
+    const plan = renderPlanFor(env, { episode, platform, out, workDir });
+    return renderEpisodeIsolated({ ...plan, onEvent, cancel: signal });
+  };
+
+export interface RunningBot {
+  stop(): Promise<void>;
+  store: BotStore;
+  worker: RenderWorker;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function startBot(env: Env, opts: { log: (l: string) => void; transport?: TgTransport; render?: RenderFn }): Promise<RunningBot | undefined> {
+  const { log } = opts;
+  const blockers = botStartBlockers(env);
+  if (blockers.length) {
+    log(`бот не запущен: ${blockers.join('; ')}`);
+    return undefined;
+  }
+  const transport = opts.transport ?? new HttpTelegramTransport(env);
+  const wh = await transport.call<{ url: string }>('getWebhookInfo', {});
+  if (wh.url) {
+    log('бот не запущен: у бота установлен webhook. Long polling несовместим с webhook; настройки бота не меняем.');
+    return undefined;
+  }
+  const store = new BotStore(env.CF_DATA_DIR);
+  const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
+  const messenger = new Messenger(env, transport);
+  const ownerChatId = Number(env.TELEGRAM_OWNER_ID!.split(',')[0]!.trim());
+  const app = new BotApp({ env, store, messenger, ledger, log: (l) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() });
+  const worker = new RenderWorker({ env, store, messenger, app, render: opts.render ?? remotionRender(env), ownerChatId, log: (l) => log(`[render] ${l}`) });
+
+  const rec = await store.tx((s) => store.recover(s));
+  if (rec.requeued.length || rec.attention.length) {
+    log(`восстановление после перезапуска: в очередь ${rec.requeued.join(', ') || '—'}, требуют внимания ${rec.attention.join(', ') || '—'}`);
+    if (rec.attention.length) {
+      await messenger.send(ownerChatId, `⚠️ После перезапуска сервера задачи ${rec.attention.join(', ')} требуют внимания (повторной оплаты не было). Откройте «📂 Мои мультфильмы».`).catch(() => {});
+    }
+  }
+  // Мультфильмы, ожидающие решения после сбоя (в том числе до обновления): напоминание с кнопкой повтора.
+  const waiting = Object.values(store.snapshot().projects).filter((p) => p.status === 'needs_attention');
+  for (const p of waiting) {
+    await messenger
+      .send(ownerChatId, `⚠️ Мультфильм <code>${p.id}</code> «${esc(p.title)}» ждёт решения после сбоя рендера. Сценарий и история сохранены.`, { inline_keyboard: app.projectButtons(p) })
+      .catch(() => {});
+  }
+  void worker.wake();
+  // Периодическая повторная доставка готовых, но не отправленных видео (без перерендера).
+  const redeliver = setInterval(() => void worker.wake(), 5 * 60_000);
+
+  let stopped = false;
+  const loop = (async () => {
+    let backoff = 2000;
+    while (!stopped) {
+      try {
+        const offset = store.snapshot().offset;
+        const updates = await transport.call<TgUpdate[]>('getUpdates', { offset, timeout: env.BOT_POLL_TIMEOUT_SEC }, { timeoutMs: (env.BOT_POLL_TIMEOUT_SEC + 15) * 1000 });
+        backoff = 2000;
+        for (const u of updates) {
+          if (stopped) break;
+          try {
+            await app.handleUpdate(u);
+          } catch (e) {
+            log(`[bot] ошибка обработки update ${u.update_id}: ${redact((e as Error).message)}`);
+          }
+        }
+      } catch (e) {
+        if (stopped) break;
+        log(`[bot] getUpdates: ${redact((e as Error).message)} — повтор через ${backoff / 1000} с`);
+        await sleep(backoff);
+        backoff = Math.min(backoff * 2, 60_000);
+      }
+    }
+  })();
+  log(
+    `бот запущен (long polling, владелец ${ownerChatId}); рендер: отдельный процесс, параллельность ${env.RENDER_CONCURRENCY}, GL ${env.RENDER_GL}, сегмент ${env.RENDER_SEGMENT_FRAMES} кадров, тайм-аут кадра ${env.RENDER_FRAME_TIMEOUT_MS / 1000} с, задачи ${env.RENDER_JOB_TIMEOUT_MIN} мин, сборка Remotion: ${env.REMOTION_BUNDLE_DIR ?? 'webpack при рендере'}`,
+  );
+  return {
+    store,
+    worker,
+    async stop() {
+      stopped = true;
+      clearInterval(redeliver);
+      worker.stop();
+      await Promise.race([loop, sleep(1000)]);
+    },
+  };
+}

@@ -6,6 +6,7 @@ import { SAFE } from '../style/tokens.js';
 import { layoutCaption, layoutCounter } from './layout.js';
 import { sampleNumber } from './sample.js';
 import { formatNumber } from './EpisodeVideo.js';
+import { inEmbeddedFont } from '../style/fonts.js';
 
 /**
  * Проверка эпизода сверх схемы: длительность, субтитры (переносы, ≤ 3 строк),
@@ -62,6 +63,10 @@ export function checkEpisode(data: unknown): EpisodeCheck {
     ...ep.scenes.flatMap((s) => [...s.lines.map((l) => l.text), ...s.captions.map((c) => c.text), ...s.props.map((p) => p.params.text ?? '')]),
     ...Object.values(ep.cta.overrides).map((o) => o?.text ?? ''),
   ];
+  // Символы вне встроенного шрифта рисуются системным шрифтом — вид зависит от сервера
+  const shown = [...texts, ...ep.scenes.flatMap((s) => s.counters.flatMap((c) => [c.prefix, c.suffix]))];
+  const missing = new Set([...shown.join('')].filter((ch) => !inEmbeddedFont(ch)));
+  if (missing.size) errors.push(`символы вне встроенного шрифта Montserrat: ${[...missing].map((c) => `«${c}» U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`).join(', ')}`);
   for (const tx of texts) {
     const hit = FORBIDDEN_IN_VIDEO.find(([re]) => re.test(tx));
     if (hit) errors.push(`в ролике нельзя упоминать ${hit[1]}: «${tx.slice(0, 40)}»`);

@@ -1,0 +1,36 @@
+{
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "frames": 1185,
+  "durationSec": 39.5,
+  "codec": "h264",
+  "pixFmt": "yuvj420p",
+  "episodeId": "tasks-200",
+  "scriptHash": "285e04f290fae796b14c00125383572ac40e411f6d328cd772dd80c6f9bc220b",
+  "platform": "youtube",
+  "times": [
+    0.5,
+    3,
+    4.5,
+    9.5,
+    11.5,
+    13.5,
+    16.5,
+    21,
+    23,
+    27.5,
+    31,
+    34,
+    37
+  ],
+  "videoSha256": "aa2891a8bc6bc84969f37cb52518ef41222ba56425b7a19082cd02333d64e5ed",
+  "renderedAt": "2026-11-30T19:51:05.538Z",
+  "renderSettings": {
+    "codec": "h264",
+    "crf": 20,
+    "pixelFormat": "yuv420p",
+    "concurrency": 1
+  },
+  "environment": "production Docker-образ (Debian Chromium /usr/bin/chromium), 1 vCPU / 2 ГБ, изолированный рендер по сегментам 300 кадров, GL default"
+}

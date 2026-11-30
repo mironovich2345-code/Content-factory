@@ -32,7 +32,11 @@
     "render:demo": "tsx scripts/render-demo.ts video youtube",
     "render:frames": "tsx scripts/render-demo.ts frames",
     "gallery:build": "tsx scripts/build-gallery.ts",
-    "episode:validate": "tsx src/cli/index.ts episode:validate src/video/episodes/ai-replacement.json"
+    "episode:validate": "tsx src/cli/index.ts episode:validate src/video/episodes/ai-replacement.json",
+    "bot:e2e": "tsx scripts/bot-e2e.ts",
+    "bot:screens": "tsx scripts/bot-screens.ts",
+    "render:reference": "tsx src/cli/index.ts render:reference",
+    "render:compare": "tsx src/cli/index.ts render:compare"
   },
   "dependencies": {
     "@remotion/bundler": "^4.0.547",

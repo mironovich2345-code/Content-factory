@@ -245,6 +245,107 @@ program
     console.log(`Оценка озвучки: ${requests.length} запр. × блоки по ${env.YANDEX_TTS_UNIT_CHARS} симв. = ${rub.toFixed(2)} ₽ (цель ≤ ${env.TARGET_COST_PER_VIDEO_RUB} ₽ на ролик)`);
   });
 
+program
+  .command('render:reference')
+  .description('эталон рендера сценария (кадры + метаданные в reference/<id>); те же настройки, что и на сервере')
+  .argument('[episode]', 'id эпизода из src/video/episodes', 'tasks-200')
+  .option('--video <file>', 'взять готовый MP4 вместо нового рендера')
+  .option('--platform <p>', 'площадка финала', 'youtube')
+  .action(async (id: string, opts: { video?: string; platform: string }) => {
+    const env = getEnv();
+    const { loadEpisode } = await import('../bot/catalog.js');
+    const { episodeHash } = await import('../bot/store.js');
+    const { makeReference } = await import('../bot/compare.js');
+    const ep = loadEpisode(id);
+    let video = opts.video ? resolveProjectPath(opts.video) : '';
+    if (!video) {
+      const { renderVideo } = await import('../video/render.js');
+      const { parseChatplacePlatforms } = await import('../video/engine/cta.js');
+      video = `${resolveProjectPath(env.CF_DATA_DIR)}/renders/reference-${id}-${opts.platform}.mp4`;
+      const r = await renderVideo({ id: 'Episode', props: { episode: ep, platform: opts.platform, chatplaceConfirmed: parseChatplacePlatforms(env.CHATPLACE_CONFIRMED_PLATFORMS) }, out: video, concurrency: env.RENDER_CONCURRENCY });
+      console.log(`рендер: ${(r.ms / 1000).toFixed(1)} с, ${r.frames} кадров`);
+    }
+    const ref = await makeReference({ video, episodeId: id, scriptHash: episodeHash(ep), platform: opts.platform, concurrency: env.RENDER_CONCURRENCY });
+    console.log(`Эталон: reference/${id} — ${ref.width}×${ref.height}, ${ref.fps} к/с, ${ref.frames} кадров, ${ref.durationSec.toFixed(2)} с, ${ref.times.length} контрольных кадров`);
+  });
+
+program
+  .command('render:compare')
+  .description('сверка MP4 с эталоном: разрешение, FPS, кадры, длительность, кодек и SSIM контрольных кадров')
+  .argument('<video>', 'проверяемый MP4 (например, скачанный из бота)')
+  .option('--episode <id>', 'эталон', 'tasks-200')
+  .option('--json', 'вывод в JSON')
+  .action(async (video: string, opts: { episode: string; json?: boolean }) => {
+    const env = getEnv();
+    const path = await import('node:path');
+    const { compareWithReference, REFERENCE_ROOT } = await import('../bot/compare.js');
+    const r = await compareWithReference(resolveProjectPath(video), path.join(REFERENCE_ROOT, opts.episode), path.join(resolveProjectPath(env.CF_DATA_DIR), 'compare', `cli-${Date.now()}`));
+    if (opts.json) console.log(JSON.stringify(r, null, 2));
+    else {
+      for (const c of r.checks) console.log(`${c.ok ? '✔' : '✖'} ${c.name}: ${c.detail}`);
+      for (const f of r.frames) console.log(`  ${f.ok ? '✔' : '✖'} t=${f.t} с: SSIM ${f.ssim.toFixed(4)}`);
+      console.log(r.ok ? `ИТОГ: ${r.summary}` : `ИТОГ — РАСХОЖДЕНИЕ: ${r.summary}`);
+    }
+    process.exitCode = r.ok ? 0 : 1;
+  });
+
+program
+  .command('bot:status')
+  .description('состояние бота: мультфильмы и очередь задач (только чтение)')
+  .action(async () => {
+    const env = getEnv();
+    const { existsSync, readFileSync } = await import('node:fs');
+    const path = await import('node:path');
+    const file = path.join(resolveProjectPath(env.CF_DATA_DIR), 'bot', 'state.json');
+    if (!existsSync(file)) {
+      console.log('Бот ещё не запускался (нет state.json).');
+      return;
+    }
+    const { STATUS_LABEL } = await import('../bot/types.js');
+    const st = JSON.parse(readFileSync(file, 'utf8')) as import('../bot/types.js').BotState;
+    console.log(`offset ${st.offset}, мультфильмов ${Object.keys(st.projects).length}, задач ${Object.keys(st.jobs).length}`);
+    for (const p of Object.values(st.projects)) console.log(`  ${p.id} «${p.title}» v${p.currentVersion}: ${STATUS_LABEL[p.status]}${p.video ? `, видео ${p.video.sha256.slice(0, 12)}` : ''}`);
+    for (const j of Object.values(st.jobs)) console.log(`  ${j.id} ${j.kind} ${j.projectId} v${j.version}: ${j.status}, попыток ${j.attempts}${j.paid ? ', платная' : ''}${j.error ? ` — ${j.error}` : ''}`);
+  });
+
+program
+  .command('render:job')
+  .description('изолированный рендер (дочерний процесс, как в боте) с замером памяти и времени; JSON-итог')
+  .argument('[episode]', 'id эпизода', 'tasks-200')
+  .option('--platform <p>', 'площадка финала', 'youtube')
+  .option('--gl <mode>', 'default | swangle | angle | swiftshader | egl (по умолчанию RENDER_GL)')
+  .option('--segment <n>', 'кадров в сегменте (0 — одним процессом; по умолчанию RENDER_SEGMENT_FRAMES)')
+  .option('--frames <n>', 'только первые N кадров (замер)')
+  .option('--out <file>', 'куда сохранить MP4')
+  .action(async (id: string, opts: { platform: string; gl?: string; segment?: string; frames?: string; out?: string }) => {
+    const env = getEnv();
+    const path = await import('node:path');
+    const { loadEpisode } = await import('../bot/catalog.js');
+    const { renderEpisodeIsolated } = await import('../video/renderRunner.js');
+    const { renderPlanFor } = await import('../bot/renderPlan.js');
+    const ep = loadEpisode(id);
+    const data = resolveProjectPath(env.CF_DATA_DIR);
+    const out = opts.out ? resolveProjectPath(opts.out) : path.join(data, 'renders', `job-${id}-${opts.platform}.mp4`);
+    const plan = renderPlanFor(env, { episode: ep, platform: opts.platform, out, workDir: path.join(data, 'renders', `work-${id}`) });
+    if (opts.gl) plan.gl = opts.gl as typeof plan.gl;
+    if (opts.segment !== undefined) plan.segmentFrames = Number(opts.segment);
+    if (opts.frames) {
+      plan.totalFrames = Math.min(plan.totalFrames, Number(opts.frames));
+      plan.partial = true;
+    }
+    let last = 0;
+    plan.onEvent = (e) => {
+      if (e.type === 'stage') console.log(`[этап] ${e.stage}${e.detail ? `: ${e.detail}` : ''}${e.segment ? ` (сегмент ${e.segment.index}/${e.segment.count})` : ''}`);
+      else if (e.type === 'log') console.log(`[журнал] ${e.message}`);
+      else if (e.type === 'progress' && Date.now() - last > 15000) {
+        last = Date.now();
+        console.log(`[кадры] ${e.rendered}/${e.total}`);
+      }
+    };
+    const r = await renderEpisodeIsolated(plan);
+    console.log(JSON.stringify({ ...r, gl: plan.gl, segmentFrames: plan.segmentFrames, concurrency: plan.concurrency, frameTimeoutMs: plan.frameTimeoutMs }, null, 2));
+  });
+
 program.parseAsync(process.argv).catch((e: unknown) => {
   console.error(redact(`Ошибка: ${(e as Error)?.message ?? String(e)}`));
   process.exitCode = 1;
