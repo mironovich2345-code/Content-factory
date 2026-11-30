@@ -1,0 +1,36 @@
+{
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "frames": 1185,
+  "durationSec": 39.5,
+  "codec": "h264",
+  "pixFmt": "yuvj420p",
+  "episodeId": "tasks-200",
+  "scriptHash": "285e04f290fae796b14c00125383572ac40e411f6d328cd772dd80c6f9bc220b",
+  "platform": "youtube",
+  "times": [
+    0.5,
+    3,
+    4.5,
+    9.5,
+    11.5,
+    13.5,
+    16.5,
+    21,
+    23,
+    27.5,
+    31,
+    34,
+    37
+  ],
+  "videoSha256": "fb32a53b811553880b2fb600296302e687941118b9ad49ae7ab40f3f20e80ff0",
+  "renderedAt": "2026-11-30T18:25:20.670Z",
+  "renderSettings": {
+    "codec": "h264",
+    "crf": 20,
+    "pixelFormat": "yuv420p",
+    "concurrency": 3
+  },
+  "environment": "dev (Claude Code cloud container), Remotion 4.0.547, Chromium headless"
+}

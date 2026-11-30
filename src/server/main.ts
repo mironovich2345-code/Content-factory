@@ -3,6 +3,7 @@ import { CURRENT_STAGE } from '../core/publishing.js';
 import { redact, registerSecret } from '../core/redact.js';
 import { createApp, gracefulShutdown, MIN_ADMIN_TOKEN_LENGTH } from './app.js';
 import { publicBaseUrl } from './youtubeWebAuth.js';
+import { type RunningBot, startBot } from '../bot/runner.js';
 
 /**
  * Точка входа сервиса на Railway.
@@ -23,6 +24,18 @@ log(`публичный адрес: ${publicBaseUrl(env) ?? 'не определ
 const server = createApp(env, { log });
 server.listen(env.PORT, env.HOST, () => log(`HTTP слушает ${env.HOST}:${env.PORT}`));
 
+// Бот (CF-03.1): запускается только при BOT_ENABLED=true и TELEGRAM_SEND_ENABLED=true.
+let bot: RunningBot | undefined;
+if (env.BOT_ENABLED) {
+  startBot(env, { log })
+    .then((b) => {
+      bot = b;
+    })
+    .catch((e: unknown) => log(`бот не запущен: ${(e as Error).message}`));
+} else {
+  log('бот: выключен (BOT_ENABLED=false)');
+}
+
 let stopping = false;
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sig, () => {
@@ -32,7 +45,9 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     }
     stopping = true;
     log(`${sig}: корректная остановка…`);
-    void gracefulShutdown(server, { log }).then(() => {
+    void Promise.resolve(bot?.stop())
+      .then(() => gracefulShutdown(server, { log }))
+      .then(() => {
       log('остановлен');
       process.exit(0);
     });

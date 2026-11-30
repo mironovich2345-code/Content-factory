@@ -64,6 +64,8 @@ COPY public ./public
 COPY python/speechkit_worker.py ./python/
 COPY schemas ./schemas
 COPY examples ./examples
+# Эталон рендера для автоматической сверки видео с сервера (CF-03.1)
+COPY reference ./reference
 COPY docker/entrypoint.sh docker/runtime-env.sh docker/cf ./bin/
 RUN chmod 0755 ./bin/entrypoint.sh ./bin/runtime-env.sh ./bin/cf \
  && mkdir -p /app/data && chown app:app /app/data

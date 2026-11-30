@@ -208,6 +208,10 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 | `PAID_OPERATIONS_ALLOWED` | `false` | | общий выключатель платных операций |
 | `BUDGET_PER_OPERATION_RUB` / `_DAILY_` / `_MONTHLY_` | `5` / `50` / `300` | | лимиты расходов на API |
 | `PUBLISHING_ENABLED`, `INSTAGRAM_PUBLISH_ENABLED`, `YOUTUBE_UPLOAD_ENABLED`, `TELEGRAM_SEND_ENABLED` | `false` | | на CF-01 публикация запрещена кодом в любом случае |
+| `BOT_ENABLED` | `false` | | запуск бота (long polling) вместе с сервером, CF-03.1 |
+| `BOT_POLL_TIMEOUT_SEC` | `25` | | таймаут long polling |
+| `RENDER_CONCURRENCY` | `1` | | потоки рендера; на 1 vCPU — только 1 |
+| `CHATPLACE_CONFIRMED_PLATFORMS` | пусто | | площадки с подтверждённым ChatPlace; пусто — нейтральный финал |
 | `ADMIN_TOKEN` | — | да | доступ к `/admin/*` (≥ 32 символов) |
 | `CF_DATA_DIR` | `/data` | | каталог на Volume |
 | `PUBLIC_BASE_URL` | — | | только для собственного домена |

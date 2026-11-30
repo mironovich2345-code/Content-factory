@@ -140,6 +140,17 @@ export const EnvSchema = z.object({
   YOUTUBE_UPLOAD_ENABLED: boolFlag,
   TELEGRAM_SEND_ENABLED: boolFlag,
 
+  /** Площадки, где подтверждена интеграция ChatPlace («КАК» → Direct). Пусто — CTA-воронка нигде не показывается. */
+  CHATPLACE_CONFIRMED_PLATFORMS: optionalSecret,
+
+  // --- Бот @gena_content_factory_bot (CF-03.1) ---
+  /** Запуск бота (long polling) вместе с сервером. Выключен по умолчанию. */
+  BOT_ENABLED: boolFlag,
+  /** Таймаут long polling getUpdates, секунды. */
+  BOT_POLL_TIMEOUT_SEC: num(25),
+  /** Параллельность рендера Remotion. На Railway (1 vCPU) — 1: при 2 рендер медленнее. */
+  RENDER_CONCURRENCY: num(1),
+
   // --- Пути ---
   /** Каталог данных. По умолчанию — Railway Volume (RAILWAY_VOLUME_MOUNT_PATH), локально — ./data. */
   CF_DATA_DIR: optionalSecret,

@@ -10,21 +10,24 @@ const chatplaceConfirmed = parseChatplacePlatforms(process.env.CHATPLACE_CONFIRM
 /**
  * Рендер демонстрационного мультфильма.
  *   npx tsx scripts/render-demo.ts frames 2.5 9 …   — кадры по секундам (out/demo/frames)
- *   npx tsx scripts/render-demo.ts video [platform]  — полный MP4 (out/demo/ai-replacement-<platform>.mp4)
+ *   npx tsx scripts/render-demo.ts video [platform]  — полный MP4 (out/demo/<episode>-<platform>.mp4)
+ * Эпизод выбирается переменной DEMO_EPISODE (по умолчанию ai-replacement).
  */
 const [mode = 'frames', ...rest] = process.argv.slice(2);
-const ep = parseEpisode(JSON.parse(readFileSync(path.join(PROJECT_ROOT, 'src/video/episodes/ai-replacement.json'), 'utf8')));
+const episodeId = process.env.DEMO_EPISODE ?? 'ai-replacement';
+if (!/^[a-z0-9-]+$/.test(episodeId)) throw new Error('DEMO_EPISODE: только a-z, 0-9 и дефис');
+const ep = parseEpisode(JSON.parse(readFileSync(path.join(PROJECT_ROOT, 'src/video/episodes', `${episodeId}.json`), 'utf8')));
 const out = path.join(PROJECT_ROOT, 'out', 'demo');
 
 if (mode === 'frames') {
   const times = rest.length ? rest.map(Number) : [1, 3.5];
   for (const s of times) {
-    const f = await renderStillFrame({ id: 'Episode', props: { episode: ep, platform: 'youtube', chatplaceConfirmed }, frame: Math.round(s * 30), out: path.join(out, 'frames', `t${String(s).replace('.', '_')}.png`), scale: 0.5 });
+    const f = await renderStillFrame({ id: 'Episode', props: { episode: ep, platform: 'youtube', chatplaceConfirmed }, frame: Math.round(s * 30), out: path.join(out, 'frames', `${episodeId}-t${String(s).replace('.', '_')}.png`), scale: 0.5 });
     console.log(f);
   }
 } else {
   const platform = rest[0] ?? 'youtube';
-  const file = path.join(out, `ai-replacement-${platform}.mp4`);
+  const file = path.join(out, `${episodeId}-${platform}.mp4`);
   let last = -1;
   const r = await renderVideo({
     id: 'Episode',
@@ -39,6 +42,6 @@ if (mode === 'frames') {
     },
   });
   const summary = { file: path.relative(PROJECT_ROOT, r.file), renderMs: r.ms, frames: r.frames, expectedSec: episodeDurationSec(ep) };
-  writeFileSync(path.join(out, `render-${platform}.json`), JSON.stringify(summary, null, 2));
+  writeFileSync(path.join(out, `render-${episodeId}-${platform}.json`), JSON.stringify(summary, null, 2));
   console.log(JSON.stringify(summary));
 }
