@@ -11,6 +11,23 @@
 
 ---
 
+## CF-02: мультвселенная Геннадия
+
+Собственная 2D-мультвселенная на Remotion без платных генераторов изображений и видео.
+- Визуальный стандарт и персонажи — [`docs/UNIVERSE.md`](docs/UNIVERSE.md); отчёт — [`docs/CF-02-REPORT.md`](docs/CF-02-REPORT.md).
+- Ролик = JSON эпизода (`src/video/episodes/*.json`), один движок рендерит любой эпизод.
+
+| Команда | Назначение |
+|---|---|
+| `npm run episode:validate` | проверить демо-эпизод (схема, длительность, субтитры, безопасные зоны) |
+| `npm run render:frames -- 3 14 29` | кадры по секундам → `out/demo/frames` |
+| `npm run render:demo` | полный MP4 → `out/demo/ai-replacement-youtube.mp4` |
+| `npm run gallery:build` | Character Gallery → `out/gallery/index.html` |
+| `cf render:episode <json> --platform youtube` | рендер на сервере (в `<CF_DATA_DIR>/renders`) |
+| `cf gallery:build` / `cf gallery:link` | галерея на сервере и одноразовая защищённая ссылка на неё |
+
+---
+
 ## Основной вариант: Railway
 
 Полная инструкция — в [`docs/RAILWAY.md`](docs/RAILWAY.md). Требования будущих этапов (ChatPlace, CTA, UTM) — в [`docs/ROADMAP.md`](docs/ROADMAP.md). Коротко:

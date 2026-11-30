@@ -52,10 +52,15 @@ RUN python3 -m venv /app/python/.venv \
  && /app/python/.venv/bin/python -c "import yandex_ai_studio_sdk"
 
 COPY --from=deps /app/node_modules ./node_modules
+# Кеш webpack (Remotion) — символическая ссылка на отдельный записываемый каталог (создаёт entrypoint).
+# node_modules остаётся только для чтения пользователю app.
+RUN ln -s /tmp/cf-webpack-cache /app/node_modules/.cache
 COPY --from=build /app/dist ./dist
 COPY package.json package-lock.json tsconfig.json ./
 # Исходники видео нужны Remotion-бандлеру во время рендера
 COPY src ./src
+# Встроенные шрифты (Montserrat, OFL) с кириллицей для рендера
+COPY public ./public
 COPY python/speechkit_worker.py ./python/
 COPY schemas ./schemas
 COPY examples ./examples

@@ -1,0 +1,798 @@
+{
+  "schemaVersion": "1.0",
+  "style": "gennady-editorial-v1",
+  "id": "ai-replacement",
+  "title": "Руководитель решил заменить всех сотрудников искусственным интеллектом",
+  "version": "v1",
+  "cast": [
+    {
+      "id": "gennady",
+      "character": "gennady"
+    },
+    {
+      "id": "boss",
+      "character": "boss"
+    },
+    {
+      "id": "rabbit",
+      "character": "employee"
+    },
+    {
+      "id": "fox",
+      "character": "sales"
+    },
+    {
+      "id": "ai",
+      "character": "ai"
+    },
+    {
+      "id": "owl",
+      "character": "client"
+    }
+  ],
+  "subtitles": {
+    "enabled": true
+  },
+  "scenes": [
+    {
+      "id": "s1-boss-idea",
+      "duration": 5,
+      "location": "bossOffice",
+      "transitionIn": "cut",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1,
+          "x": 540,
+          "y": 960
+        },
+        {
+          "t": 1.6,
+          "zoom": 1.08,
+          "x": 580,
+          "y": 1010
+        },
+        {
+          "t": 5,
+          "zoom": 1.32,
+          "x": 620,
+          "y": 1060
+        }
+      ],
+      "actors": [
+        {
+          "ref": "boss",
+          "track": [
+            {
+              "t": 0,
+              "x": 640,
+              "y": 1600,
+              "scale": 0.8,
+              "facing": -1,
+              "emotion": "confident",
+              "pose": "crossArms",
+              "headTurn": -0.2
+            },
+            {
+              "t": 1.6,
+              "emotion": "pleased",
+              "pose": "explain",
+              "lookX": -0.3
+            },
+            {
+              "t": 3.6,
+              "emotion": "pleased",
+              "pose": "point"
+            }
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "money",
+          "type": "money",
+          "x": 240,
+          "y": 1560,
+          "scale": 0.9,
+          "appear": {
+            "t": 1.0,
+            "anim": "drop"
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "Решил сэкономить",
+          "t": 0.2,
+          "d": 1.6,
+          "style": "title",
+          "x": 540,
+          "y": 420
+        }
+      ],
+      "counters": [
+        {
+          "t": 1.8,
+          "d": 1.6,
+          "from": 0,
+          "to": 1200000,
+          "prefix": "−",
+          "suffix": " ₽/мес",
+          "x": 640,
+          "y": 430,
+          "color": "red"
+        }
+      ],
+      "lines": [
+        {
+          "actor": "boss",
+          "text": "Зарплаты — главный расход. Заменю всех на ИИ!",
+          "t": 1.6,
+          "d": 3.2
+        }
+      ]
+    },
+    {
+      "id": "s2-office-vanish",
+      "duration": 6,
+      "location": "openOffice",
+      "transitionIn": "wipe",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1,
+          "x": 540,
+          "y": 960
+        },
+        {
+          "t": 6,
+          "zoom": 1.06,
+          "x": 540,
+          "y": 1000
+        }
+      ],
+      "actors": [
+        {
+          "ref": "rabbit",
+          "z": 0,
+          "track": [
+            {
+              "t": 0,
+              "x": 250,
+              "y": 1600,
+              "scale": 0.68,
+              "emotion": "tired",
+              "pose": "phone"
+            },
+            {
+              "t": 2.0,
+              "emotion": "surprised",
+              "pose": "stand",
+              "headTurn": 0.4
+            },
+            {
+              "t": 3.0,
+              "poof": true
+            }
+          ]
+        },
+        {
+          "ref": "fox",
+          "z": 0,
+          "track": [
+            {
+              "t": 0,
+              "x": 560,
+              "y": 1600,
+              "scale": 0.7,
+              "emotion": "confident",
+              "pose": "explain"
+            },
+            {
+              "t": 2.0,
+              "emotion": "scared",
+              "pose": "shrug",
+              "headTurn": 0.3
+            },
+            {
+              "t": 3.8,
+              "poof": true
+            }
+          ]
+        },
+        {
+          "ref": "boss",
+          "z": 1,
+          "track": [
+            {
+              "t": 0,
+              "x": 1250,
+              "y": 1600,
+              "scale": 0.8,
+              "facing": -1,
+              "emotion": "pleased",
+              "pose": "stand",
+              "walk": true
+            },
+            {
+              "t": 1.6,
+              "x": 880,
+              "walk": false,
+              "pose": "explain"
+            },
+            {
+              "t": 4.4,
+              "emotion": "confident",
+              "pose": "crossArms"
+            }
+          ]
+        }
+      ],
+      "captions": [
+        {
+          "text": "ПОКА-ПОКА",
+          "t": 4.1,
+          "d": 1.7,
+          "style": "stamp",
+          "x": 420,
+          "y": 560
+        }
+      ],
+      "lines": [
+        {
+          "actor": "boss",
+          "text": "Спасибо всем. Вы свободны!",
+          "t": 1.6,
+          "d": 2.2
+        }
+      ]
+    },
+    {
+      "id": "s3-ai-works",
+      "duration": 6,
+      "location": "openOffice",
+      "transitionIn": "fade",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1.04,
+          "x": 560,
+          "y": 1000
+        },
+        {
+          "t": 6,
+          "zoom": 1.12,
+          "x": 560,
+          "y": 1020
+        }
+      ],
+      "actors": [
+        {
+          "ref": "ai",
+          "track": [
+            {
+              "t": 0,
+              "x": 380,
+              "y": 1600,
+              "scale": 0.74,
+              "emotion": "pleased",
+              "pose": "computer",
+              "headTurn": 0.2
+            }
+          ]
+        },
+        {
+          "ref": "boss",
+          "z": -1,
+          "track": [
+            {
+              "t": 0,
+              "x": 820,
+              "y": 1600,
+              "scale": 0.8,
+              "facing": -1,
+              "emotion": "pleased",
+              "pose": "crossArms"
+            },
+            {
+              "t": 3.4,
+              "emotion": "confident",
+              "pose": "point"
+            }
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "desk",
+          "type": "desk",
+          "x": 380,
+          "y": 1600,
+          "scale": 0.8,
+          "layer": "front"
+        },
+        {
+          "id": "laptop",
+          "type": "laptop",
+          "x": 380,
+          "y": 1400,
+          "scale": 0.8,
+          "layer": "front"
+        },
+        {
+          "id": "crm",
+          "type": "crm",
+          "x": 520,
+          "y": 880,
+          "scale": 0.8,
+          "appear": {
+            "t": 0.8,
+            "anim": "pop"
+          },
+          "params": {
+            "text": "CRM: ЗАДАЧИ",
+            "progressFrom": 0,
+            "progressTo": 1,
+            "progressStart": 1.0,
+            "progressEnd": 3.6
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "ИИ работает 24/7",
+          "t": 3.6,
+          "d": 2.2,
+          "style": "label",
+          "x": 540,
+          "y": 420
+        }
+      ],
+      "lines": [
+        {
+          "actor": "ai",
+          "text": "Задачи приняты. Выполняю строго по инструкции.",
+          "t": 1.0,
+          "d": 2.6
+        }
+      ],
+      "subtitlePosition": "top"
+    },
+    {
+      "id": "s4-problems",
+      "duration": 7,
+      "location": "salesDept",
+      "transitionIn": "zoom",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1,
+          "x": 540,
+          "y": 980
+        },
+        {
+          "t": 3.2,
+          "zoom": 1.12,
+          "x": 640,
+          "y": 1000,
+          "shake": 0
+        },
+        {
+          "t": 3.6,
+          "zoom": 1.24,
+          "x": 700,
+          "y": 1000,
+          "shake": 0.8
+        },
+        {
+          "t": 4.6,
+          "zoom": 1.12,
+          "x": 560,
+          "y": 1000,
+          "shake": 0
+        },
+        {
+          "t": 7,
+          "zoom": 1.1,
+          "x": 520,
+          "y": 1000
+        }
+      ],
+      "actors": [
+        {
+          "ref": "owl",
+          "track": [
+            {
+              "t": 0,
+              "x": 790,
+              "y": 1600,
+              "scale": 0.78,
+              "facing": -1,
+              "emotion": "thoughtful",
+              "pose": "stand"
+            },
+            {
+              "t": 1.4,
+              "emotion": "annoyed",
+              "pose": "phone"
+            },
+            {
+              "t": 3.4,
+              "emotion": "outraged",
+              "pose": "point"
+            }
+          ]
+        },
+        {
+          "ref": "ai",
+          "track": [
+            {
+              "t": 0,
+              "x": 290,
+              "y": 1600,
+              "scale": 0.72,
+              "emotion": "pleased",
+              "pose": "explain"
+            },
+            {
+              "t": 4.0,
+              "emotion": "surprised",
+              "pose": "shrug"
+            }
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "msg",
+          "type": "message",
+          "x": 720,
+          "y": 660,
+          "scale": 0.95,
+          "appear": {
+            "t": 1.5,
+            "anim": "pop"
+          },
+          "params": {
+            "text": "Мне нужен человек, а не шаблон!",
+            "alertAt": 3.4
+          }
+        },
+        {
+          "id": "chart",
+          "type": "chart",
+          "x": 290,
+          "y": 640,
+          "scale": 0.8,
+          "appear": {
+            "t": 4.2,
+            "anim": "pop"
+          },
+          "params": {
+            "values": [
+              0.9,
+              0.7,
+              0.45,
+              0.25,
+              0.1
+            ],
+            "alert": true,
+            "progressFrom": 0,
+            "progressTo": 1,
+            "progressStart": 4.2,
+            "progressEnd": 5.4
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "ЖАЛОБА",
+          "t": 4.3,
+          "d": 2.2,
+          "style": "stamp",
+          "x": 560,
+          "y": 1180
+        }
+      ],
+      "lines": [
+        {
+          "actor": "owl",
+          "text": "Мне нужен человек, а не шаблон!",
+          "t": 1.6,
+          "d": 2.2
+        },
+        {
+          "actor": "ai",
+          "text": "Понял. Отправляю шаблон номер сорок семь.",
+          "t": 4.2,
+          "d": 2.6
+        }
+      ]
+    },
+    {
+      "id": "s5-boss-alone",
+      "duration": 6,
+      "location": "cabinet",
+      "transitionIn": "wipe",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1.05,
+          "x": 540,
+          "y": 1040
+        },
+        {
+          "t": 6,
+          "zoom": 1.25,
+          "x": 540,
+          "y": 1080
+        }
+      ],
+      "actors": [
+        {
+          "ref": "boss",
+          "track": [
+            {
+              "t": 0,
+              "x": 540,
+              "y": 1600,
+              "scale": 0.82,
+              "emotion": "thoughtful",
+              "pose": "computer"
+            },
+            {
+              "t": 1.8,
+              "emotion": "tired",
+              "pose": "computer"
+            },
+            {
+              "t": 3.0,
+              "emotion": "outraged",
+              "pose": "shrug"
+            }
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "chair",
+          "type": "chair",
+          "x": 540,
+          "y": 1600,
+          "scale": 1.0,
+          "layer": "back"
+        },
+        {
+          "id": "desk",
+          "type": "desk",
+          "x": 540,
+          "y": 1600,
+          "scale": 0.9,
+          "layer": "front"
+        },
+        {
+          "id": "laptop",
+          "type": "laptop",
+          "x": 470,
+          "y": 1375,
+          "scale": 0.75,
+          "layer": "front",
+          "params": {
+            "alertAt": 1.6,
+            "text": "ОШИБКА 500"
+          }
+        },
+        {
+          "id": "docs",
+          "type": "documents",
+          "x": 760,
+          "y": 1375,
+          "scale": 0.7,
+          "layer": "front",
+          "appear": {
+            "t": 0.6,
+            "anim": "drop"
+          }
+        },
+        {
+          "id": "coffee",
+          "type": "coffee",
+          "x": 260,
+          "y": 1375,
+          "scale": 0.8,
+          "layer": "front"
+        },
+        {
+          "id": "clock",
+          "type": "clock",
+          "x": 860,
+          "y": 640,
+          "scale": 0.9,
+          "params": {
+            "progressFrom": 0,
+            "progressTo": 3,
+            "progressStart": 0,
+            "progressEnd": 6
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "Неделя без команды",
+          "t": 0.2,
+          "d": 1.8,
+          "style": "title",
+          "x": 540,
+          "y": 420
+        }
+      ],
+      "lines": [
+        {
+          "actor": "boss",
+          "text": "Как это вообще работает?! Где инструкция?!",
+          "t": 2.8,
+          "d": 3.0
+        }
+      ],
+      "subtitlePosition": "top"
+    },
+    {
+      "id": "s6-gennady",
+      "duration": 9,
+      "location": "abstract",
+      "transitionIn": "fade",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1,
+          "x": 540,
+          "y": 960
+        },
+        {
+          "t": 5.2,
+          "zoom": 1.04,
+          "x": 540,
+          "y": 980
+        },
+        {
+          "t": 6.2,
+          "zoom": 1.22,
+          "x": 420,
+          "y": 1040
+        },
+        {
+          "t": 9,
+          "zoom": 1.26,
+          "x": 430,
+          "y": 1050
+        }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "z": 1,
+          "track": [
+            {
+              "t": 0,
+              "x": -150,
+              "y": 1600,
+              "scale": 0.8,
+              "emotion": "sarcastic",
+              "pose": "stand",
+              "walk": true,
+              "headTurn": 0.3
+            },
+            {
+              "t": 1.6,
+              "x": 360,
+              "walk": false,
+              "pose": "explain",
+              "emotion": "confident"
+            },
+            {
+              "t": 5.4,
+              "pose": "point",
+              "emotion": "confident",
+              "headTurn": 0.4
+            },
+            {
+              "t": 7.6,
+              "pose": "crossArms",
+              "emotion": "sarcastic",
+              "headTurn": 0.2
+            }
+          ]
+        },
+        {
+          "ref": "boss",
+          "z": 0,
+          "track": [
+            {
+              "t": 0,
+              "x": 860,
+              "y": 1600,
+              "scale": 0.74,
+              "facing": -1,
+              "emotion": "tired",
+              "pose": "stand"
+            },
+            {
+              "t": 6.0,
+              "emotion": "thoughtful",
+              "pose": "shrug"
+            }
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "board",
+          "type": "whiteboard",
+          "x": 720,
+          "y": 760,
+          "scale": 0.5,
+          "appear": {
+            "t": 1.8,
+            "anim": "pop"
+          },
+          "params": {
+            "text": "ПРОЦЕССЫ",
+            "values": [
+              0.2,
+              0.45,
+              0.6,
+              0.85
+            ],
+            "progressFrom": 0,
+            "progressTo": 1,
+            "progressStart": 2.0,
+            "progressEnd": 4.2
+          },
+          "disappear": {
+            "t": 5.0,
+            "anim": "fade"
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "Рутина → ИИ",
+          "t": 2.6,
+          "d": 2.6,
+          "style": "label",
+          "x": 540,
+          "y": 330
+        },
+        {
+          "text": "Решения → люди",
+          "t": 5.4,
+          "d": 3.4,
+          "style": "label",
+          "x": 540,
+          "y": 330
+        }
+      ],
+      "lines": [
+        {
+          "actor": "gennady",
+          "text": "Автоматизируют процессы, а не увольняют всех подряд.",
+          "t": 1.6,
+          "d": 3.6
+        },
+        {
+          "actor": "gennady",
+          "text": "ИИ берёт рутину. Клиенты и решения — за людьми.",
+          "t": 5.4,
+          "d": 3.4
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "enabled": true,
+    "commercial": true,
+    "keyword": "КАК",
+    "product": "ai-career",
+    "duration": 4
+  }
+}

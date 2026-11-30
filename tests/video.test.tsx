@@ -1,0 +1,216 @@
+import type React from 'react';
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { PROJECT_ROOT } from '../src/config/env.js';
+import { Character, STILL } from '../src/video/characters/Character.js';
+import { CHARACTER_IDS, CHARACTERS } from '../src/video/characters/specs.js';
+import { buildUtmUrl, PLATFORMS, resolveCta } from '../src/video/engine/cta.js';
+import { computeEnvelope } from '../src/video/engine/envelope.js';
+import { blinkAt, sampleCamera, sampleDiscrete, sampleNumber, talkAt } from '../src/video/engine/sample.js';
+import { episodeDurationSec, parseEpisode } from '../src/video/engine/schema.js';
+import { checkEpisode } from '../src/video/engine/validate.js';
+import { LOCATIONS, Location } from '../src/video/locations/Locations.js';
+import { Prop, PROP_TYPES } from '../src/video/props/Props.js';
+import { EMOTION_PARAMS, EMOTIONS } from '../src/video/rig/emotions.js';
+import { POSE_HANDS, POSE_PARAMS, POSES } from '../src/video/rig/poses.js';
+import { WEBPACK_CACHE_DIR } from '../src/video/render.js';
+import { PALETTE, PALETTE_VALUES } from '../src/video/style/tokens.js';
+import { tmpDir } from './helpers.js';
+
+const demoRaw = JSON.parse(readFileSync(path.join(PROJECT_ROOT, 'src/video/episodes/ai-replacement.json'), 'utf8'));
+const demo = parseEpisode(demoRaw);
+const colorsIn = (svg: string) => new Set([...svg.matchAll(/(?:fill|stroke)="(#[0-9A-Fa-f]{6})"/g)].map((m) => m[1]!.toUpperCase()));
+const palette = new Set(PALETTE_VALUES.map((c) => c.toUpperCase()));
+const render = (el: React.ReactElement) => renderToStaticMarkup(<svg>{el}</svg>);
+
+describe('визуальный стандарт gennady-editorial-v1', () => {
+  it('в исходниках видео нет цветов вне палитры (hex только в tokens.ts)', () => {
+    const dirs = ['characters', 'props', 'locations', 'engine', 'gallery', 'rig'].map((d) => path.join(PROJECT_ROOT, 'src/video', d));
+    for (const dir of dirs) {
+      for (const f of readdirSync(dir).filter((x) => /\.tsx?$/.test(x))) {
+        const src = readFileSync(path.join(dir, f), 'utf8');
+        expect(src.match(/#[0-9A-Fa-f]{6}\b/g), `${f} содержит hex-цвет`).toBeNull();
+      }
+    }
+  });
+
+  it('все персонажи во всех эмоциях и позах рисуются только палитрой', () => {
+    for (const id of CHARACTER_IDS) {
+      for (const e of EMOTIONS) {
+        const svg = render(<Character spec={CHARACTERS[id]!} face={EMOTION_PARAMS[e]} pose={POSE_PARAMS.stand} hands={POSE_HANDS.stand} motion={STILL} uid="t" />);
+        for (const c of colorsIn(svg)) expect(palette.has(c), `${id}/${e}: ${c}`).toBe(true);
+      }
+      for (const p of POSES) {
+        const svg = render(<Character spec={CHARACTERS[id]!} face={EMOTION_PARAMS.neutral} pose={POSE_PARAMS[p]} hands={POSE_HANDS[p]} motion={STILL} uid="t" />);
+        for (const c of colorsIn(svg)) expect(palette.has(c), `${id}/${p}: ${c}`).toBe(true);
+      }
+    }
+  });
+
+  it('реквизит и локации — только палитра', () => {
+    for (const t of PROP_TYPES) for (const c of colorsIn(render(<Prop type={t} alert progress={1} />))) expect(palette.has(c), `${t}: ${c}`).toBe(true);
+    for (const l of LOCATIONS) for (const c of colorsIn(render(<Location id={l} />))) expect(palette.has(c), `${l}: ${c}`).toBe(true);
+  });
+
+  it('Геннадий: серый кот, чёрный костюм, белая рубашка, красный галстук — и ни у кого больше полного набора', () => {
+    const g = CHARACTERS.gennady!;
+    expect(g).toMatchObject({ species: 'cat', jacket: PALETTE.suit, shirt: PALETTE.creamLight, tie: PALETTE.red });
+    expect([PALETTE.grey500, PALETTE.grey700]).toContain(g.fur);
+    for (const id of CHARACTER_IDS.filter((x) => x !== 'gennady')) {
+      const s = CHARACTERS[id]!;
+      expect(s.jacket === PALETTE.suit && s.tie === PALETTE.red && s.species === 'cat', id).toBe(false);
+    }
+  });
+
+  it('пять второстепенных персонажей с разными видами и силуэтами', () => {
+    const others = CHARACTER_IDS.filter((x) => x !== 'gennady').map((id) => CHARACTERS[id]!);
+    expect(others).toHaveLength(5);
+    expect(new Set(others.map((o) => o.species)).size).toBe(5);
+    expect(new Set(others.map((o) => `${o.build.shoulder}-${o.build.leg}`)).size).toBe(5);
+  });
+
+  it('модульность: эмоция меняет брови/рот, моргание — веки, речь — открытый рот', () => {
+    const g = CHARACTERS.gennady!;
+    const base = render(<Character spec={g} face={EMOTION_PARAMS.neutral} pose={POSE_PARAMS.stand} hands={POSE_HANDS.stand} motion={STILL} uid="a" />);
+    const angry = render(<Character spec={g} face={EMOTION_PARAMS.outraged} pose={POSE_PARAMS.stand} hands={POSE_HANDS.stand} motion={STILL} uid="a" />);
+    const blink = render(<Character spec={g} face={EMOTION_PARAMS.neutral} pose={POSE_PARAMS.stand} hands={POSE_HANDS.stand} motion={{ ...STILL, blink: 1 }} uid="a" />);
+    const talk = render(<Character spec={g} face={EMOTION_PARAMS.neutral} pose={POSE_PARAMS.stand} hands={POSE_HANDS.stand} motion={{ ...STILL, talk: 1 }} uid="a" />);
+    expect(angry).not.toBe(base);
+    expect(angry).toMatch(/rotate\(28 /);
+    expect(blink).not.toBe(base);
+    expect((talk.match(/fill="#E07A73"/g) ?? []).length).toBeGreaterThan(0); // язык виден при открытом рте
+    expect(base).not.toMatch(/fill="#E07A73"/);
+  });
+
+  it('10 эмоций и 8 поз', () => {
+    expect(EMOTIONS).toHaveLength(10);
+    expect(POSES).toHaveLength(8);
+  });
+});
+
+describe('движок: выборка состояния', () => {
+  const track = [
+    { t: 0, x: 0, emotion: 'neutral' as const },
+    { t: 2, x: 100, emotion: 'outraged' as const },
+  ];
+  it('числовые поля плавно интерполируются', () => {
+    expect(sampleNumber(track, 'x', 0, 0)).toBe(0);
+    expect(sampleNumber(track, 'x', 1, 0)).toBeCloseTo(50);
+    expect(sampleNumber(track, 'x', 5, 0)).toBe(100);
+  });
+  it('эмоции смешиваются за 0,35 с после ключа', () => {
+    const s = sampleDiscrete(track, 'emotion', 2.1, 'neutral');
+    expect(s.cur).toBe('outraged');
+    expect(s.k).toBeGreaterThan(0);
+    expect(s.k).toBeLessThan(1);
+    expect(sampleDiscrete(track, 'emotion', 3, 'neutral').k).toBe(1);
+  });
+  it('моргание периодическое и у разных персонажей в разное время', () => {
+    const frames = Array.from({ length: 300 }, (_, i) => blinkAt('gennady', i / 30));
+    expect(frames.filter((v) => v > 0.5).length).toBeGreaterThan(2);
+    const other = Array.from({ length: 300 }, (_, i) => blinkAt('boss', i / 30));
+    expect(frames).not.toEqual(other);
+  });
+  it('рот: процедурно без аудио, по огибающей при наличии аудио', () => {
+    const lines = [{ actor: 'g', text: 'Привет, мир', t: 1, d: 2 }];
+    expect(talkAt(lines, 'g', 0.5).source).toBe('silent');
+    expect(talkAt(lines, 'g', 1.5).source).toBe('procedural');
+    const env = { values: Array.from({ length: 90 }, (_, i) => (i > 45 ? 1 : 0)), fps: 30, offsetSec: 0 };
+    expect(talkAt(lines, 'g', 1.2, env)).toMatchObject({ source: 'audio-envelope', open: 0 });
+    expect(talkAt(lines, 'g', 2.0, env).open).toBeGreaterThan(0.9);
+  });
+  it('камера интерполирует зум и позицию', () => {
+    const cam = sampleCamera(demo.scenes[0]!, 2.5);
+    expect(cam.zoom).toBeGreaterThan(1);
+    expect(cam.zoom).toBeLessThan(1.32);
+  });
+});
+
+describe('JSON-сценарии', () => {
+  it('демонстрационный мультфильм проходит схему и проверки; 30–45 с', () => {
+    const r = checkEpisode(demoRaw);
+    expect(r.errors).toEqual([]);
+    expect(r.ok).toBe(true);
+    const d = episodeDurationSec(demo);
+    expect(d).toBeGreaterThanOrEqual(30);
+    expect(d).toBeLessThanOrEqual(45);
+  });
+  it('ошибки сценария обнаруживаются до рендера', () => {
+    const clone = () => JSON.parse(JSON.stringify(demoRaw));
+    let x = clone();
+    x.scenes[0].actors[0].ref = 'stranger';
+    expect(checkEpisode(x).ok).toBe(false);
+    x = clone();
+    x.scenes[0].lines[0].d = 99;
+    expect(checkEpisode(x).ok).toBe(false);
+    x = clone();
+    x.scenes[0].lines[0].text = 'очень '.repeat(20).trim();
+    expect(checkEpisode(x).errors.join()).toMatch(/строк/);
+    x = clone();
+    x.scenes[0].captions[0].y = 100;
+    expect(checkEpisode(x).errors.join()).toMatch(/безопасной зоны/);
+    x = clone();
+    x.scenes = x.scenes.slice(0, 2);
+    expect(checkEpisode(x).errors.join()).toMatch(/длительность/);
+    x = clone();
+    x.scenes[0].actors[0].track[0].emotion = 'happy-dance';
+    expect(checkEpisode(x).ok).toBe(false);
+  });
+});
+
+describe('коммерческая механика (CTA)', () => {
+  it('YouTube: коммерческий финал с кодовым словом и UTM', () => {
+    const c = resolveCta(demo, 'youtube');
+    expect(c).toMatchObject({ show: true, commercial: true, keyword: 'КАК', containsAdvertising: true });
+    const u = new URL(c.url!);
+    expect(u.searchParams.get('utm_source')).toBe('youtube');
+    expect(u.searchParams.get('utm_campaign')).toBe('ai-career');
+    expect(u.searchParams.get('utm_content')).toBe('ai-replacement_v1');
+    expect(u.hostname).toBe('mironovich.pro');
+  });
+  it('Instagram: коммерческий финал запрещён политикой — нейтральная концовка, не реклама', () => {
+    const c = resolveCta(demo, 'instagram');
+    expect(c).toMatchObject({ show: true, commercial: false, containsAdvertising: false });
+    expect(c.url).toBeUndefined();
+    expect(c.reason).toMatch(/запрещён политикой/);
+  });
+  it('коммерческий финал отключается в сценарии и по площадке', () => {
+    expect(resolveCta({ ...demo, cta: { ...demo.cta, commercial: false } }, 'youtube').commercial).toBe(false);
+    expect(resolveCta({ ...demo, cta: { ...demo.cta, enabled: false } }, 'telegram').show).toBe(false);
+    expect(resolveCta({ ...demo, cta: { ...demo.cta, overrides: { telegram: { enabled: false } } } }, 'telegram').show).toBe(false);
+  });
+  it('у каждой площадки свой текст CTA; UTM строится корректно', () => {
+    const texts = PLATFORMS.map((p) => resolveCta(demo, p).text);
+    expect(new Set(texts).size).toBe(3);
+    expect(buildUtmUrl('https://mironovich.pro/?a=1', { source: 's', campaign: 'c', content: 'x' })).toContain('a=1&utm_source=s');
+  });
+  it('собственной рассылки в Direct нет: в движке нет отправки сообщений', () => {
+    const src = readdirSync(path.join(PROJECT_ROOT, 'src/video/engine')).map((f) => readFileSync(path.join(PROJECT_ROOT, 'src/video/engine', f), 'utf8')).join('\n');
+    expect(src).not.toMatch(/sendMessage|graph\.facebook\.com|api\.telegram\.org/);
+  });
+});
+
+describe('рендер-окружение', () => {
+  it('кеш webpack: node_modules/.cache → отдельный каталог; права на node_modules не выдаются', () => {
+    const df = readFileSync(path.join(PROJECT_ROOT, 'Dockerfile'), 'utf8');
+    expect(df).toContain(`ln -s ${WEBPACK_CACHE_DIR} /app/node_modules/.cache`);
+    const env = readFileSync(path.join(PROJECT_ROOT, 'docker/runtime-env.sh'), 'utf8');
+    expect(env).toContain(`mkdir -p ${WEBPACK_CACHE_DIR} && chown app:app ${WEBPACK_CACHE_DIR}`);
+    for (const f of [df, env, readFileSync(path.join(PROJECT_ROOT, 'docker/entrypoint.sh'), 'utf8')]) {
+      expect(f).not.toMatch(/chown[^\n]*node_modules/);
+      expect(f).not.toMatch(/chmod[^\n]*node_modules/);
+    }
+  });
+
+  it('огибающая аудио: тишина → 0, тон → 1 (FFmpeg, без сети)', async () => {
+    const f = path.join(tmpDir(), 'a.wav');
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-f', 'lavfi', '-i', 'sine=f=300:d=1:r=8000', '-filter_complex', '[0]atrim=0:1[s];[s][1]concat=n=2:v=0:a=1', f]);
+    const env = await computeEnvelope(f, 30);
+    expect(env.length).toBeGreaterThanOrEqual(59);
+    expect(Math.max(...env.slice(0, 25))).toBeLessThan(0.05);
+    expect(Math.min(...env.slice(35, 55))).toBeGreaterThan(0.8);
+  });
+});

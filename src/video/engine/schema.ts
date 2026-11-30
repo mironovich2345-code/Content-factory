@@ -1,0 +1,193 @@
+import { z } from 'zod';
+import { CHARACTER_IDS } from '../characters/specs.js';
+import { LOCATIONS } from '../locations/Locations.js';
+import { PROP_TYPES } from '../props/Props.js';
+import { EMOTIONS } from '../rig/emotions.js';
+import { POSES } from '../rig/poses.js';
+import { FRAME, STYLE_ID } from '../style/tokens.js';
+
+/**
+ * Структурированный JSON мультфильма (episode v1).
+ * Один движок рендерит любой эпизод: отдельные React-компоненты на ролик не нужны.
+ * Формат рассчитан на будущую автоматическую генерацию раскадровок (OpenAI) — схема строгая.
+ * Время — в секундах от начала СЦЕНЫ.
+ */
+
+export const EPISODE_SCHEMA_VERSION = '1.0' as const;
+
+const t = z.number().min(0);
+const xy = z.number().min(-400).max(1480);
+const yy = z.number().min(-400).max(2400);
+
+export const ActorKey = z.object({
+  t,
+  x: xy.optional(),
+  y: yy.optional(),
+  scale: z.number().min(0.2).max(2.5).optional(),
+  facing: z.union([z.literal(1), z.literal(-1)]).optional(),
+  emotion: z.enum(EMOTIONS).optional(),
+  pose: z.enum(POSES).optional(),
+  headTurn: z.number().min(-1).max(1).optional(),
+  lookX: z.number().min(-1).max(1).optional(),
+  lookY: z.number().min(-1).max(1).optional(),
+  walk: z.boolean().optional(),
+  opacity: z.number().min(0).max(1).optional(),
+  /** Эффект «исчезновения» (облачко) в момент t. */
+  poof: z.boolean().optional(),
+});
+
+export const Actor = z.object({
+  ref: z.string(),
+  z: z.number().int().default(0),
+  track: z.array(ActorKey).min(1),
+});
+
+export const PropItem = z.object({
+  id: z.string(),
+  type: z.enum(PROP_TYPES),
+  x: xy,
+  y: yy,
+  scale: z.number().min(0.1).max(4).default(1),
+  rotate: z.number().default(0),
+  /** Слой: back — за персонажами, front — перед ними (стол). */
+  layer: z.enum(['back', 'front']).default('back'),
+  appear: z
+    .object({ t, anim: z.enum(['none', 'pop', 'fade', 'drop', 'slide']).default('pop') })
+    .default({ t: 0, anim: 'none' }),
+  disappear: z.object({ t, anim: z.enum(['fade', 'pop', 'poof']).default('fade') }).optional(),
+  params: z
+    .object({
+      text: z.string().max(80).optional(),
+      values: z.array(z.number().min(0).max(1)).max(8).optional(),
+      alert: z.boolean().optional(),
+      /** Анимация параметра progress от/до за интервал. */
+      progressFrom: z.number().min(0).max(10).optional(),
+      progressTo: z.number().min(0).max(10).optional(),
+      progressStart: t.optional(),
+      progressEnd: t.optional(),
+      alertAt: t.optional(),
+    })
+    .default({}),
+});
+
+export const Line = z.object({
+  actor: z.string(),
+  text: z.string().min(1).max(160),
+  t,
+  d: z.number().positive().max(12),
+});
+
+export const Caption = z.object({
+  text: z.string().min(1).max(60),
+  t,
+  d: z.number().positive().max(15),
+  style: z.enum(['title', 'label', 'stamp']).default('label'),
+  x: xy.default(540),
+  y: yy.default(420),
+});
+
+export const Counter = z.object({
+  t,
+  d: z.number().positive(),
+  from: z.number(),
+  to: z.number(),
+  prefix: z.string().max(20).default(''),
+  suffix: z.string().max(20).default(''),
+  x: xy.default(540),
+  y: yy.default(560),
+  color: z.enum(['ink', 'red']).default('ink'),
+});
+
+export const CameraKey = z.object({
+  t,
+  zoom: z.number().min(0.6).max(3).default(1),
+  /** Точка, на которую смотрит центр кадра. */
+  x: xy.default(540),
+  y: yy.default(960),
+  shake: z.number().min(0).max(1).default(0),
+});
+
+export const Scene = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  duration: z.number().min(0.5).max(20),
+  location: z.enum(LOCATIONS),
+  camera: z.array(CameraKey).min(1),
+  actors: z.array(Actor).default([]),
+  props: z.array(PropItem).default([]),
+  lines: z.array(Line).default([]),
+  captions: z.array(Caption).default([]),
+  counters: z.array(Counter).default([]),
+  transitionIn: z.enum(['cut', 'fade', 'wipe', 'zoom']).default('cut'),
+  /** Позиция субтитров: снизу (над интерфейсом площадки) или сверху (для сцен со столом). */
+  subtitlePosition: z.enum(['bottom', 'top']).default('bottom'),
+});
+
+export const CtaPlatformOverride = z.object({
+  enabled: z.boolean().optional(),
+  text: z.string().max(80).optional(),
+});
+
+export const Cta = z.object({
+  enabled: z.boolean().default(true),
+  /** Коммерческий финал (продукт). Отключаемый. */
+  commercial: z.boolean().default(true),
+  keyword: z.string().max(20).default('КАК'),
+  product: z.string().default('ai-career'),
+  /** Длительность финальной карточки, с. */
+  duration: z.number().min(1).max(8).default(4),
+  overrides: z.partialRecord(z.enum(['instagram', 'youtube', 'telegram']), CtaPlatformOverride).default({}),
+});
+
+export const Episode = z
+  .object({
+    schemaVersion: z.literal(EPISODE_SCHEMA_VERSION),
+    style: z.literal(STYLE_ID),
+    id: z.string().regex(/^[a-z0-9-]+$/),
+    title: z.string().min(3).max(120),
+    version: z.string().default('v1'),
+    format: z
+      .object({ width: z.literal(FRAME.width), height: z.literal(FRAME.height), fps: z.literal(FRAME.fps) })
+      .default({ width: FRAME.width, height: FRAME.height, fps: FRAME.fps }),
+    cast: z.array(z.object({ id: z.string(), character: z.enum(CHARACTER_IDS as [string, ...string[]]) })).min(1),
+    audio: z
+      .object({
+        src: z.string(),
+        /** Огибающая громкости по кадрам (0…1) для движения рта по амплитуде. */
+        envelopeSrc: z.string().optional(),
+      })
+      .optional(),
+    subtitles: z.object({ enabled: z.boolean().default(true) }).default({ enabled: true }),
+    scenes: z.array(Scene).min(1),
+    cta: Cta.prefault({}),
+  })
+  .superRefine((ep, ctx) => {
+    const cast = new Set(ep.cast.map((c) => c.id));
+    ep.scenes.forEach((s, i) => {
+      for (const a of s.actors) if (!cast.has(a.ref)) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'actors'], message: `актёр ${a.ref} не в составе` });
+      for (const l of s.lines) {
+        if (!cast.has(l.actor)) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'lines'], message: `реплика неизвестного актёра ${l.actor}` });
+        if (l.t + l.d > s.duration + 0.01) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'lines'], message: `реплика «${l.text.slice(0, 20)}…» выходит за длительность сцены` });
+      }
+      for (const a of s.actors) for (const k of a.track) if (k.t > s.duration) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'actors'], message: `ключ ${a.ref} t=${k.t} позже конца сцены` });
+    });
+    const ids = new Set<string>();
+    ep.scenes.forEach((s, i) => {
+      if (ids.has(s.id)) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'id'], message: 'повтор id сцены' });
+      ids.add(s.id);
+    });
+  });
+
+export type EpisodeT = z.infer<typeof Episode>;
+export type SceneT = z.infer<typeof Scene>;
+export type ActorT = z.infer<typeof Actor>;
+export type PropItemT = z.infer<typeof PropItem>;
+export type LineT = z.infer<typeof Line>;
+
+export function parseEpisode(data: unknown): EpisodeT {
+  return Episode.parse(data);
+}
+
+export function episodeDurationSec(ep: EpisodeT, withCta = true): number {
+  const scenes = ep.scenes.reduce((a, s) => a + s.duration, 0);
+  return scenes + (withCta && ep.cta.enabled ? ep.cta.duration : 0);
+}

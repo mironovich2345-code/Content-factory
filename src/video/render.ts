@@ -1,25 +1,88 @@
 import { mkdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { bundle } from '@remotion/bundler';
-import { renderStill, selectComposition } from '@remotion/renderer';
+import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { PROJECT_ROOT } from '../config/env.js';
 
 /**
- * Рендер тестового кадра композиции Smoke (бесплатно, локально в контейнере).
- * Браузер: REMOTION_BROWSER_EXECUTABLE (в Docker-образе — системный Chromium),
- * иначе Remotion скачает Chrome Headless Shell.
+ * Рендер на Remotion: бандл (один раз), кадры, MP4.
+ *
+ * Кеш webpack. Remotion задаёт cache.type=filesystem ПОСЛЕ webpackOverride и без cacheDirectory, поэтому
+ * webpack пишет в <проект>/node_modules/.cache. В Docker-образе node_modules/.cache — символическая ссылка
+ * на WEBPACK_CACHE_DIR (/tmp/cf-webpack-cache), который entrypoint создаёт с владельцем app.
+ * Права записи на node_modules не выдаются. Локально node_modules и так доступен для записи.
  */
+export const WEBPACK_CACHE_DIR = '/tmp/cf-webpack-cache';
+
+const browserExecutable = () => process.env.REMOTION_BROWSER_EXECUTABLE || null;
+const chromiumOptions = { gl: 'swangle' as const };
+
+let bundled: Promise<string> | undefined;
+
+export function getBundle(): Promise<string> {
+  bundled ??= (async () => {
+    return bundle({
+      entryPoint: path.join(PROJECT_ROOT, 'src', 'video', 'index.ts'),
+      publicDir: path.join(PROJECT_ROOT, 'public'),
+      webpackOverride: (c) => ({
+        ...c,
+        resolve: { ...c.resolve, extensionAlias: { '.js': ['.tsx', '.ts', '.js'] } },
+      }),
+    });
+  })();
+  return bundled;
+}
+
 export async function renderSmokeFrame(outDir: string): Promise<{ file: string; bytes: number; ms: number }> {
   const started = Date.now();
-  const browserExecutable = process.env.REMOTION_BROWSER_EXECUTABLE || null;
   mkdirSync(outDir, { recursive: true });
-  const serveUrl = await bundle({
-    entryPoint: path.join(PROJECT_ROOT, 'src', 'video', 'index.ts'),
-    webpackOverride: (c) => ({ ...c, resolve: { ...c.resolve, extensionAlias: { '.js': ['.tsx', '.ts', '.js'] } } }),
-  });
-  const chromiumOptions = { gl: 'swangle' as const };
-  const composition = await selectComposition({ serveUrl, id: 'Smoke', browserExecutable, chromiumOptions });
+  const serveUrl = await getBundle();
+  const composition = await selectComposition({ serveUrl, id: 'Smoke', browserExecutable: browserExecutable(), chromiumOptions });
   const file = path.join(outDir, 'smoke-frame.png');
-  await renderStill({ composition, serveUrl, output: file, frame: 20, browserExecutable, chromiumOptions, scale: 0.25 });
+  await renderStill({ composition, serveUrl, output: file, frame: 20, browserExecutable: browserExecutable(), chromiumOptions, scale: 0.25 });
   return { file, bytes: statSync(file).size, ms: Date.now() - started };
+}
+
+export async function renderStillFrame(opts: { id: string; props: Record<string, unknown>; frame: number; out: string; scale?: number }): Promise<string> {
+  const serveUrl = await getBundle();
+  const composition = await selectComposition({ serveUrl, id: opts.id, inputProps: opts.props, browserExecutable: browserExecutable(), chromiumOptions });
+  mkdirSync(path.dirname(opts.out), { recursive: true });
+  await renderStill({
+    composition,
+    serveUrl,
+    output: opts.out,
+    frame: Math.min(opts.frame, composition.durationInFrames - 1),
+    inputProps: opts.props,
+    browserExecutable: browserExecutable(),
+    chromiumOptions,
+    scale: opts.scale ?? 1,
+  });
+  return opts.out;
+}
+
+export async function renderVideo(opts: {
+  id: string;
+  props: Record<string, unknown>;
+  out: string;
+  concurrency?: number;
+  onProgress?: (p: number) => void;
+}): Promise<{ file: string; ms: number; frames: number }> {
+  const started = Date.now();
+  const serveUrl = await getBundle();
+  const composition = await selectComposition({ serveUrl, id: opts.id, inputProps: opts.props, browserExecutable: browserExecutable(), chromiumOptions });
+  mkdirSync(path.dirname(opts.out), { recursive: true });
+  await renderMedia({
+    composition,
+    serveUrl,
+    codec: 'h264',
+    crf: 20,
+    pixelFormat: 'yuv420p',
+    outputLocation: opts.out,
+    inputProps: opts.props,
+    concurrency: opts.concurrency ?? (Number(process.env.RENDER_CONCURRENCY) || 2),
+    browserExecutable: browserExecutable(),
+    chromiumOptions,
+    onProgress: ({ progress }) => opts.onProgress?.(progress),
+  });
+  return { file: opts.out, ms: Date.now() - started, frames: composition.durationInFrames };
 }
