@@ -28,11 +28,13 @@ export class PythonSdkTransport implements SpeechKitTransport {
     private readonly opts: { pythonBin?: string; apiKey?: string; folderId?: string },
   ) {}
 
-  private run(payload: Record<string, unknown>, timeoutMs: number): Promise<Record<string, unknown>> {
+  private run(payload: Record<string, unknown>, timeoutMs: number, withSecrets = true): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
       const env: NodeJS.ProcessEnv = { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' };
-      if (this.opts.apiKey) env.YANDEX_SPEECHKIT_API_KEY = this.opts.apiKey;
-      if (this.opts.folderId) env.YANDEX_FOLDER_ID = this.opts.folderId;
+      delete env.YANDEX_SPEECHKIT_API_KEY;
+      delete env.YANDEX_FOLDER_ID;
+      if (withSecrets && this.opts.apiKey) env.YANDEX_SPEECHKIT_API_KEY = this.opts.apiKey;
+      if (withSecrets && this.opts.folderId) env.YANDEX_FOLDER_ID = this.opts.folderId;
       const child = spawn(defaultPythonBin(this.opts.pythonBin), ['-I', this.worker], {
         env,
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -64,7 +66,7 @@ export class PythonSdkTransport implements SpeechKitTransport {
 
   async selftest() {
     try {
-      const r = await this.run({ cmd: 'selftest' }, 30_000);
+      const r = await this.run({ cmd: 'selftest' }, 30_000, false);
       return {
         ok: r.ok === true,
         sdkVersion: r.sdk_version as string | undefined,
@@ -76,11 +78,19 @@ export class PythonSdkTransport implements SpeechKitTransport {
     }
   }
 
+  async buildRequest(p: Omit<SynthesisParams, 'outPath' | 'timeoutMs'>): Promise<Record<string, unknown>> {
+    // Ключ не передаётся: запрос собирается кодом SDK и перехватывается до сети.
+    const r = await this.run({ cmd: 'build_request', text: p.text, model: p.model, voice: p.voice, role: p.role, speed: p.speed }, 30_000, false);
+    if (r.ok !== true) throw new CfError(`SpeechKit: ${r.error_type ?? 'Error'}: ${redact(String(r.error ?? ''))}`, 'SPEECHKIT_ERROR');
+    return r.request as Record<string, unknown>;
+  }
+
   async synthesize(p: SynthesisParams): Promise<SynthesisOutcome> {
     const r = await this.run(
       {
         cmd: 'synthesize',
         text: p.text,
+        model: p.model,
         voice: p.voice,
         role: p.role,
         speed: p.speed,

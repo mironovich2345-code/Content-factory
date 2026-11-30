@@ -283,7 +283,7 @@ export function classifyFailure(error: unknown): 'released' | 'uncertain' {
     return 'uncertain';
   }
   if (error instanceof CfError) {
-    if (['PYTHON_SPAWN', 'MISSING_CONFIG', 'TTS_EMPTY', 'TTS_TOO_LONG'].includes(error.code)) return 'released';
+    if (['PYTHON_SPAWN', 'MISSING_CONFIG', 'TTS_EMPTY', 'TTS_TOO_LONG', 'TTS_INVALID_VOICE'].includes(error.code)) return 'released';
     if (error.code === 'SPEECHKIT_ERROR') {
       return /INVALID_ARGUMENT|UNAUTHENTICATED|PERMISSION_DENIED|NOT_FOUND|RESOURCE_EXHAUSTED|FAILED_PRECONDITION|MissingConfig/.test(error.message)
         ? 'released'

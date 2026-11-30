@@ -22,6 +22,7 @@ export type DiagnosticCode =
   | 'ACCOUNT_MISMATCH'
   | 'TOKEN_EXPIRED'
   | 'TOKEN_STORAGE'
+  | 'MODEL_NOT_PERMITTED'
   | 'PAID_TEST_REQUIRED'
   | 'DEPENDENCY_MISSING'
   | 'RENDER_FAILED'
@@ -76,10 +77,19 @@ export function diagnoseError(integration: string, e: unknown): { code: Diagnost
       TOKEN_NOT_ENCRYPTED: ['TOKEN_STORAGE', 'Удалите незашифрованный файл токена с тома и повторите авторизацию.'],
       OAUTH_JSON_WRONG_TYPE: ['CONFIG_INVALID', 'Нужен OAuth-клиент правильного типа (на сервере — Web application, локально — Desktop app).'],
       OAUTH_JSON_INVALID: ['CONFIG_INVALID', 'OAuth JSON повреждён: скачайте заново.'],
+      TTS_INVALID_VOICE: ['CONFIG_INVALID', 'Задайте совместимые параметры: YANDEX_TTS_MODEL=livetts, YANDEX_TTS_VOICE=vasily, YANDEX_TTS_ROLE=sales, YANDEX_TTS_SPEED=1.'],
       SPEECHKIT_ERROR: ['PROVIDER_ERROR', 'Ошибка SpeechKit: проверьте ключ, каталог и роль сервисного аккаунта.'],
       PYTHON_SPAWN: ['DEPENDENCY_MISSING', 'Python/SDK недоступен в контейнере: пересоберите образ.'],
       FFMPEG_MISSING: ['DEPENDENCY_MISSING', 'FFmpeg не найден: пересоберите образ.'],
     };
+    if (e.code === 'SPEECHKIT_ERROR' && /Feature permission denied|model=/i.test(message)) {
+      return {
+        code: 'MODEL_NOT_PERMITTED',
+        message,
+        recommendation:
+          'Нет доступа к модели/голосу. Проверьте YANDEX_TTS_MODEL=livetts (голос vasily, амплуа sales) и доступ сервисного аккаунта и каталога к LiveTTS. Автоматической подмены голоса нет.',
+      };
+    }
     const m = map[e.code];
     if (m) {
       const code = m[0] === 'PROVIDER_ERROR' && /UNAUTHENTICATED|PERMISSION_DENIED/.test(message) ? 'AUTH_REJECTED' : m[0];

@@ -1,4 +1,4 @@
-# CF-01 / CF-01.1 / CF-01.2 — отчёт: фундамент проекта и интеграции
+# CF-01 … CF-01.4 — отчёт: фундамент проекта и интеграции
 
 > Раздел 8 описывает изменения CF-01.1 (приёмка). В разделах 1–7 устаревшие сведения исправлены и помечены «(испр. CF-01.1)».
 
@@ -276,3 +276,50 @@ developers.facebook.com, docs.tavily.com) из облачного контейн
 
 ### 9.4 Расходы
 **0 ₽.** Ресурсов Railway не создавалось, платных запросов не было.
+
+
+## 10. CF-01.4 — исправления по результатам пилота на Railway
+
+Базовый SHA: `63282b4`. Реальные проверки на Railway выполнил владелец: Instagram, YouTube Data, YouTube Analytics,
+Tavily, FFmpeg, Remotion — OK; Telegram и OpenAI — ключи приняты; SpeechKit — FAIL
+(`PERMISSION_DENIED: Feature permission denied model=general, voice=vasily`).
+
+### 10.1 SpeechKit
+- **Причина:** воркер не передавал модель, и сервис использовал `general`. SDK 0.22.1 поле `model` поддерживает:
+  `UtteranceSynthesisRequest(model=c.model or '')` (проверено по исходному коду установленного SDK). Смена SDK не нужна.
+- **Исправление:** `model=livetts` передаётся явно (`YANDEX_TTS_MODEL`, по умолчанию `livetts`). Подсказка `speed`
+  для LiveTTS **не отправляется**, `YANDEX_TTS_SPEED≠1` отклоняется.
+- **Каталог сочетаний** (`src/adapters/speechkit/voices.ts`): разрешено только `livetts/vasily/sales`. Несовместимые
+  сочетания отклоняются **до резерва бюджета и до API**, причём дважды: в TypeScript и в воркере. Автоматической
+  подмены на `general` или на другой голос нет.
+- **Кеш:** модель входит в ключ кеша (версия ключа 2).
+- **Повторы:** ошибка `PERMISSION_DENIED` даёт ровно один запрос, без повтора; резерв освобождается. При озвучке
+  длинного текста ошибка на первом фрагменте останавливает остальные.
+- **Бесплатная проверка:** режим воркера `build_request` собирает настоящий protobuf-запрос кодом SDK и перехватывает
+  его до сети. Результат: `model=livetts, hints=[voice=vasily, role=sales], MP3, LUFS`, поля speed нет. Команда
+  `cf speechkit:dry-run`; то же показывает `cf check speechkit`.
+- **Диагностика:** новый код `MODEL_NOT_PERMITTED` с рекомендацией проверить модель и доступ к LiveTTS.
+
+### 10.2 Chromium
+`docker/runtime-env.sh` (подключается из `entrypoint.sh` и `cf`) задаёт `HOME=<CF_DATA_DIR>/tmp`,
+`XDG_CONFIG_HOME=…/chromium-config`, `XDG_CACHE_HOME=…/chromium-cache` и создаёт эти каталоги с владельцем `app`.
+Проверено в контейнере: процесс сервиса получает `HOME=/data/tmp` и пути XDG на томе, запись от `app` работает,
+кадр Remotion отрендерен. Ресурсы сервера не менялись.
+
+### 10.3 YouTube
+`prompt=select_account consent` закреплён в серверной и локальной OAuth-ссылке (`OAUTH_PROMPT`). Тест подтверждает,
+что ни выдача ссылки, ни неудачный callback не меняют действующий refresh token.
+
+### 10.4 Будущие требования
+ChatPlace, кодовое слово «КАК», CTA по площадкам, UTM и запрет рекламы в Instagram записаны в `docs/ROADMAP.md`
+и в память проекта.
+
+### 10.5 Приёмка
+| Проверка | Результат |
+|---|---|
+| Lint, typecheck | OK |
+| Тесты | **186/186** (CF-01.2: 169), новый файл `tests/livetts.test.ts`, включая проверки с настоящим SDK без сети |
+| Сканирование секретов | OK |
+| Docker build + контейнер | OK: `cf speechkit:dry-run` → model=livetts…; speed=1.5 отклонён; HOME/XDG на томе; Remotion OK; остановка с кодом 0 |
+
+Реальные платные запросы, публикации, отправка сообщений и новые ресурсы Railway не выполнялись. Расходы: **0 ₽**.

@@ -59,8 +59,8 @@ COPY src ./src
 COPY python/speechkit_worker.py ./python/
 COPY schemas ./schemas
 COPY examples ./examples
-COPY docker/entrypoint.sh docker/cf ./bin/
-RUN chmod 0755 ./bin/entrypoint.sh ./bin/cf \
+COPY docker/entrypoint.sh docker/runtime-env.sh docker/cf ./bin/
+RUN chmod 0755 ./bin/entrypoint.sh ./bin/runtime-env.sh ./bin/cf \
  && mkdir -p /app/data && chown app:app /app/data
 
 EXPOSE 8080
@@ -68,5 +68,6 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
+# HOME/XDG для Chromium (crashpad) задаёт docker/runtime-env.sh: <каталог данных>/tmp, доступно app на запись.
 ENTRYPOINT ["/usr/bin/tini", "--", "/app/bin/entrypoint.sh"]
 CMD ["node", "dist/server/main.js"]

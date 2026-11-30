@@ -13,7 +13,7 @@
 
 ## Основной вариант: Railway
 
-Полная инструкция — в [`docs/RAILWAY.md`](docs/RAILWAY.md). Коротко:
+Полная инструкция — в [`docs/RAILWAY.md`](docs/RAILWAY.md). Требования будущих этапов (ChatPlace, CTA, UTM) — в [`docs/ROADMAP.md`](docs/ROADMAP.md). Коротко:
 
 1. Railway → **New → GitHub Repo** → `content-factory`, сервис **Content Factory**, 1 реплика (сборка по `Dockerfile` из `railway.json`).
 2. **Volume** с mount path **`/data`** (1 ГБ на пилоте). Без него платные операции блокируются.
@@ -29,6 +29,7 @@
 | `cf youtube:redirect-uri` | точный Redirect URI |
 | `cf youtube:web-link` | одноразовая ссылка авторизации YouTube (10 мин) |
 | `cf telegram:whoami` | ID отправителей сообщений боту (бот ничего не отправляет) |
+| `cf speechkit:dry-run` | **бесплатно**: собрать запрос SpeechKit без отправки (model/voice/role/формат) |
 | `cf speechkit:paid-test --confirm` | **платный** тест SpeechKit, 0,25 ₽; только при `PAID_OPERATIONS_ALLOWED=true` |
 | `cf costs` | журнал расходов на API (на Volume) |
 

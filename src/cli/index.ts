@@ -10,6 +10,9 @@ import { runYouTubeAuth } from '../adapters/youtube/authFlow.js';
 import { INTEGRATIONS, type IntegrationName, runCheck } from './commands/check.js';
 import { runCosts } from './commands/costs.js';
 import { runDoctor } from './commands/doctor.js';
+import { describeBuiltRequest } from '../adapters/speechkit/speechkit.js';
+import { PythonSdkTransport } from '../adapters/speechkit/pythonTransport.js';
+import { voiceConfigProblem } from '../adapters/speechkit/voices.js';
 import { runSetupWizard } from './commands/setupWizard.js';
 import { runSpeechkitPaidTest } from './commands/speechkitPaidTest.js';
 import { createAuthLink, redirectUri } from '../server/youtubeWebAuth.js';
@@ -69,6 +72,23 @@ program
     const r = await runSpeechkitPaidTest(buildContext(), { confirm: Boolean(opts.confirm) });
     printResults('Платный тест SpeechKit', [r]);
     process.exitCode = r.status === 'OK' ? 0 : 1;
+  });
+
+program
+  .command('speechkit:dry-run')
+  .description('БЕСПЛАТНО: собрать запрос SpeechKit средствами SDK без отправки и показать model/voice/role/формат')
+  .action(async () => {
+    const ctx = buildContext();
+    const e = ctx.env;
+    const problem = voiceConfigProblem({ model: e.YANDEX_TTS_MODEL, voice: e.YANDEX_TTS_VOICE, role: e.YANDEX_TTS_ROLE, speed: e.YANDEX_TTS_SPEED });
+    if (problem) {
+      console.error(`Несовместимые параметры: ${problem}`);
+      process.exitCode = 1;
+      return;
+    }
+    const t = new PythonSdkTransport({ pythonBin: e.PYTHON_BIN });
+    const r = await t.buildRequest({ text: 'Геннадий на связи. Проверка озвучки.', model: e.YANDEX_TTS_MODEL, voice: e.YANDEX_TTS_VOICE, role: e.YANDEX_TTS_ROLE, speed: e.YANDEX_TTS_SPEED });
+    console.log(`Запрос собран SDK и НЕ отправлен: ${describeBuiltRequest(r)}`);
   });
 
 program

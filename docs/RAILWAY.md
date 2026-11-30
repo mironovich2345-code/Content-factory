@@ -154,7 +154,7 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 | `youtube-analytics` | отчёт за 28 дней | бесплатно (квота Analytics) |
 | `openai` | `GET /v1/models` | бесплатно |
 | `tavily` | `GET /usage` | кредиты не расходуются |
-| `speechkit` | наличие ключей и SDK | бесплатно; статус «требуется платный тест» |
+| `speechkit` | каталог model/voice/role, ключи, SDK и **сборка запроса без отправки** (`model=livetts voice=vasily role=sales MP3 LUFS`) | бесплатно; статус «требуется платный тест» |
 | `ffmpeg` | кодирование 1 с MP3 и чтение через ffprobe | локально |
 | `remotion` | рендер тестового кадра в Chromium | локально, около 15 с и около 1,3 ГБ ОЗУ |
 
@@ -187,7 +187,8 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 |---|---|---|---|
 | `YANDEX_SPEECHKIT_API_KEY` | — | да | ключ сервисного аккаунта |
 | `YANDEX_FOLDER_ID` | — | | каталог Yandex Cloud |
-| `YANDEX_TTS_VOICE` / `_ROLE` / `_SPEED` | `vasily` / `sales` / `1` | | утверждённый голос |
+| `YANDEX_TTS_MODEL` | `livetts` | | модель API v3 (vasily/sales относятся к livetts) |
+| `YANDEX_TTS_VOICE` / `_ROLE` / `_SPEED` | `vasily` / `sales` / `1` | | утверждённый голос; LiveTTS не поддерживает скорость ≠ 1 |
 | `YANDEX_TTS_PRICE_RUB_PER_UNIT` / `_UNIT_CHARS` | `0.25` / `250` | | тариф livetts: блок 250 символов в каждом запросе |
 | `YANDEX_TTS_MAX_CHARS_PER_REQUEST` | `250` | | лимит одного запроса |
 | `INSTAGRAM_ACCESS_TOKEN` | — | да | System User Token (только чтение) |
@@ -238,7 +239,17 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 Рекомендация: в Railway задайте жёсткий лимит расходов (Usage limit) и уведомление. Актуальные тарифы смотрите
 на railway.com/pricing. Я не указываю цены, потому что не смог их проверить.
 
-## 6. Резервный локальный вариант
+## 6. Исправления по итогам пилота (CF-01.4)
+
+- **SpeechKit:** модель `livetts` теперь передаётся явно, подсказка скорости для LiveTTS не отправляется.
+  Несовместимые сочетания модели, голоса, амплуа и скорости отклоняются до резерва бюджета. Автоматической подмены
+  голоса или модели нет. Бесплатная проверка: `cf speechkit:dry-run`.
+- **Chromium:** `HOME`, `XDG_CONFIG_HOME` и `XDG_CACHE_HOME` задаются в образе (`docker/runtime-env.sh`):
+  `<CF_DATA_DIR>/tmp`, `…/chromium-config`, `…/chromium-cache`, каталоги создаются с правами `app`.
+  Переменные, которые вы вручную добавили в Railway, совпадают с этими значениями: их можно оставить или удалить.
+- **YouTube:** OAuth-ссылка содержит `prompt=select_account consent`. Действующий refresh token при деплое не меняется.
+
+## 7. Резервный локальный вариант
 Локально всё работает как раньше:
 - `npm run doctor`, `npm run check`;
 - `npm run youtube:auth` — Desktop-клиент;

@@ -66,6 +66,8 @@ export const EnvSchema = z.object({
   // --- Yandex SpeechKit ---
   YANDEX_SPEECHKIT_API_KEY: optionalSecret,
   YANDEX_FOLDER_ID: optionalSecret,
+  /** Модель синтеза API v3. Голос vasily с амплуа sales относится к livetts. */
+  YANDEX_TTS_MODEL: str('livetts'),
   YANDEX_TTS_VOICE: str('vasily'),
   YANDEX_TTS_ROLE: str('sales'),
   YANDEX_TTS_SPEED: num(1),

@@ -295,3 +295,22 @@ describe('шифрование токена на томе', () => {
     expect(() => loadToken(f, { encryptionKey: KEY, requireEncryption: true })).toThrow(/не зашифрован/);
   });
 });
+
+describe('OAuth prompt', () => {
+  it('серверная ссылка содержит prompt=select_account consent', () => {
+    const env = railwayEnv();
+    const u = new URL(createAuthLink(env).url);
+    expect(u.searchParams.get('prompt')).toBe('select_account consent');
+  });
+
+  it('создание ссылки не трогает действующий refresh token', async () => {
+    const env = railwayEnv();
+    const { saveToken } = await import('../src/adapters/youtube/tokenStore.js');
+    saveToken(env.YOUTUBE_TOKEN_FILE, { refresh_token: 'existing-refresh-0000', scope: '', channelId: TARGET, obtainedAt: new Date().toISOString(), testingMode: true, oauthMode: 'web' }, { encryptionKey: KEY, requireEncryption: true });
+    const before = readFileSync(env.YOUTUBE_TOKEN_FILE, 'utf8');
+    createAuthLink(env);
+    // неудачный callback (поддельный state) тоже не должен трогать токен
+    await handleCallback(env, new URLSearchParams({ code: 'c', state: 'forged' }));
+    expect(readFileSync(env.YOUTUBE_TOKEN_FILE, 'utf8')).toBe(before);
+  });
+});

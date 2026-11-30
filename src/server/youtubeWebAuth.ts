@@ -4,7 +4,7 @@ import path from 'node:path';
 import { CodeChallengeMethod, OAuth2Client } from 'google-auth-library';
 import { assertChannelMatch } from '../adapters/youtube/channelGuard.js';
 import { resolveOAuthClient } from '../adapters/youtube/oauthClient.js';
-import { YOUTUBE_SCOPES } from '../adapters/youtube/scopes.js';
+import { OAUTH_PROMPT, YOUTUBE_SCOPES } from '../adapters/youtube/scopes.js';
 import { saveToken } from '../adapters/youtube/tokenStore.js';
 import { type ChannelInfo, YouTubeAdapter } from '../adapters/youtube/youtube.js';
 import { type Env, resolveProjectPath } from '../config/env.js';
@@ -146,7 +146,9 @@ export function createAuthLink(env: Env, store = OAuthStateStore.forEnv(env)): {
   const client = new OAuth2Client({ clientId: c.clientId, clientSecret: c.clientSecret, redirectUri: uri });
   const url = client.generateAuthUrl({
     access_type: 'offline',
-    prompt: 'consent',
+    // select_account: явный выбор аккаунта/канала бренда (без него Google мог взять активный аккаунт браузера);
+    // consent: гарантирует выдачу refresh token. Подтверждено пилотом на Railway.
+    prompt: OAUTH_PROMPT,
     scope: [...YOUTUBE_SCOPES],
     state,
     code_challenge_method: CodeChallengeMethod.S256,

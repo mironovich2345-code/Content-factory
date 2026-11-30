@@ -8,7 +8,7 @@ import { CfError } from '../../core/errors.js';
 import { registerSecret } from '../../core/redact.js';
 import { assertChannelMatch } from './channelGuard.js';
 import { readOAuthClientFile } from './oauthClient.js';
-import { YOUTUBE_SCOPES } from './scopes.js';
+import { OAUTH_PROMPT, YOUTUBE_SCOPES } from './scopes.js';
 import { saveToken, tokenStoreOptions } from './tokenStore.js';
 import { YouTubeAdapter } from './youtube.js';
 
@@ -92,7 +92,9 @@ export async function runYouTubeAuth(env: Env, opts: AuthFlowOptions = {}): Prom
     const state = randomBytes(24).toString('hex');
     const authUrl = client.generateAuthUrl({
       access_type: 'offline',
-      prompt: 'consent',
+      // select_account: явный выбор аккаунта/канала бренда (без него Google мог взять активный аккаунт браузера);
+    // consent: гарантирует выдачу refresh token. Подтверждено пилотом на Railway.
+    prompt: OAUTH_PROMPT,
       scope: [...YOUTUBE_SCOPES],
       state,
       code_challenge_method: CodeChallengeMethod.S256,
