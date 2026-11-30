@@ -17,9 +17,10 @@ interface Step {
   input: { kind: string; value: string };
   output: RecordedCall[];
 }
-const src = path.join(PROJECT_ROOT, 'out', 'bot-e2e');
+const srcName = process.env.SCREENS_SRC ?? 'bot-e2e';
+const src = path.join(PROJECT_ROOT, 'out', srcName);
 const { steps } = JSON.parse(readFileSync(path.join(src, 'transcript.json'), 'utf8')) as { steps: Step[] };
-const out = path.join(PROJECT_ROOT, 'out', 'bot-screens');
+const out = path.join(PROJECT_ROOT, 'out', srcName === 'bot-e2e' ? 'bot-screens' : `${srcName}-screens`);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 

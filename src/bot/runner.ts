@@ -1,6 +1,10 @@
 import type { Env } from '../config/env.js';
 import { isValidBotTokenFormat } from '../adapters/telegram.js';
 import { Ledger } from '../core/ledger.js';
+import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
+import { OpenAiAdapter } from '../adapters/openai.js';
+import { TavilyAdapter } from '../adapters/tavily.js';
+import { EditorialController, type EditorialDeps } from '../editorial/controller.js';
 import { redact } from '../core/redact.js';
 import { BotApp } from './handlers.js';
 import { BotStore } from './store.js';
@@ -32,6 +36,19 @@ export const remotionRender =
     return renderEpisodeIsolated({ ...plan, onEvent, cancel: signal });
   };
 
+/** Редакция с реальными адаптерами Tavily и OpenAI (каждый вызов — через BudgetGuard). */
+async function makeEditorial(env: Env, base: Omit<EditorialDeps, 'env' | 'search' | 'generate'>, adapters?: Pick<EditorialDeps, 'search' | 'generate'>): Promise<EditorialController> {
+  const guard = new BudgetGuard(limitsFromEnv(env), base.ledger);
+  const tavily = new TavilyAdapter(env, base.ledger, guard);
+  const openai = new OpenAiAdapter(env, base.ledger, guard);
+  return new EditorialController({
+    env,
+    ...base,
+    search: adapters?.search ?? ((o) => tavily.search(o)),
+    generate: adapters?.generate ?? ((o) => openai.generate(o)),
+  });
+}
+
 export interface RunningBot {
   stop(): Promise<void>;
   store: BotStore;
@@ -40,7 +57,10 @@ export interface RunningBot {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function startBot(env: Env, opts: { log: (l: string) => void; transport?: TgTransport; render?: RenderFn }): Promise<RunningBot | undefined> {
+export async function startBot(
+  env: Env,
+  opts: { log: (l: string) => void; transport?: TgTransport; render?: RenderFn; editorialAdapters?: Pick<EditorialDeps, 'search' | 'generate'> },
+): Promise<RunningBot | undefined> {
   const { log } = opts;
   const blockers = botStartBlockers(env);
   if (blockers.length) {
@@ -57,7 +77,8 @@ export async function startBot(env: Env, opts: { log: (l: string) => void; trans
   const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
   const messenger = new Messenger(env, transport);
   const ownerChatId = Number(env.TELEGRAM_OWNER_ID!.split(',')[0]!.trim());
-  const app = new BotApp({ env, store, messenger, ledger, log: (l) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() });
+  const editorial = await makeEditorial(env, { store, messenger, ledger, ownerChatId, log: (l) => log(`[editorial] ${l}`), onRenderQueued: () => void worker.wake() }, opts.editorialAdapters);
+  const app = new BotApp({ env, store, messenger, ledger, editorial, log: (l) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() });
   const worker = new RenderWorker({ env, store, messenger, app, render: opts.render ?? remotionRender(env), ownerChatId, log: (l) => log(`[render] ${l}`) });
 
   const rec = await store.tx((s) => store.recover(s));
@@ -77,6 +98,9 @@ export async function startBot(env: Env, opts: { log: (l: string) => void; trans
   void worker.wake();
   // Периодическая повторная доставка готовых, но не отправленных видео (без перерендера).
   const redeliver = setInterval(() => void worker.wake(), 5 * 60_000);
+  // Расписание редакции: утренний пакет, отложенные пакеты, недельное предложение, очередь платных задач редакции.
+  const editorialTick = setInterval(() => void editorial.tick().catch((e: unknown) => log(`[editorial] ${redact((e as Error).message)}`)), 30_000);
+  void editorial.tick().catch(() => {});
 
   let stopped = false;
   const loop = (async () => {
@@ -111,6 +135,7 @@ export async function startBot(env: Env, opts: { log: (l: string) => void; trans
     async stop() {
       stopped = true;
       clearInterval(redeliver);
+      clearInterval(editorialTick);
       worker.stop();
       await Promise.race([loop, sleep(1000)]);
     },

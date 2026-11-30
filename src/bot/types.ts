@@ -1,4 +1,5 @@
 import type { EpisodeT } from '../video/engine/schema.js';
+import type { EditorialState, PendingEditorialInput } from '../editorial/types.js';
 
 /**
  * Модель данных бота (CF-03.1). Всё хранится одним JSON-файлом на Volume (<CF_DATA_DIR>/bot/state.json),
@@ -131,7 +132,7 @@ export interface Project {
   updatedAt: string;
 }
 
-export type JobKind = 'render' | 'voice' | 'script';
+export type JobKind = 'render' | 'voice' | 'script' | 'research' | 'library';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'needs_attention' | 'cancelled';
 
 export interface Job {
@@ -155,6 +156,10 @@ export interface Job {
   diagnosis?: RenderDiagnosis;
   /** Сколько раз задача была прервана перезапуском контейнера и возвращена в очередь. */
   restarts?: number;
+  /** Не запускать раньше (например, продолжение генерации библиотеки на следующий день из-за дневного лимита). */
+  notBefore?: string;
+  /** Параметры задачи редакции (id предложения бюджета и т. п.). */
+  params?: Record<string, string | number>;
   /** Сообщение с прогрессом (редактируется, а не отправляется заново). */
   progress?: { chatId: number; messageId: number; pct: number; at: number };
 }
@@ -179,7 +184,9 @@ export interface BotState {
   processedUpdates: number[];
   /** Ключи созданий проекта из меню: повторное нажатие не создаёт второй проект. */
   createKeys: Record<string, string>;
-  pending?: PendingInput;
+  pending?: PendingInput | PendingEditorialInput;
+  /** Редакция CF-03.2 (пул проблем, библиотека, пакеты, расписания). */
+  editorial?: EditorialState;
 }
 
 /**

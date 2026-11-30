@@ -158,6 +158,40 @@ export const EnvSchema = z.object({
   RENDER_GL: str('default'),
   /** Кадров в сегменте рендера (каждый сегмент — отдельный процесс; 0 — весь ролик одним процессом). */
   RENDER_SEGMENT_FRAMES: num(300),
+  // --- Редакция (CF-03.2) ---
+  /** Расписания редакции (утреннее согласование, предложение недельного исследования). */
+  EDITORIAL_SCHEDULE_ENABLED: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim().toLowerCase() !== 'false'),
+  EDITORIAL_TIMEZONE: str('Europe/Moscow'),
+  /** Время утреннего согласования пакета сценариев (ЧЧ:ММ, часовой пояс EDITORIAL_TIMEZONE). */
+  MORNING_DIGEST_TIME: str('09:00'),
+  /** Сценариев в утреннем пакете. */
+  DIGEST_SIZE: num(4),
+  /** Отложить пакет на N часов. */
+  DIGEST_POSTPONE_HOURS: num(2),
+  /** День (1 — понедельник … 7 — воскресенье) и время предложения недельного исследования. */
+  WEEKLY_RESEARCH_DAY: num(1),
+  WEEKLY_RESEARCH_TIME: str('10:00'),
+  /** Размер пула проблем и цель библиотеки сценариев на неделю. */
+  RESEARCH_POOL_SIZE: num(25),
+  LIBRARY_TARGET: num(28),
+  /** Сценариев в одном запросе OpenAI (каждый запрос — не дороже лимита на операцию). */
+  LIBRARY_BATCH: num(2),
+  /** Лимит выходных токенов на запрос генерации сценариев / анализа исследования. */
+  OPENAI_SCRIPT_MAX_OUTPUT_TOKENS: num(7000),
+  OPENAI_RESEARCH_MAX_OUTPUT_TOKENS: num(8000),
+  /** Владелец подтвердил, что ChatPlace отправляет «пакет материалов по работе с ИИ» (CTA в описаниях). */
+  DESCRIPTION_CTA_MATERIAL_CONFIRMED: boolFlag,
+  /** После утверждения сценария запускать бесплатный предварительный рендер (без озвучки до CF-03.3). */
+  PACKAGE_PREVIEW_RENDER: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim().toLowerCase() !== 'false'),
+  /** Предупреждение о заполнении Volume, %. */
+  VOLUME_WARN_PERCENT: num(80),
+
   /** Каталог заранее собранного бандла Remotion (задаётся в Docker-образе). */
   REMOTION_BUNDLE_DIR: optionalSecret,
 

@@ -501,8 +501,8 @@ describe('бот: запуск', () => {
     const s = setup();
     s.tg.pushUpdates([s.u.text('/start')]);
     const bot = (await startBot(s.env, { log: () => {}, transport: s.tg, render: async ({ out }) => fakeOutcome(out) }))!;
-    for (let i = 0; i < 50 && !s.tg.calls.some((c) => c.method === 'sendMessage'); i++) await new Promise((r) => setTimeout(r, 10));
+    for (let i = 0; i < 100 && !texts(s.tg).some((t) => t.includes('Content Factory')); i++) await new Promise((r) => setTimeout(r, 10));
     await bot.stop();
-    expect(texts(s.tg)[0]).toContain('Content Factory');
+    expect(texts(s.tg).some((t) => t.includes('Content Factory'))).toBe(true);
   });
 });

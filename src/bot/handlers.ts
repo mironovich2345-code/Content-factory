@@ -10,7 +10,9 @@ import { CONCEPTS, isReadyScript, loadEpisode, READY_SCRIPTS } from './catalog.j
 import { dialogues, estimateCost, projectLine, scriptBody, scriptHeader } from './format.js';
 import { BotStore, currentVersion, TransitionError } from './store.js';
 import { esc, type InlineKeyboard, Messenger, type ReplyKeyboard, splitMessage, type TgCallbackQuery, type TgMessage, type TgUpdate } from './telegram.js';
-import { type BotState, type Project, type ProjectStatus, STATUS_LABEL } from './types.js';
+import { type BotState, type PendingInput, type Project, type ProjectStatus, STATUS_LABEL } from './types.js';
+import type { EditorialController } from '../editorial/controller.js';
+import { volumeUsage } from '../editorial/volume.js';
 
 /**
  * Обработчики бота @gena_content_factory_bot (CF-03.1).
@@ -52,6 +54,8 @@ export interface BotDeps {
   ledger: Ledger;
   /** Разбудить воркер рендера после постановки задачи. */
   onJobQueued?: () => void;
+  /** Редакция CF-03.2: утренние пакеты, исследование, библиотека сценариев. */
+  editorial?: EditorialController;
   log?: (line: string) => void;
   now?: () => Date;
 }
@@ -125,7 +129,8 @@ export class BotApp {
     }
     const pending = this.d.store.snapshot().pending;
     if (pending) {
-      await this.acceptFeedback(chat, text);
+      if (pending.kind === 'script_rework' || pending.kind === 'description_edit') await this.d.editorial?.acceptText(chat, text);
+      else await this.acceptFeedback(chat, text);
       return;
     }
     await this.d.messenger.send(chat, 'Выберите действие в меню ниже. Замечания к сценарию или видео принимаются после кнопки «Доработать» / «Замечания».', menuKeyboard());
@@ -133,8 +138,9 @@ export class BotApp {
 
   private async acceptFeedback(chat: number, text: string): Promise<void> {
     const res = await this.d.store.tx((s) => {
-      const pend = s.pending;
-      if (!pend) return { ok: false as const, msg: 'Замечания сейчас не ожидаются.' };
+      const raw = s.pending;
+      if (!raw || raw.kind === 'script_rework' || raw.kind === 'description_edit') return { ok: false as const, msg: 'Замечания сейчас не ожидаются.' };
+      const pend = raw as PendingInput;
       delete s.pending;
       const p = s.projects[pend.projectId];
       if (!p || p.token !== pend.token) return { ok: false as const, msg: 'Мультфильм изменился, пока вы писали. Откройте его заново в «Мои мультфильмы».' };
@@ -186,6 +192,7 @@ export class BotApp {
     const msgId = q.message!.message_id;
     const [action = '', ...args] = (q.data ?? '').split('|');
     try {
+      if (this.d.editorial && (await this.d.editorial.onCallback(q, action, args))) return;
       switch (action) {
         case 'scr':
           return await this.onScreen(q, args[0] ?? '');
@@ -544,6 +551,7 @@ export class BotApp {
           keyboard: READY_SCRIPTS.filter((r) => isReadyScript(r.id)).map((r) => [{ text: `▶️ ${r.title}`, callback_data: `new|${r.id}` }]),
         };
       case 'ideas':
+        if (this.d.editorial) return this.d.editorial.ideasScreen();
         return {
           text: [
             '💡 <b>Идеи — утверждённые концепции</b> (в порядке выпуска)',
@@ -564,6 +572,7 @@ export class BotApp {
         };
       }
       case 'plan': {
+        if (this.d.editorial) return this.d.editorial.planScreen();
         const projects = Object.values(this.d.store.snapshot().projects);
         const rows = CONCEPTS.map((c) => {
           const mine = projects.filter((p) => p.templateId === c.episodeId && c.episodeId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
@@ -632,6 +641,13 @@ export class BotApp {
       `Рендер: параллельность ${env.RENDER_CONCURRENCY}, одна задача одновременно, 1080×1920, 30 к/с, h264 crf 20`,
       `Данные: ${esc(env.CF_DATA_DIR)} · Volume: ${env.IS_RAILWAY ? (env.DATA_ON_VOLUME ? 'да' : '<b>НЕТ</b>') : 'локально'}`,
       `Голос (CF-03.3): ${esc(env.YANDEX_TTS_MODEL)} / ${esc(env.YANDEX_TTS_VOICE)} / ${esc(env.YANDEX_TTS_ROLE)}`,
+      '',
+      `Редакция: утренний пакет ${esc(env.MORNING_DIGEST_TIME)} (${esc(env.EDITORIAL_TIMEZONE)}), ${env.DIGEST_SIZE} сценария; предложение исследования — день ${env.WEEKLY_RESEARCH_DAY} в ${esc(env.WEEKLY_RESEARCH_TIME)}; расписания ${flag(env.EDITORIAL_SCHEDULE_ENABLED)}`,
+      `CTA в описаниях: материал подтверждён ${flag(env.DESCRIPTION_CTA_MATERIAL_CONFIRMED)}; предварительный рендер после утверждения ${flag(env.PACKAGE_PREVIEW_RENDER)}`,
+      (() => {
+        const v = volumeUsage(env.CF_DATA_DIR);
+        return v ? `Volume: занято ${v.usedPercent} %, свободно ${v.freeMb} МБ из ${v.totalMb} МБ (временные файлы чистятся ежедневно; видео не удаляются)` : 'Volume: размер недоступен';
+      })(),
       '',
       'Сверка рендера с эталоном выполняется автоматически для сценария «Задач +200%» и показывается в подписи к видео.',
     ].join('\n');

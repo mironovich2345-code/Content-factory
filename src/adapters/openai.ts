@@ -24,6 +24,10 @@ export interface GenerateOptions {
   videoId?: string;
   /** JSON Schema для structured output (необязательно). */
   jsonSchema?: { name: string; schema: Record<string, unknown> };
+  /** Лимит выходных токенов для этого запроса (по умолчанию OPENAI_MAX_OUTPUT_TOKENS). */
+  maxOutputTokens?: number;
+  /** Операция для журнала расходов. */
+  operation?: string;
 }
 
 interface ResponsesApiResult {
@@ -58,10 +62,10 @@ export class OpenAiAdapter {
     return res.data.data.map((m) => m.id);
   }
 
-  async generate(opts: GenerateOptions): Promise<{ text: string; costRub: number }> {
+  async generate(opts: GenerateOptions): Promise<{ text: string; costRub: number; status?: string }> {
     const key = this.key();
     if (!this.env.OPENAI_MODEL) throw new MissingConfigError(['OPENAI_MODEL']);
-    const maxOut = this.env.OPENAI_MAX_OUTPUT_TOKENS;
+    const maxOut = opts.maxOutputTokens ?? this.env.OPENAI_MAX_OUTPUT_TOKENS;
     const estimate = estimateOpenAiRub(this.env, opts.instructions + opts.input, maxOut);
     const body: Record<string, unknown> = {
       model: this.env.OPENAI_MODEL,
@@ -75,7 +79,7 @@ export class OpenAiAdapter {
     }
     const reservation = await this.guard.reserve({
       provider: 'openai',
-      operation: 'responses.create',
+      operation: opts.operation ?? 'responses.create',
       estimatedCostRub: estimate,
       explicitApproval: opts.allowPaid,
       idempotencyKey: stableHash({ provider: 'openai', body }),

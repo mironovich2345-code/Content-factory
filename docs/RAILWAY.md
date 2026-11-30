@@ -215,6 +215,14 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 | `RENDER_JOB_TIMEOUT_MIN` | `60` | | ограничение общего времени задачи рендера |
 | `RENDER_GL` | `default` | | режим GL Chromium; `swangle` в 3,9 раза медленнее на 1 vCPU |
 | `RENDER_SEGMENT_FRAMES` | `300` | | кадров в сегменте (каждый — отдельный процесс) |
+| `EDITORIAL_SCHEDULE_ENABLED` | `true` | | расписания редакции CF-03.2 |
+| `EDITORIAL_TIMEZONE` / `MORNING_DIGEST_TIME` / `DIGEST_SIZE` | `Europe/Moscow` / `09:00` / `4` | | утреннее согласование |
+| `WEEKLY_RESEARCH_DAY` / `WEEKLY_RESEARCH_TIME` | `1` / `10:00` | | предложение недельного исследования (запуск — кнопкой) |
+| `RESEARCH_POOL_SIZE` / `LIBRARY_TARGET` / `LIBRARY_BATCH` | `25` / `28` / `2` | | пул проблем, сценариев в неделю, сценариев в запросе |
+| `OPENAI_SCRIPT_MAX_OUTPUT_TOKENS` / `OPENAI_RESEARCH_MAX_OUTPUT_TOKENS` | `7000` / `8000` | | верхняя граница оценки и ответа |
+| `DESCRIPTION_CTA_MATERIAL_CONFIRMED` | `false` | | CTA «пакет материалов» в описаниях — только после проверки ChatPlace |
+| `PACKAGE_PREVIEW_RENDER` | `true` | | бесплатный предварительный рендер после утверждения |
+| `VOLUME_WARN_PERCENT` | `80` | | предупреждение о заполнении Volume |
 | `REMOTION_BUNDLE_DIR` | `/app/remotion-bundle` | | готовая сборка Remotion в образе; не менять |
 | `CHATPLACE_CONFIRMED_PLATFORMS` | пусто | | площадки с подтверждённым ChatPlace; пусто — нейтральный финал |
 | `ADMIN_TOKEN` | — | да | доступ к `/admin/*` (≥ 32 символов) |

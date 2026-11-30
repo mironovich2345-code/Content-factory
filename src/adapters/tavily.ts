@@ -18,6 +18,9 @@ export interface TavilySearchOptions {
   query: string;
   depth?: 'basic' | 'advanced';
   maxResults?: number;
+  /** Период публикаций (Tavily time_range). */
+  timeRange?: 'day' | 'week' | 'month' | 'year';
+  topic?: 'general' | 'news';
   allowPaid: boolean;
   allowDuplicate?: boolean;
   videoId?: string;
@@ -28,6 +31,7 @@ export interface TavilyResult {
   url: string;
   content: string;
   score?: number;
+  published_date?: string;
 }
 
 export class TavilyAdapter {
@@ -49,7 +53,13 @@ export class TavilyAdapter {
     const depth = opts.depth ?? 'basic';
     const credits = depth === 'advanced' ? 2 : 1;
     const estimate = estimateTavilyRub(this.env, credits);
-    const body = { query: opts.query, search_depth: depth, max_results: Math.min(opts.maxResults ?? 5, 10) };
+    const body = {
+      query: opts.query,
+      search_depth: depth,
+      max_results: Math.min(opts.maxResults ?? 5, 10),
+      ...(opts.timeRange ? { time_range: opts.timeRange } : {}),
+      ...(opts.topic ? { topic: opts.topic } : {}),
+    };
     const reservation = await this.guard.reserve({
       provider: 'tavily',
       operation: `search.${depth}`,
