@@ -393,7 +393,8 @@ function Muzzle({ spec, dx, f, L }: { spec: CharacterSpec; dx: number; f: FacePa
 }
 
 function Head({ spec, face, motion, uid }: { spec: CharacterSpec; face: FaceParams; motion: MotionState; uid: string }) {
-  const L = headLayout(spec);
+  const L0 = headLayout(spec);
+  const L: FaceLayout = { ...L0, eyeRX: L0.eyeRX * face.eyeScale, eyeRY: L0.eyeRY * face.eyeScale };
   const turn = motion.headTurn;
   const dx = turn * 18;
   const f: FaceParams = { ...face, lookX: Math.max(-1, Math.min(1, face.lookX + motion.lookX + turn * 0.5)), lookY: Math.max(-1, Math.min(1, face.lookY + motion.lookY)) };

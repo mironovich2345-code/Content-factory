@@ -61,6 +61,8 @@ export interface FaceParams {
   flush: number;
   /** Мешки под глазами, 0…1. */
   bags: number;
+  /** Размер глаз (1 — обычный): широко раскрытые от удивления/испуга. */
+  eyeScale: number;
 }
 
 const base: FaceParams = {
@@ -81,19 +83,20 @@ const base: FaceParams = {
   sweat: 0,
   flush: 0,
   bags: 0,
+  eyeScale: 1,
 };
 
 export const EMOTION_PARAMS: Record<Emotion, FaceParams> = {
   neutral: { ...base },
   confident: { ...base, browTiltL: 6, browTiltR: 2, browLiftR: -4, lidL: 0.32, lidR: 0.32, smile: 0.45, smirk: 0.5, pupil: 0.95 },
-  surprised: { ...base, browLiftL: -26, browLiftR: -26, browTiltL: -6, browTiltR: -6, lidL: 0, lidR: 0, pupil: 0.62, smile: 0, mouthOpen: 0.55, mouthWidth: 0.55 },
-  annoyed: { ...base, browTiltL: 18, browTiltR: 18, browLiftL: 6, browLiftR: 6, lidL: 0.38, lidR: 0.38, smile: -0.45, mouthWidth: 0.8, lookX: 0.35 },
-  tired: { ...base, browTiltL: -12, browTiltR: -12, browLiftL: 6, browLiftR: 6, lidL: 0.58, lidR: 0.58, smile: -0.25, pupil: 0.9, bags: 1, lookY: 0.25 },
-  sarcastic: { ...base, browTiltL: 10, browLiftL: 4, browTiltR: -8, browLiftR: -20, lidL: 0.5, lidR: 0.3, smile: 0.3, smirk: 0.9, lookX: 0.4 },
-  pleased: { ...base, browTiltL: -4, browTiltR: -4, browLiftL: -6, browLiftR: -6, lidL: 0.22, lidR: 0.22, lowerLid: 0.35, smile: 0.9, mouthWidth: 1.15 },
+  surprised: { ...base, browLiftL: -34, browLiftR: -34, browTiltL: -8, browTiltR: -8, lidL: 0, lidR: 0, pupil: 0.55, smile: 0, mouthOpen: 0.7, mouthWidth: 0.6, eyeScale: 1.28 },
+  annoyed: { ...base, browTiltL: 22, browTiltR: 22, browLiftL: 8, browLiftR: 8, lidL: 0.42, lidR: 0.42, smile: -0.55, smirk: -0.3, mouthWidth: 0.8, lookX: 0.4 },
+  tired: { ...base, browTiltL: -14, browTiltR: -14, browLiftL: 8, browLiftR: 8, lidL: 0.64, lidR: 0.64, smile: -0.3, pupil: 0.9, bags: 1, lookY: 0.3, eyeScale: 0.95 },
+  sarcastic: { ...base, browTiltL: 12, browLiftL: 6, browTiltR: -10, browLiftR: -28, lidL: 0.55, lidR: 0.3, smile: 0.35, smirk: 1, lookX: 0.45 },
+  pleased: { ...base, browTiltL: -6, browTiltR: -6, browLiftL: -10, browLiftR: -10, lidL: 0.22, lidR: 0.22, lowerLid: 0.42, smile: 1, mouthWidth: 1.25, mouthOpen: 0.2 },
   thoughtful: { ...base, browTiltL: -6, browLiftL: -10, browTiltR: 8, browLiftR: 2, lidL: 0.3, lidR: 0.3, smile: -0.05, smirk: -0.4, mouthWidth: 0.7, lookX: 0.55, lookY: -0.55 },
-  scared: { ...base, browTiltL: -20, browTiltR: -20, browLiftL: -22, browLiftR: -22, lidL: 0, lidR: 0, pupil: 0.5, smile: -0.5, mouthOpen: 0.35, mouthWidth: 0.85, sweat: 1 },
-  outraged: { ...base, browTiltL: 28, browTiltR: 28, browLiftL: 10, browLiftR: 10, lidL: 0.12, lidR: 0.12, pupil: 0.75, smile: -0.8, mouthOpen: 0.45, mouthWidth: 1.05, flush: 1 },
+  scared: { ...base, browTiltL: -24, browTiltR: -24, browLiftL: -28, browLiftR: -28, lidL: 0, lidR: 0, pupil: 0.42, smile: -0.6, mouthOpen: 0.45, mouthWidth: 0.9, sweat: 1, eyeScale: 1.32 },
+  outraged: { ...base, browTiltL: 32, browTiltR: 32, browLiftL: 12, browLiftR: 12, lidL: 0.1, lidR: 0.1, pupil: 0.7, smile: -0.9, mouthOpen: 0.6, mouthWidth: 1.15, flush: 1, eyeScale: 1.12 },
 };
 
 export function mixFace(a: FaceParams, b: FaceParams, k: number): FaceParams {

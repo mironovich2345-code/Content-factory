@@ -34,6 +34,18 @@ export const ActorKey = z.object({
   opacity: z.number().min(0).max(1).optional(),
   /** Эффект «исчезновения» (облачко) в момент t. */
   poof: z.boolean().optional(),
+  /** Значок над головой с момента t ('none' — убрать). */
+  mark: z.enum(['!', '?', '!?', '...', 'anger', 'idea', 'zzz', 'none']).optional(),
+  /** Реакция «пружинкой» (сжатие-растяжение) в момент t. */
+  pop: z.boolean().optional(),
+});
+
+export const Effect = z.object({
+  type: z.enum(['impact', 'flash', 'speedlines']),
+  t,
+  d: z.number().positive().max(5).default(0.5),
+  x: xy.default(540),
+  y: yy.default(900),
 });
 
 export const Actor = z.object({
@@ -105,6 +117,8 @@ export const CameraKey = z.object({
   x: xy.default(540),
   y: yy.default(960),
   shake: z.number().min(0).max(1).default(0),
+  /** Наклон кадра (голландский угол), °. */
+  rotate: z.number().min(-12).max(12).default(0),
 });
 
 export const Scene = z.object({
@@ -117,6 +131,7 @@ export const Scene = z.object({
   lines: z.array(Line).default([]),
   captions: z.array(Caption).default([]),
   counters: z.array(Counter).default([]),
+  effects: z.array(Effect).default([]),
   transitionIn: z.enum(['cut', 'fade', 'wipe', 'zoom']).default('cut'),
   /** Позиция субтитров: снизу (над интерфейсом площадки) или сверху (для сцен со столом). */
   subtitlePosition: z.enum(['bottom', 'top']).default('bottom'),
@@ -157,6 +172,15 @@ export const Episode = z
       })
       .optional(),
     subtitles: z.object({ enabled: z.boolean().default(true) }).default({ enabled: true }),
+    /** Контент-стратегия: для кого ролик и на какие триггеры он работает (используется в проверках и для генерации). */
+    strategy: z
+      .object({
+        audience: z.enum(['employees']).default('employees'),
+        triggers: z.array(z.string()).default([]),
+        /** Геннадий должен быть в кадре в первые N секунд (по умолчанию 3). */
+        gennadyWithinSec: z.number().min(0).max(10).default(3),
+      })
+      .prefault({}),
     scenes: z.array(Scene).min(1),
     cta: Cta.prefault({}),
   })

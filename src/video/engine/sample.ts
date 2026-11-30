@@ -113,6 +113,10 @@ export interface ActorState {
   talkSource: TalkSample['source'];
   /** Время с последнего «облачка» (для эффекта исчезновения). */
   poofAge: number | null;
+  /** Текущий значок над головой и его возраст. */
+  mark: { kind: string; age: number } | null;
+  /** Время с последней реакции «пружинкой». */
+  popAge: number | null;
   z: number;
 }
 
@@ -150,13 +154,22 @@ export function sampleActor(ep: EpisodeT, scene: SceneT, actor: ActorT, t: numbe
     },
     talkSource: talk.source,
     poofAge: lastPoof ? t - lastPoof.t : null,
+    mark: (() => {
+      const ks = tr.filter((k) => k.mark !== undefined && k.t <= t);
+      const last = ks[ks.length - 1];
+      return last && last.mark !== 'none' ? { kind: last.mark!, age: t - last.t } : null;
+    })(),
+    popAge: (() => {
+      const ks = tr.filter((k) => k.pop && k.t <= t);
+      return ks.length ? t - ks[ks.length - 1]!.t : null;
+    })(),
     z: actor.z,
   };
 }
 
-export function sampleCamera(scene: SceneT, t: number): { zoom: number; x: number; y: number; shake: number } {
+export function sampleCamera(scene: SceneT, t: number): { zoom: number; x: number; y: number; shake: number; rotate: number } {
   const keys = [...scene.camera].sort((a, b) => a.t - b.t);
-  const at = (f: 'zoom' | 'x' | 'y' | 'shake') => {
+  const at = (f: 'zoom' | 'x' | 'y' | 'shake' | 'rotate') => {
     if (t <= keys[0]!.t) return keys[0]![f];
     for (let i = 0; i < keys.length - 1; i++) {
       const a = keys[i]!;
@@ -165,7 +178,7 @@ export function sampleCamera(scene: SceneT, t: number): { zoom: number; x: numbe
     }
     return keys[keys.length - 1]![f];
   };
-  return { zoom: at('zoom'), x: at('x'), y: at('y'), shake: at('shake') };
+  return { zoom: at('zoom'), x: at('x'), y: at('y'), shake: at('shake'), rotate: at('rotate') };
 }
 
 /** Начало каждой сцены в секундах. */

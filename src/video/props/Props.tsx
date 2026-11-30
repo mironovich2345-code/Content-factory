@@ -195,7 +195,8 @@ function Crm({ text = 'CRM: ЛИДЫ', alert, progress = 1 }: PropParams) {
 }
 
 export function wrapText(text: string, maxChars: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  // перенос только по обычным пробелам: неразрывный пробел (\u00a0) удерживает слова вместе («НА ИИ»)
+  const words = text.split(/[ \t\n]+/).filter(Boolean);
   const out: string[] = [];
   let cur = '';
   for (const w of words) {

@@ -120,7 +120,9 @@ program
     const ep = parseEpisode(JSON.parse(readFileSync(resolveProjectPath(file), 'utf8')));
     const env = getEnv();
     const out = opts.out ? resolveProjectPath(opts.out) : `${resolveProjectPath(env.CF_DATA_DIR)}/renders/${ep.id}-${opts.platform}.mp4`;
-    const r = await renderVideo({ id: 'Episode', props: { episode: ep, platform: opts.platform }, out });
+    const { parseChatplacePlatforms } = await import('../video/engine/cta.js');
+    const chatplaceConfirmed = parseChatplacePlatforms(process.env.CHATPLACE_CONFIRMED_PLATFORMS);
+    const r = await renderVideo({ id: 'Episode', props: { episode: ep, platform: opts.platform, chatplaceConfirmed }, out });
     console.log(`Готово: ${r.file} (${r.frames} кадров, ${(r.ms / 1000).toFixed(1)} с)`);
   });
 

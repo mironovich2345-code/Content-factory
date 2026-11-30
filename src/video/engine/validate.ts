@@ -3,6 +3,9 @@ import { CHARACTERS } from '../characters/specs.js';
 import { subtitleLines, SUBTITLE } from './EpisodeVideo.js';
 import { episodeDurationSec, Episode, type EpisodeT } from './schema.js';
 import { SAFE } from '../style/tokens.js';
+import { layoutCaption, layoutCounter } from './layout.js';
+import { sampleNumber } from './sample.js';
+import { formatNumber } from './EpisodeVideo.js';
 
 /**
  * Проверка эпизода сверх схемы: длительность, субтитры (переносы, ≤ 3 строк),
@@ -30,6 +33,26 @@ export function checkEpisode(data: unknown): EpisodeCheck {
   const dur = episodeDurationSec(ep);
   if (dur < DURATION_RANGE.min || dur > DURATION_RANGE.max) errors.push(`длительность ${dur} с вне диапазона ${DURATION_RANGE.min}–${DURATION_RANGE.max} с`);
   if (!ep.cast.some((c) => c.character === 'gennady')) errors.push('в эпизоде нет Геннадия — главного героя');
+  // Геннадий в кадре в первые N секунд (хук)
+  const within = ep.strategy.gennadyWithinSec;
+  const gIds = ep.cast.filter((c) => c.character === 'gennady').map((c) => c.id);
+  const first = ep.scenes[0]!;
+  const gActor = first.actors.find((a) => gIds.includes(a.ref));
+  const visibleEarly =
+    !!gActor &&
+    Array.from({ length: Math.round(Math.min(within, first.duration) * 10) + 1 }, (_, i) => i / 10).some((tt) => {
+      const x = sampleNumber(gActor.track, 'x', tt, 540);
+      const op = sampleNumber(gActor.track, 'opacity', tt, 1);
+      return op > 0.5 && x > SAFE.left && x < SAFE.right;
+    });
+  if (!visibleEarly) errors.push(`Геннадий не появляется в кадре в первые ${within} с`);
+  // Цена продукта в роликах не указывается
+  const texts = [
+    ...ep.scenes.flatMap((s) => [...s.lines.map((l) => l.text), ...s.captions.map((c) => c.text), ...s.props.map((p) => p.params.text ?? '')]),
+    ...Object.values(ep.cta.overrides).map((o) => o?.text ?? ''),
+  ];
+  for (const tx of texts) if (/1[\s\u2009\u00a0]?993/.test(tx)) errors.push(`в тексте указана цена продукта: «${tx.slice(0, 30)}»`);
+
   ep.scenes.forEach((s) => {
     for (const l of s.lines) {
       const lines = subtitleLines(l.text);
@@ -42,6 +65,12 @@ export function checkEpisode(data: unknown): EpisodeCheck {
     for (let i = 1; i < sorted.length; i++) if (sorted[i]!.t < sorted[i - 1]!.t + sorted[i - 1]!.d - 0.01) errors.push(`${s.id}: реплики перекрываются по времени`);
     for (const c of s.captions) {
       if (c.y < SAFE.top + 40 || c.y > SAFE.bottom) errors.push(`${s.id}: надпись «${c.text}» вне безопасной зоны (y=${c.y})`);
+      const L = layoutCaption(c.text, c.style, c.x);
+      if (!L.fits) errors.push(`${s.id}: надпись «${c.text}» обрезается по краю кадра (x ${Math.round(L.left)}…${Math.round(L.right)})`);
+    }
+    for (const c of s.counters) {
+      const label = `${c.prefix}${formatNumber(c.to)}${c.suffix}`;
+      if (!layoutCounter(label, c.x).fits) errors.push(`${s.id}: счётчик «${label}» обрезается по краю кадра`);
     }
     for (const a of s.actors) {
       const spec = CHARACTERS[ep.cast.find((c) => c.id === a.ref)!.character]!;

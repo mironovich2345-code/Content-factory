@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { PROJECT_ROOT } from '../src/config/env.js';
 import { Character, STILL } from '../src/video/characters/Character.js';
 import { CHARACTER_IDS, CHARACTERS } from '../src/video/characters/specs.js';
-import { buildUtmUrl, PLATFORMS, resolveCta } from '../src/video/engine/cta.js';
+import { buildUtmUrl, parseChatplacePlatforms, PLATFORMS, resolveCta } from '../src/video/engine/cta.js';
+import { layoutCaption } from '../src/video/engine/layout.js';
 import { computeEnvelope } from '../src/video/engine/envelope.js';
 import { blinkAt, sampleCamera, sampleDiscrete, sampleNumber, talkAt } from '../src/video/engine/sample.js';
 import { episodeDurationSec, parseEpisode } from '../src/video/engine/schema.js';
@@ -79,7 +80,7 @@ describe('визуальный стандарт gennady-editorial-v1', () => {
     const blink = render(<Character spec={g} face={EMOTION_PARAMS.neutral} pose={POSE_PARAMS.stand} hands={POSE_HANDS.stand} motion={{ ...STILL, blink: 1 }} uid="a" />);
     const talk = render(<Character spec={g} face={EMOTION_PARAMS.neutral} pose={POSE_PARAMS.stand} hands={POSE_HANDS.stand} motion={{ ...STILL, talk: 1 }} uid="a" />);
     expect(angry).not.toBe(base);
-    expect(angry).toMatch(/rotate\(28 /);
+    expect(angry).toMatch(/rotate\(32 /);
     expect(blink).not.toBe(base);
     expect((talk.match(/fill="#E07A73"/g) ?? []).length).toBeGreaterThan(0); // язык виден при открытом рте
     expect(base).not.toMatch(/fill="#E07A73"/);
@@ -122,10 +123,14 @@ describe('движок: выборка состояния', () => {
     expect(talkAt(lines, 'g', 1.2, env)).toMatchObject({ source: 'audio-envelope', open: 0 });
     expect(talkAt(lines, 'g', 2.0, env).open).toBeGreaterThan(0.9);
   });
-  it('камера интерполирует зум и позицию', () => {
-    const cam = sampleCamera(demo.scenes[0]!, 2.5);
-    expect(cam.zoom).toBeGreaterThan(1);
-    expect(cam.zoom).toBeLessThan(1.32);
+  it('камера: плавный зум, жёсткая смена плана и наклон', () => {
+    const s = demo.scenes[0]!;
+    const mid = sampleCamera(s, 3.35);
+    expect(mid.zoom).toBeGreaterThan(1.8);
+    expect(mid.zoom).toBeLessThan(2.0);
+    expect(sampleCamera(s, 1.38).zoom).toBeLessThan(1.45);
+    expect(sampleCamera(s, 1.41).zoom).toBeGreaterThan(1.95);
+    expect(sampleCamera(s, 1.5).rotate).toBe(6);
   });
 });
 
@@ -161,35 +166,94 @@ describe('JSON-сценарии', () => {
   });
 });
 
-describe('коммерческая механика (CTA)', () => {
-  it('YouTube: коммерческий финал с кодовым словом и UTM', () => {
+describe('коммерческая механика (CTA) и ChatPlace', () => {
+  it('без подтверждённого ChatPlace: ссылка в описании с UTM, без кодового слова и обещания Direct', () => {
     const c = resolveCta(demo, 'youtube');
-    expect(c).toMatchObject({ show: true, commercial: true, keyword: 'КАК', containsAdvertising: true });
+    expect(c).toMatchObject({ show: true, commercial: true, mechanism: 'link', containsAdvertising: true });
+    expect(c.keyword).toBeUndefined();
+    expect(c.text).not.toMatch(/«КАК»|Direct|директ|пришлю/i);
+    expect(c.productSubtitle).toBe('Как стать ценнее для компании с помощью ИИ');
     const u = new URL(c.url!);
     expect(u.searchParams.get('utm_source')).toBe('youtube');
     expect(u.searchParams.get('utm_campaign')).toBe('ai-career');
-    expect(u.searchParams.get('utm_content')).toBe('ai-replacement_v1');
+    expect(u.searchParams.get('utm_content')).toBe('ai-replacement_v2');
     expect(u.hostname).toBe('mironovich.pro');
   });
-  it('Instagram: коммерческий финал запрещён политикой — нейтральная концовка, не реклама', () => {
-    const c = resolveCta(demo, 'instagram');
-    expect(c).toMatchObject({ show: true, commercial: false, containsAdvertising: false });
+  it('ChatPlace подтверждён для площадки → «КАК» в комментариях и ссылка', () => {
+    const c = resolveCta(demo, 'telegram', { chatplaceConfirmed: ['telegram'] });
+    expect(c).toMatchObject({ mechanism: 'chatplace', keyword: 'КАК' });
+    expect(c.text).toMatch(/«КАК» в комментариях/);
+    expect(resolveCta(demo, 'youtube', { chatplaceConfirmed: ['telegram'] }).mechanism).toBe('link');
+  });
+  it('Instagram: даже с подтверждённым ChatPlace коммерческий финал запрещён политикой рекламы', () => {
+    const c = resolveCta(demo, 'instagram', { chatplaceConfirmed: ['instagram'] });
+    expect(c).toMatchObject({ show: true, commercial: false, mechanism: 'none', containsAdvertising: false });
     expect(c.url).toBeUndefined();
+    expect(c.text).not.toMatch(/КАК|ссылк/i);
     expect(c.reason).toMatch(/запрещён политикой/);
+  });
+  it('список площадок ChatPlace берётся из переменной и фильтруется', () => {
+    expect(parseChatplacePlatforms(' Telegram , vk ,youtube')).toEqual(['telegram', 'youtube']);
+    expect(parseChatplacePlatforms(undefined)).toEqual([]);
   });
   it('коммерческий финал отключается в сценарии и по площадке', () => {
     expect(resolveCta({ ...demo, cta: { ...demo.cta, commercial: false } }, 'youtube').commercial).toBe(false);
     expect(resolveCta({ ...demo, cta: { ...demo.cta, enabled: false } }, 'telegram').show).toBe(false);
     expect(resolveCta({ ...demo, cta: { ...demo.cta, overrides: { telegram: { enabled: false } } } }, 'telegram').show).toBe(false);
   });
-  it('у каждой площадки свой текст CTA; UTM строится корректно', () => {
-    const texts = PLATFORMS.map((p) => resolveCta(demo, p).text);
+  it('у каждой площадки свой текст; цены продукта в текстах нет', () => {
+    const texts = PLATFORMS.map((p) => resolveCta(demo, p, { chatplaceConfirmed: [...PLATFORMS] }).text);
     expect(new Set(texts).size).toBe(3);
+    for (const p of PLATFORMS) for (const m of [[], [...PLATFORMS]]) expect(resolveCta(demo, p, { chatplaceConfirmed: m as typeof PLATFORMS[number][] }).text).not.toMatch(/1\s?993|₽/);
     expect(buildUtmUrl('https://mironovich.pro/?a=1', { source: 's', campaign: 'c', content: 'x' })).toContain('a=1&utm_source=s');
   });
   it('собственной рассылки в Direct нет: в движке нет отправки сообщений', () => {
     const src = readdirSync(path.join(PROJECT_ROOT, 'src/video/engine')).map((f) => readFileSync(path.join(PROJECT_ROOT, 'src/video/engine', f), 'utf8')).join('\n');
     expect(src).not.toMatch(/sendMessage|graph\.facebook\.com|api\.telegram\.org/);
+  });
+});
+
+describe('контент-стратегия: правила сценария', () => {
+  const clone = () => JSON.parse(JSON.stringify(demoRaw));
+  it('демо — для сотрудников, с триггерами; Геннадий в кадре с первого кадра', () => {
+    expect(demo.strategy.audience).toBe('employees');
+    expect(demo.strategy.triggers.length).toBeGreaterThanOrEqual(3);
+    const g = demo.scenes[0]!.actors.find((a) => a.ref === 'gennady')!;
+    expect(g.track[0]!.t).toBe(0);
+  });
+  it('Геннадий позже 3 секунд → ошибка', () => {
+    const x = clone();
+    const g = x.scenes[0].actors.find((a: { ref: string }) => a.ref === 'gennady');
+    g.track[0].x = -400;
+    g.track.push({ t: 3.9, x: -400 }, { t: 4.3, x: 540 });
+    expect(checkEpisode(x).errors.join()).toMatch(/первые 3 с/);
+  });
+  it('цена продукта в репликах и надписях запрещена', () => {
+    const x = clone();
+    x.scenes[0].lines[0].text = 'Курс всего за 1 993 ₽';
+    expect(checkEpisode(x).errors.join()).toMatch(/цена продукта/);
+  });
+  it('надпись, которая не помещается даже после уменьшения шрифта, — ошибка', () => {
+    const x = clone();
+    x.scenes[0].captions[0] = { text: 'ОЧЕНЬДЛИННОЕСЛОВОБЕЗПРОБЕЛОВКОТОРОЕНЕВЛЕЗЕТ', t: 2.3, d: 2, style: 'stamp', x: 900, y: 600 };
+    expect(checkEpisode(x).errors.join()).toMatch(/обрезается по краю/);
+  });
+});
+
+describe('раскладка крупных надписей', () => {
+  it('у края кадра шрифт уменьшается, пока надпись не поместится', () => {
+    const center = layoutCaption('ОПТИМИЗИРОВАН', 'stamp', 540);
+    const edge = layoutCaption('ОПТИМИЗИРОВАН', 'stamp', 700);
+    expect(center.fits && edge.fits).toBe(true);
+    expect(edge.fs).toBeLessThan(center.fs);
+    expect(edge.left).toBeGreaterThanOrEqual(40);
+    expect(edge.right).toBeLessThanOrEqual(1040);
+  });
+  it('все надписи и счётчики демо помещаются в кадр', () => {
+    for (const s of demo.scenes) for (const c of s.captions) expect(layoutCaption(c.text, c.style, c.x).fits, c.text).toBe(true);
+  });
+  it('неразрывный пробел не даёт оставить «ИИ» одной строкой', () => {
+    expect(layoutCaption('«ВСЕХ ЗАМЕНИМ НА\u00a0ИИ»', 'title', 540).lines).toEqual(['«ВСЕХ ЗАМЕНИМ', 'НА\u00a0ИИ»']);
   });
 });
 

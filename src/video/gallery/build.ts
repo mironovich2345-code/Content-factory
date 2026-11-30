@@ -38,19 +38,20 @@ export async function buildGallery(opts: { outDir: string; withEpisode?: boolean
 
   const ep = parseEpisode(JSON.parse(readFileSync(DEMO_EPISODE, 'utf8')));
   const sceneShots: Array<[number, string]> = [
-    [2.6, 'Сцена 1. Руководитель решил сэкономить'],
-    [8.6, 'Сцена 2. Сотрудники исчезают'],
-    [14, 'Сцена 3. ИИ работает'],
-    [20.5, 'Сцена 4. Нестандартные проблемы'],
-    [27.6, 'Сцена 4. Жалоба и падение графика'],
-    [29.4, 'Сцена 5. Руководитель разбирается сам'],
-    [37.6, 'Сцена 6. Геннадий объясняет'],
-    [41.5, 'Финал: CTA (YouTube)'],
+    [1.6, 'Хук (0–4 с): Геннадий получает письмо шефа'],
+    [7.8, 'Знакомая ситуация: планёрка, коллега выслуживается'],
+    [14.5, 'Конфликт: ИИ занял место Геннадия'],
+    [16.6, 'Конфликт: «отчёты, которые никто не читал»'],
+    [23.5, 'Поворот: ИИ «оптимизирует» шефа'],
+    [27.6, 'Вывод: ИИ заменяет тех, кто с ним не работает'],
+    [31.0, 'Вывод: стань незаменимым'],
+    [36.5, 'Финал YouTube: ссылка в описании (ChatPlace не подтверждён)'],
   ];
   for (const [i, [sec, title]] of sceneShots.entries()) {
-    await still(`07-scene-${i + 1}.png`, title, 'Episode', { episode: ep, platform: 'youtube' }, Math.round(sec * 30));
+    await still(`07-scene-${i + 1}.png`, title, 'Episode', { episode: ep, platform: 'youtube', chatplaceConfirmed: [] }, Math.round(sec * 30));
   }
-  await still('08-cta-instagram.png', 'Финал для Instagram (коммерческий финал запрещён политикой)', 'Episode', { episode: ep, platform: 'instagram' }, Math.round(41.5 * 30));
+  await still('08-cta-instagram.png', 'Финал для Instagram (коммерческий финал запрещён политикой)', 'Episode', { episode: ep, platform: 'instagram' }, Math.round(36.5 * 30));
+  await still('08-cta-chatplace.png', 'Финал при подтверждённом ChatPlace (пример для Telegram)', 'Episode', { episode: ep, platform: 'telegram', chatplaceConfirmed: ['telegram'] }, Math.round(36.5 * 30));
 
   const motion = await renderVideo({ id: 'Sheet', props: { mode: 'motions', character: 'gennady' }, out: path.join(outDir, '09-motions-gennady.mp4') });
   items.push({ file: '09-motions-gennady.mp4', title: 'Геннадий: движения (анимация)', kind: 'video' });
@@ -58,7 +59,7 @@ export async function buildGallery(opts: { outDir: string; withEpisode?: boolean
 
   const demoSrc = opts.demoMp4 ?? path.join(PROJECT_ROOT, 'out', 'demo', 'ai-replacement-youtube.mp4');
   if (withEpisode) {
-    await renderVideo({ id: 'Episode', props: { episode: ep, platform: 'youtube' }, out: path.join(outDir, '10-episode-ai-replacement.mp4') });
+    await renderVideo({ id: 'Episode', props: { episode: ep, platform: 'youtube', chatplaceConfirmed: [] }, out: path.join(outDir, '10-episode-ai-replacement.mp4') });
     items.push({ file: '10-episode-ai-replacement.mp4', title: 'Демонстрационный мультфильм', kind: 'video' });
   } else if (existsSync(demoSrc)) {
     copyFileSync(demoSrc, path.join(outDir, '10-episode-ai-replacement.mp4'));
