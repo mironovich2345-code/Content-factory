@@ -249,7 +249,15 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
   Переменные, которые вы вручную добавили в Railway, совпадают с этими значениями: их можно оставить или удалить.
 - **YouTube:** OAuth-ссылка содержит `prompt=select_account consent`. Действующий refresh token при деплое не меняется.
 
-## 7. Резервный локальный вариант
+## 7. CF-02: рендер и Character Gallery на сервере (после деплоя ветки CF-02)
+
+- `cf episode:validate src/video/episodes/ai-replacement.json` — проверка сценария.
+- `RENDER_CONCURRENCY=1 cf render:episode src/video/episodes/ai-replacement.json --platform youtube` — MP4 в
+  `/data/renders` (на 1 vCPU / 2 ГБ около 17 минут, пик памяти около 1,35 ГБ).
+- `cf gallery:build`, затем `cf gallery:link` — одноразовая ссылка на `https://<домен>/gallery/`
+  (сессия 12 часов, только HTTPS, нужен `ADMIN_TOKEN`).
+
+## 8. Резервный локальный вариант
 Локально всё работает как раньше:
 - `npm run doctor`, `npm run check`;
 - `npm run youtube:auth` — Desktop-клиент;

@@ -314,3 +314,75 @@ describe('OAuth prompt', () => {
     expect(readFileSync(env.YOUTUBE_TOKEN_FILE, 'utf8')).toBe(before);
   });
 });
+
+describe('Character Gallery (защищённый предпросмотр)', () => {
+  async function setupGallery(over: Record<string, string> = {}) {
+    const env = railwayEnv(over);
+    const { galleryDir, galleryLink } = await import('../src/server/gallery.js');
+    const dir = galleryDir(env);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>g</title>');
+    writeFileSync(path.join(dir, 'a.png'), Buffer.from('PNGDATA'));
+    writeFileSync(path.join(dir, 'v.mp4'), Buffer.alloc(1000, 7));
+    writeFileSync(path.join(dir, 'secret.txt'), 'nope');
+    const { base } = await start(env);
+    return { env, base, link: () => new URL(galleryLink(env, base).url) };
+  }
+
+  it('без сессии — 401; по одноразовой ссылке — cookie и доступ; повтор ссылки — 401', async () => {
+    const { base, link } = await setupGallery();
+    expect((await fetch(`${base}/gallery/`, { headers: https })).status).toBe(401);
+    const u = link();
+    const login = await fetch(`${base}${u.pathname}${u.search}`, { headers: https, redirect: 'manual' });
+    expect(login.status).toBe(302);
+    const cookie = login.headers.get('set-cookie')!;
+    expect(cookie).toMatch(/HttpOnly/);
+    expect(cookie).toMatch(/SameSite=Strict/);
+    expect(cookie).toMatch(/Secure/);
+    expect(cookie).toMatch(/Path=\/gallery/);
+    const session = cookie.split(';')[0]!;
+    const page = await fetch(`${base}/gallery/`, { headers: { ...https, cookie: session } });
+    expect(page.status).toBe(200);
+    expect(page.headers.get('x-robots-tag')).toMatch(/noindex/);
+    expect((await fetch(`${base}${u.pathname}${u.search}`, { headers: https, redirect: 'manual' })).status).toBe(401);
+  });
+
+  it('поддельная/просроченная cookie, обход пути и чужие расширения отклоняются', async () => {
+    const { env, base, link } = await setupGallery();
+    const { signSession, verifySession } = await import('../src/server/gallery.js');
+    expect((await fetch(`${base}/gallery/a.png`, { headers: { ...https, cookie: 'cf_gallery=9999999999.forged' } })).status).toBe(401);
+    expect(verifySession(env, signSession(env, 1000), 1000 + 13 * 3600)).toBe(false);
+    const u = link();
+    const session = (await fetch(`${base}${u.pathname}${u.search}`, { headers: https, redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
+    const h = { ...https, cookie: session };
+    expect((await fetch(`${base}/gallery/a.png`, { headers: h })).status).toBe(200);
+    expect((await fetch(`${base}/gallery/secret.txt`, { headers: h })).status).toBe(404);
+    expect((await fetch(`${base}/gallery/..%2F..%2Fetc%2Fpasswd`, { headers: h })).status).toBe(404);
+    expect((await fetch(`${base}/gallery/.hidden`, { headers: h })).status).toBe(404);
+  });
+
+  it('видео отдаётся частями (Range) для плеера', async () => {
+    const { base, link } = await setupGallery();
+    const u = link();
+    const session = (await fetch(`${base}${u.pathname}${u.search}`, { headers: https, redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
+    const r = await fetch(`${base}/gallery/v.mp4`, { headers: { ...https, cookie: session, range: 'bytes=100-199' } });
+    expect(r.status).toBe(206);
+    expect(r.headers.get('content-range')).toBe('bytes 100-199/1000');
+    expect((await r.arrayBuffer()).byteLength).toBe(100);
+  });
+
+  it('по HTTP на Railway — 403; без ADMIN_TOKEN галерея выключена', async () => {
+    const { base } = await setupGallery();
+    expect((await fetch(`${base}/gallery/`)).status).toBe(403);
+    const off = await setupGallery({ ADMIN_TOKEN: '' });
+    expect((await fetch(`${off.base}/gallery/`, { headers: https })).status).toBe(503);
+  });
+
+  it('ссылку выдаёт только владелец (POST /admin/gallery/link)', async () => {
+    const { base } = await setupGallery();
+    expect((await fetch(`${base}/admin/gallery/link`, { method: 'POST', headers: https })).status).toBe(401);
+    const r = await fetch(`${base}/admin/gallery/link`, { method: 'POST', headers: { ...https, authorization: `Bearer ${ADMIN}` } });
+    expect(r.status).toBe(200);
+    expect((await r.json()).url).toMatch(/\/gallery\/login\?token=/);
+  });
+});

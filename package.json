@@ -28,7 +28,11 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server/main.js",
     "cf:prod": "node dist/cli/index.js",
-    "docker:build": "docker build -t content-factory:local ."
+    "docker:build": "docker build -t content-factory:local .",
+    "render:demo": "tsx scripts/render-demo.ts video youtube",
+    "render:frames": "tsx scripts/render-demo.ts frames",
+    "gallery:build": "tsx scripts/build-gallery.ts",
+    "episode:validate": "tsx src/cli/index.ts episode:validate src/video/episodes/ai-replacement.json"
   },
   "dependencies": {
     "@remotion/bundler": "^4.0.547",

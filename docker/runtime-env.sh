@@ -22,4 +22,6 @@ cf_prepare_dirs() {
   for d in "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"; do
     mkdir -p "$d" && chown app:app "$d"
   done
+  # Кеш webpack: node_modules/.cache → /tmp/cf-webpack-cache (только этот каталог доступен app на запись)
+  mkdir -p /tmp/cf-webpack-cache && chown app:app /tmp/cf-webpack-cache
 }

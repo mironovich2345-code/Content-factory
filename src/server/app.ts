@@ -6,7 +6,8 @@ import { buildContext } from '../cli/context.js';
 import type { Env } from '../config/env.js';
 import { CURRENT_STAGE } from '../core/publishing.js';
 import { redact } from '../core/redact.js';
-import { CALLBACK_PATH, createAuthLink, handleCallback, type WebAuthDeps } from './youtubeWebAuth.js';
+import { galleryLink, handleGallery } from './gallery.js';
+import { CALLBACK_PATH, createAuthLink, handleCallback, publicBaseUrl, type WebAuthDeps } from './youtubeWebAuth.js';
 
 /**
  * HTTP-сервис Content Factory на Railway. Панели управления нет.
@@ -190,6 +191,14 @@ export function createApp(env: Env, opts: AppOptions = {}): Server {
         log(`youtube oauth callback: ${outcome.logCode}`);
         return send(res, outcome.status, page(outcome.title, outcome.message), 'text/html; charset=utf-8');
       }
+
+      if (url.pathname === '/admin/gallery/link') {
+        if (req.method !== 'POST') return send(res, 405, { error: 'METHOD_NOT_ALLOWED' });
+        if (!authorize(req, res)) return;
+        return send(res, 200, galleryLink(env, publicBaseUrl(env)));
+      }
+
+      if (handleGallery(env, req, res, url, { secure: env.IS_RAILWAY, insecureRequest: insecure(req) })) return;
 
       return send(res, 404, { error: 'NOT_FOUND' });
     } catch (e) {

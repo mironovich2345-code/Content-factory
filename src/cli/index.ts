@@ -92,6 +92,62 @@ program
   });
 
 program
+  .command('episode:validate')
+  .description('проверить JSON мультфильма по схеме движка (без рендера)')
+  .argument('<file>', 'путь к JSON эпизода')
+  .action(async (file: string) => {
+    const { validateEpisodeFile } = await import('../video/engine/validate.js');
+    const r = validateEpisodeFile(resolveProjectPath(file));
+    for (const w of r.warnings) console.log(`  ! ${w}`);
+    if (!r.ok) {
+      for (const e of r.errors) console.error(`  ✖ ${e}`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`Эпизод корректен: ${r.summary}`);
+  });
+
+program
+  .command('render:episode')
+  .description('рендер мультфильма в MP4 (локально, бесплатно; на сервере — нагрузка CPU/RAM)')
+  .argument('<file>', 'путь к JSON эпизода')
+  .option('--platform <p>', 'instagram | youtube | telegram (влияет на финальную карточку CTA)', 'youtube')
+  .option('--out <file>', 'куда сохранить MP4')
+  .action(async (file: string, opts: { platform: string; out?: string }) => {
+    const { readFileSync } = await import('node:fs');
+    const { parseEpisode } = await import('../video/engine/schema.js');
+    const { renderVideo } = await import('../video/render.js');
+    const ep = parseEpisode(JSON.parse(readFileSync(resolveProjectPath(file), 'utf8')));
+    const env = getEnv();
+    const out = opts.out ? resolveProjectPath(opts.out) : `${resolveProjectPath(env.CF_DATA_DIR)}/renders/${ep.id}-${opts.platform}.mp4`;
+    const { parseChatplacePlatforms } = await import('../video/engine/cta.js');
+    const chatplaceConfirmed = parseChatplacePlatforms(process.env.CHATPLACE_CONFIRMED_PLATFORMS);
+    const r = await renderVideo({ id: 'Episode', props: { episode: ep, platform: opts.platform, chatplaceConfirmed }, out });
+    console.log(`Готово: ${r.file} (${r.frames} кадров, ${(r.ms / 1000).toFixed(1)} с)`);
+  });
+
+program
+  .command('gallery:build')
+  .description('собрать Character Gallery в <CF_DATA_DIR>/gallery (рендер листов, кадров и демо)')
+  .option('--with-episode', 'дополнительно отрендерить демонстрационный мультфильм')
+  .action(async (opts: { withEpisode?: boolean }) => {
+    const { buildGallery } = await import('../video/gallery/build.js');
+    const { galleryDir } = await import('../server/gallery.js');
+    await buildGallery({ outDir: galleryDir(getEnv()), withEpisode: opts.withEpisode ?? true });
+  });
+
+program
+  .command('gallery:link')
+  .description('одноразовая ссылка на Character Gallery (15 минут, вход создаёт сессию на 12 часов)')
+  .action(async () => {
+    const { galleryLink } = await import('../server/gallery.js');
+    const env = getEnv();
+    const { publicBaseUrl } = await import('../server/youtubeWebAuth.js');
+    const link = galleryLink(env, publicBaseUrl(env));
+    console.log(`Ссылка действует до ${link.expiresAt}, использовать можно один раз:\n\n${link.url}\n`);
+  });
+
+program
   .command('youtube:redirect-uri')
   .description('показать точный Redirect URI для OAuth-клиента Web application')
   .action(() => {
