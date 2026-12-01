@@ -1,0 +1,69 @@
+import type { EpisodeT } from '../video/engine/schema.js';
+import type { SfxIdT } from '../video/engine/sfxIds.js';
+
+/**
+ * Автоматическая расстановка звуковых эффектов по действию в кадре (CF-03.3):
+ *  - смена сцены вытеснением или наездом — свист;
+ *  - эффект удара — удар; вспышка — щелчок;
+ *  - появление телефона или сообщения — уведомление; другого предмета — тихий щелчок;
+ *  - персонаж садится за компьютер — клавиатура; идёт — шаги; устал без реплики — вздох;
+ *  - явные эффекты сцены (scene.sfx) добавляются как есть.
+ * Громкость каждого эффекта — относительная (дБ); общая громкость эффектов задаётся отдельно (AUDIO_SFX_GAIN_DB).
+ */
+
+export interface SfxCue {
+  id: SfxIdT;
+  /** Абсолютное время в ролике, с. */
+  atSec: number;
+  gainDb: number;
+  reason: string;
+}
+
+const DEFAULT_GAIN: Record<SfxIdT, number> = {
+  notification: -2,
+  phone_vibrate: -2,
+  alarm: -4,
+  keyboard: -10,
+  steps: -8,
+  door: -4,
+  sigh: 0,
+  whoosh: -8,
+  impact: -3,
+  pop: -10,
+};
+
+export function planSfx(ep: EpisodeT): SfxCue[] {
+  const cues: SfxCue[] = [];
+  let start = 0;
+  ep.scenes.forEach((s, si) => {
+    const add = (id: SfxIdT, t: number, reason: string, gainDb = DEFAULT_GAIN[id]) => cues.push({ id, atSec: Math.max(0, Math.round((start + t) * 1000) / 1000), gainDb, reason });
+    if (si > 0 && (s.transitionIn === 'wipe' || s.transitionIn === 'zoom')) add('whoosh', 0, `переход ${s.transitionIn}`);
+    for (const e of s.effects) add(e.type === 'impact' ? 'impact' : 'pop', e.t, `эффект ${e.type}`);
+    for (const p of s.props) {
+      if (p.appear.anim === 'none' && p.appear.t === 0) continue;
+      if (p.type === 'phone' || p.type === 'message') add('notification', p.appear.t, `появился предмет ${p.type}`);
+      else add('pop', p.appear.t, `появился предмет ${p.type}`);
+    }
+    for (const a of s.actors) {
+      let keyboardDone = false;
+      for (const k of a.track) {
+        if (k.pose === 'computer' && !keyboardDone) {
+          add('keyboard', k.t + 0.2, `${a.ref} за компьютером`);
+          keyboardDone = true;
+        }
+        if (k.walk) add('steps', k.t, `${a.ref} идёт`);
+        if (k.emotion === 'tired') {
+          const at = Math.max(k.t, 0.3);
+          // вздох — только когда персонаж не говорит
+          if (!s.lines.some((l) => at >= l.t - 0.2 && at <= l.t + l.d)) add('sigh', at, `${a.ref} устал`);
+        }
+      }
+    }
+    for (const x of s.sfx ?? []) add(x.id, x.t, 'из сценария', DEFAULT_GAIN[x.id] + (x.gainDb ?? 0));
+    start += s.duration;
+  });
+  // одинаковые эффекты ближе 0,3 с друг к другу — один
+  const out: SfxCue[] = [];
+  for (const c of cues.sort((a, b) => a.atSec - b.atSec)) if (!out.some((o) => o.id === c.id && Math.abs(o.atSec - c.atSec) < 0.3)) out.push(c);
+  return out;
+}

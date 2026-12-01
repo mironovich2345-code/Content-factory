@@ -4,7 +4,10 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { Env } from '../config/env.js';
 import { redact } from '../core/redact.js';
 import type { EpisodeT } from '../video/engine/schema.js';
-import { STAGE_LABEL, STAGE_ORDER, type RenderStage } from '../video/renderJob.js';
+import { SILENT_STAGES, STAGE_LABEL, STAGE_ORDER, type RenderStage } from '../video/renderJob.js';
+import { produceVoiced, type ProduceResult } from '../production/produce.js';
+import type { VoicingDeps } from '../production/voicing.js';
+import { BudgetCeilingError } from '../editorial/meter.js';
 import type { RenderEvent, RenderOutcome } from '../video/renderRunner.js';
 import { RenderFailure } from '../video/renderRunner.js';
 import { compareWithReference, probeVideo, REFERENCE_ROOT, referenceFor, sha256File } from './compare.js';
@@ -23,7 +26,7 @@ import { MAX_RENDER_ATTEMPTS, type RenderDiagnosis, type VideoInfo } from './typ
  *  - готовое видео, которое не удалось отправить, хранится и отправляется повторно без перерендера.
  */
 
-export type RenderFn = (args: { episode: EpisodeT; out: string; platform: string; workDir: string; onEvent: (e: RenderEvent) => void; signal: AbortSignal }) => Promise<RenderOutcome>;
+export type RenderFn = (args: { episode: EpisodeT; out: string; platform: string; workDir: string; onEvent: (e: RenderEvent) => void; signal: AbortSignal; envelope?: number[] }) => Promise<RenderOutcome>;
 
 export interface WorkerDeps {
   env: Env;
@@ -39,6 +42,10 @@ export interface WorkerDeps {
   progressIntervalMs?: number;
   /** Интервал диагностических строк в журнале, мс. */
   diagIntervalMs?: number;
+  /** Озвучка (CF-03.3): адаптер SpeechKit (в тестах — с FakeTtsTransport). Без него задача со звуком не выполняется. */
+  speechkit?: VoicingDeps['speechkit'];
+  /** Мультфильм готов (для итога утреннего пакета). */
+  onProjectRendered?: (projectId: string) => void;
   /** Очередь доставки: рендер только ставит видео в очередь и сразу берётся за следующую задачу. */
   delivery?: { enqueue(projectId: string, requestedBy: 'auto' | 'owner'): Promise<{ created: boolean; reason?: string }> };
   log?: (l: string) => void;
@@ -52,6 +59,7 @@ const mbOf = (b?: number) => (b === undefined ? undefined : Math.round(b / 10485
 
 /** Понятная владельцу причина ошибки рендера. */
 export function explainFailure(e: unknown, frameTimeoutMs: number): { kind: string; reason: string } {
+  if (e instanceof BudgetCeilingError) return { kind: 'budget', reason: e.message };
   if (e instanceof RenderFailure) {
     switch (e.kind) {
       case 'frame-timeout':
@@ -72,6 +80,7 @@ export function explainFailure(e: unknown, frameTimeoutMs: number): { kind: stri
 }
 
 class ProgressView {
+  constructor(readonly stages: readonly RenderStage[] = SILENT_STAGES) {}
   stage: RenderStage = 'prepare';
   done = new Set<RenderStage>();
   detail: Partial<Record<RenderStage, string>> = {};
@@ -83,7 +92,7 @@ class ProgressView {
   framesStarted?: number;
 
   set(stage: RenderStage, detail?: string) {
-    for (const s of STAGE_ORDER) {
+    for (const s of this.stages) {
       if (s === stage) break;
       this.done.add(s);
     }
@@ -100,7 +109,7 @@ class ProgressView {
 
   text(head: string, failed?: string): string {
     const lines = [head];
-    for (const s of STAGE_ORDER) {
+    for (const s of this.stages) {
       const mark = this.done.has(s) ? '✅' : s === this.stage ? (failed ? '❌' : '⏳') : '▫️';
       let label = STAGE_LABEL[s];
       if (s === 'frames' && (this.total || this.rendered)) {
@@ -164,7 +173,7 @@ export class RenderWorker {
         job.startedAt = this.d.store.nowIso();
         this.d.store.transition(p, 'rendering', `задача ${job.id}, запуск ${job.attempts}`);
         const ver = p.versions.find((v) => v.v === job.version)!;
-        return { skip: false as const, jobId: job.id, projectId: p.id, title: p.title, version: job.version, hash: job.scriptHash, episode: ver.episode, templateId: p.templateId, attempt: job.attempts, restarts: job.restarts ?? 0 };
+        return { skip: false as const, jobId: job.id, projectId: p.id, title: p.title, version: job.version, hash: job.scriptHash, episode: ver.episode, templateId: p.templateId, attempt: job.attempts, restarts: job.restarts ?? 0, voiced: !!job.params?.voiced };
       });
       if (!picked) break;
       if (picked.skip) continue;
@@ -172,13 +181,13 @@ export class RenderWorker {
     }
   }
 
-  private async process(j: { jobId: string; projectId: string; title: string; version: number; hash: string; episode: EpisodeT; templateId?: string; attempt: number; restarts: number }): Promise<void> {
+  private async process(j: { jobId: string; projectId: string; title: string; version: number; hash: string; episode: EpisodeT; templateId?: string; attempt: number; restarts: number; voiced?: boolean }): Promise<void> {
     const chat = this.d.ownerChatId;
     const platform = this.d.platform ?? 'youtube';
     const out = path.join(this.d.store.videosDir, `${j.projectId}-v${j.version}-${j.hash.slice(0, 12)}-${platform}.mp4`);
     // рабочий каталог на Volume: готовые сегменты переживают перезапуск контейнера
     const workDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}`);
-    const view = new ProgressView();
+    const view = new ProgressView(j.voiced ? STAGE_ORDER : SILENT_STAGES);
     const head = `⚙️ <b>Рендер «${esc(j.title)}»</b> v${j.version} · задача ${j.jobId}${j.restarts ? ` · продолжение после перезапуска (${j.restarts})` : ''}`;
     const interval = this.d.progressIntervalMs ?? 15_000;
     let msgId: number | undefined;
@@ -252,10 +261,45 @@ export class RenderWorker {
       } else if (e.type === 'log' && e.message) this.log(`${j.jobId} ${e.message}`);
     };
 
-    let outcome: RenderOutcome;
+    let outcome!: RenderOutcome;
+    let produced: ProduceResult | undefined;
     try {
-      this.log(`${j.jobId} старт рендера → ${path.basename(out)}`);
-      outcome = await this.d.render({ episode: j.episode, out, platform, workDir, onEvent, signal: this.abort.signal });
+      this.log(`${j.jobId} старт ${j.voiced ? 'производства со звуком' : 'рендера'} → ${path.basename(out)}`);
+      if (j.voiced) {
+        if (!this.d.speechkit) throw new Error('озвучка не настроена (SpeechKit)');
+        produced = await produceVoiced({
+          env: this.d.env,
+          episode: j.episode,
+          projectId: j.projectId,
+          out,
+          workDir: path.join(workDir, 'voiced'),
+          dataDir: this.d.env.CF_DATA_DIR,
+          speechkit: this.d.speechkit,
+          budget: {
+            remainingRub: () => {
+              const job = this.d.store.snapshot().jobs[j.jobId];
+              return (job?.approvedBudgetRub ?? 0) - (job?.spentRub ?? 0);
+            },
+            spend: (rub) => this.d.store.tx((s) => void (s.jobs[j.jobId]!.spentRub = Math.round(((s.jobs[j.jobId]!.spentRub ?? 0) + rub) * 1e6) / 1e6)),
+          },
+          onStage: (st) => {
+            if (st === 'voice') view.set('voice');
+            else if (st === 'mix') view.set('mix');
+            push(true);
+          },
+          onLine: (i, n, l) => {
+            const job = this.d.store.snapshot().jobs[j.jobId];
+            view.detail.voice = `${i}/${n} реплик · ${(job?.spentRub ?? 0).toFixed(2).replace('.', ',')} ₽${l.cached ? ' · из кеша' : ''}`;
+            push();
+          },
+          renderVideo: async (episode, envelope, file) => {
+            outcome = await this.d.render({ episode, out: file, platform, workDir, onEvent, signal: this.abort.signal, envelope });
+          },
+        });
+        view.detail.mix = `${produced.sfx.length} эффектов, ${produced.audio.integratedLufs.toFixed(1)} LUFS, пик ${produced.audio.truePeakDb.toFixed(1)} dB`;
+      } else {
+        outcome = await this.d.render({ episode: j.episode, out, platform, workDir, onEvent, signal: this.abort.signal });
+      }
     } catch (e) {
       clearInterval(diag);
       loopDelay.disable();
@@ -285,6 +329,20 @@ export class RenderWorker {
       renderMs: outcome.ms,
       frames: meta?.frames ?? outcome.frames,
       durationSec: meta?.durationSec ?? outcome.frames / 30,
+      ...(produced
+        ? {
+            audio: {
+              lines: produced.lines.length,
+              cachedLines: produced.cachedLines,
+              costRub: Math.round(produced.costRub * 100) / 100,
+              sfx: produced.sfx.length,
+              integratedLufs: produced.audio.integratedLufs,
+              truePeakDb: produced.audio.truePeakDb,
+              music: this.d.env.AUDIO_MUSIC_ENABLED,
+              ...((this.d.speechkit as { transportName?: string } | undefined)?.transportName === 'fake-tts' ? { fakeTts: true } : {}),
+            },
+          }
+        : {}),
       width: meta?.width,
       height: meta?.height,
       fps: meta?.fps,
@@ -304,7 +362,8 @@ export class RenderWorker {
     };
     const refRoot = this.d.referenceRoot ?? REFERENCE_ROOT;
     const ref = referenceFor(j.templateId, refRoot);
-    if (ref && ref.scriptHash === j.hash && ref.platform === platform) {
+    // эталон — немой ролик с исходными таймингами; ролик со звуком с ним не сравнивается
+    if (!produced && ref && ref.scriptHash === j.hash && ref.platform === platform) {
       try {
         const c = await compareWithReference(out, path.join(refRoot, j.templateId!), path.join(this.d.store.dir, 'compare', j.jobId), j.hash);
         info.compare = { ok: c.ok, summary: c.summary };
@@ -341,10 +400,11 @@ export class RenderWorker {
 
     // Доставка — отдельная очередь: ошибка или медленный Telegram не останавливают следующие рендеры.
     const q = await this.d.delivery?.enqueue(j.projectId, 'auto');
+    this.d.onProjectRendered?.(j.projectId);
     void progressSent.then(async () => {
       await editing;
       if (msgId === undefined) return;
-      const fin = `✅ <b>Рендер «${esc(j.title)}»</b> v${j.version} завершён за ${fmtDur(outcome.ms)}${info.compare ? `\nЭталон: ${info.compare.ok ? '✅' : '⚠️'} ${esc(info.compare.summary)}` : ''}\n📦 Видео готово${q?.created ? ' — поставлено в очередь отправки' : ''}.`;
+      const fin = `✅ <b>${produced ? 'Мультфильм' : 'Рендер'} «${esc(j.title)}»</b> v${j.version} готов за ${fmtDur(Date.now() - view.started)}${produced ? `\n🎙 Озвучка: ${produced.lines.length} реплик, из кеша ${produced.cachedLines}; себестоимость ${produced.costRub.toFixed(2).replace('.', ',')} ₽` : ''}${info.compare ? `\nЭталон: ${info.compare.ok ? '✅' : '⚠️'} ${esc(info.compare.summary)}` : ''}\n📦 Видео готово${q?.created ? ' — поставлено в очередь отправки' : ''}.`;
       await this.d.messenger.edit(chat, msgId, fin).catch(() => {});
     });
   }
