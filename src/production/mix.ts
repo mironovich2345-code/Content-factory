@@ -70,7 +70,8 @@ export async function mixAudio(opts: { voiceTrack: string; sfx: SfxCue[]; durati
   const sfxClips = opts.sfx.map((c) => ({ file: files.get(c.id)!, atSec: c.atSec, gainDb: c.gainDb }));
   const sfxTrack = await placeTrack(sfxClips, durationSec, path.join(workDir, 'sfx.wav'));
   const inputs = ['-i', opts.voiceTrack, '-i', sfxTrack];
-  let graph = `[0:a]volume=${levels.voiceDb}dB,asplit=2[v][vsc];[1:a]volume=${levels.sfxDb}dB[s]`;
+  // мягкая компрессия речи (−18 dBFS, 3:1): срезает пики живого голоса, иначе нормализация упирается в потолок true peak
+  let graph = `[0:a]volume=${levels.voiceDb}dB,acompressor=threshold=0.1:ratio=3:attack=5:release=80:makeup=1.5,asplit=2[v][vsc];[1:a]volume=${levels.sfxDb}dB[s]`;
   if (levels.music) {
     inputs.push('-i', await ensureMusicBed(opts.dataDir, durationSec));
     // музыка приглушается под речью (sidechain-компрессия по голосу)
@@ -82,12 +83,28 @@ export async function mixAudio(opts: { voiceTrack: string; sfx: SfxCue[]; durati
   // loudnorm, проход 1 — замер
   const { stderr } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', pre, '-af', `loudnorm=I=${levels.targetLufs}:TP=${levels.truePeakDb}:LRA=11:print_format=json`, '-f', 'null', '-']);
   const m = JSON.parse(stderr.slice(stderr.lastIndexOf('{'), stderr.lastIndexOf('}') + 1)) as Record<string, string>;
-  // проход 2 — линейная нормализация по замеру + ограничитель пиков
-  const limit = Math.pow(10, levels.truePeakDb / 20).toFixed(4);
-  const lnorm = `loudnorm=I=${levels.targetLufs}:TP=${levels.truePeakDb}:LRA=11:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
+  // проход 2 — нормализация по замеру + ограничитель пиков
+  const limit = Math.pow(10, (levels.truePeakDb - 0.5) / 20).toFixed(4);
+  // Если линейная нормализация возможна (пики после усиления ниже потолка) — loudnorm linear. Иначе (живая речь с
+  // высокими пиками) — усиление и пиковый ограничитель; ограничитель «съедает» часть громкости, поэтому усиление
+  // подстраивается по замеру (до 3 итераций), пока итог не окажется в пределах ±0,5 LU от цели.
+  let gain = Math.min(14, levels.targetLufs - Number(m.input_i));
+  const linearOk = Number(m.input_tp) + gain <= levels.truePeakDb;
+  const normalized = path.join(workDir, 'norm.wav');
+  if (linearOk) {
+    const lnorm = `loudnorm=I=${levels.targetLufs}:TP=${levels.truePeakDb}:LRA=11:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', pre, '-af', `${lnorm},aresample=${R}`, '-c:a', 'pcm_f32le', normalized]);
+  } else {
+    for (let i = 0; i < 3; i++) {
+      await run('ffmpeg', ['-v', 'error', '-y', '-i', pre, '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=${limit}:attack=3:release=60:level=false`, '-c:a', 'pcm_f32le', normalized]);
+      const got = (await measure(normalized)).integratedLufs;
+      if (Math.abs(got - levels.targetLufs) <= 0.5) break;
+      gain = Math.min(20, gain + (levels.targetLufs - got));
+    }
+  }
   const out = path.join(workDir, 'mix.m4a');
   const tmp = `${out}.tmp.m4a`;
-  await run('ffmpeg', ['-v', 'error', '-y', '-i', pre, '-af', `${lnorm},aresample=${R},alimiter=limit=${limit}:level=false,apad=whole_dur=${durationSec.toFixed(3)}`, '-t', durationSec.toFixed(3), '-ac', '2', '-ar', String(R), '-c:a', 'aac', '-b:a', '192k', tmp]);
+  await run('ffmpeg', ['-v', 'error', '-y', '-i', normalized, '-af', `alimiter=limit=${limit}:level=false,apad=whole_dur=${durationSec.toFixed(3)}`, '-t', durationSec.toFixed(3), '-ac', '2', '-ar', String(R), '-c:a', 'aac', '-b:a', '192k', tmp]);
   renameSync(tmp, out);
   const stats = await measure(out);
   return { file: out, ...stats };

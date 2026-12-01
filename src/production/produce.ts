@@ -1,12 +1,12 @@
 import path from 'node:path';
 import type { Env } from '../config/env.js';
 import { computeEnvelope } from '../video/engine/envelope.js';
-import { checkEpisode } from '../video/engine/validate.js';
-import type { EpisodeT } from '../video/engine/schema.js';
+import { checkEpisode, durationRange } from '../video/engine/validate.js';
+import { episodeDurationSec, type EpisodeT } from '../video/engine/schema.js';
 import { buildVoiceTrack, hasRubberband, type MixLevels, type MixResult, mixAudio, muxAudio } from './mix.js';
 import { checkSpeechLayout, checkTimedVisuals, retimeEpisode, type RetimedLine } from './retime.js';
 import { planSfx, type SfxCue } from './sfxPlan.js';
-import { voiceEpisode, type VoicedLine, type VoicingDeps } from './voicing.js';
+import { applyTempo, voiceEpisode, type VoicedLine, type VoicingDeps } from './voicing.js';
 
 /**
  * Полноценный мультфильм со звуком (CF-03.3):
@@ -48,15 +48,40 @@ export interface ProduceResult {
   durationSec: number;
   voiceMs: number;
   mixMs: number;
+  /** Применённое ускорение речи (1 — без ускорения). */
+  tempo: number;
 }
+
+/** Предел мягкого ускорения речи: дальше LiveTTS звучит неестественно. */
+export const MAX_TEMPO = 1.18;
+/** Для сюжетных сценок с диалогами — осторожнее, чтобы реплики персонажей не звучали торопливо. */
+export const MAX_TEMPO_STORY = 1.12;
 
 export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
   const t0 = Date.now();
   o.onStage?.('voice');
   const rb = await hasRubberband();
+  let tempoApplied = 1;
   const voiced = await voiceEpisode(o.episode, { env: o.env, speechkit: o.speechkit, dataDir: o.dataDir, hasRubberband: rb, projectId: o.projectId, budget: o.budget, onLine: o.onLine });
-  // если ролик с паузами длиннее 45 с — паузы сокращаются; реплики не обрезаются и не ускоряются
-  const timings = voiced.lines.map((l) => ({ scene: l.scene, line: l.line, durationSec: l.durationSec }));
+  // ролик длиннее предела формата (expert 60 с, story 45 с) — сначала мягкое ускорение речи (atempo, тон сохраняется:
+  // expert ≤ ×1,18, story ≤ ×1,12), затем сжатие пауз. Реплики не обрезаются.
+  {
+    const max = durationRange(o.episode).max;
+    const cap = o.episode.kind === 'expert' ? MAX_TEMPO : MAX_TEMPO_STORY;
+    const original = voiced.lines;
+    const measure = (ls: VoicedLine[]) => episodeDurationSec(retimeEpisode(o.episode, ls.map((l) => ({ scene: l.scene, line: l.line, durationSec: l.durationSec }))).episode);
+    let dur = measure(original);
+    // темп подбирается за несколько шагов: ускоряется только речь, паузы и действие без слов остаются
+    for (let i = 0; i < 4 && dur > max - 0.3 && tempoApplied < cap - 1e-3; i++) {
+      const speech = original.reduce((a, l) => a + l.durationSec, 0);
+      const cur = speech / tempoApplied;
+      const need = dur - (max - 0.6);
+      tempoApplied = Math.min(cap, tempoApplied * (cur / Math.max(1, cur - need)));
+      voiced.lines = await applyTempo(original, tempoApplied, o.dataDir);
+      dur = measure(voiced.lines);
+    }
+  }
+  const timings = voiced.lines.map((l) => ({ scene: l.scene, line: l.line, durationSec: l.durationSec, phrases: l.phrases }));
   let episode!: EpisodeT;
   let timeline!: RetimedLine[];
   let errors: string[] = [];
@@ -84,5 +109,5 @@ export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
   const sfx = planSfx(episode);
   const audio = await mixAudio({ voiceTrack, sfx, durationSec: duration, dataDir: o.dataDir, workDir: o.workDir, levels: mixLevels(o.env) });
   await muxAudio(video, audio.file, o.out);
-  return { episode, lines: voiced.lines, timeline, sfx, audio, costRub: voiced.costRub, cachedLines: voiced.cachedLines, durationSec: duration, voiceMs, mixMs: Date.now() - t1 };
+  return { episode, lines: voiced.lines, timeline, sfx, audio, costRub: voiced.costRub, cachedLines: voiced.cachedLines, durationSec: duration, voiceMs, mixMs: Date.now() - t1, tempo: tempoApplied };
 }

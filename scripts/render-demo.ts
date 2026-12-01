@@ -1,7 +1,8 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PROJECT_ROOT } from '../src/config/env.js';
-import { episodeDurationSec, parseEpisode } from '../src/video/engine/schema.js';
+import { episodeDurationSec } from '../src/video/engine/schema.js';
+import { loadEpisode } from '../src/bot/catalog.js';
 import { renderStillFrame, renderVideo } from '../src/video/render.js';
 import { parseChatplacePlatforms } from '../src/video/engine/cta.js';
 
@@ -16,7 +17,7 @@ const chatplaceConfirmed = parseChatplacePlatforms(process.env.CHATPLACE_CONFIRM
 const [mode = 'frames', ...rest] = process.argv.slice(2);
 const episodeId = process.env.DEMO_EPISODE ?? 'ai-replacement';
 if (!/^[a-z0-9-]+$/.test(episodeId)) throw new Error('DEMO_EPISODE: только a-z, 0-9 и дефис');
-const ep = parseEpisode(JSON.parse(readFileSync(path.join(PROJECT_ROOT, 'src/video/episodes', `${episodeId}.json`), 'utf8')));
+const ep = loadEpisode(episodeId);
 const out = path.join(PROJECT_ROOT, 'out', 'demo');
 
 if (mode === 'frames') {

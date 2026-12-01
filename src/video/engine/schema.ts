@@ -91,9 +91,65 @@ export const PropItem = z.object({
 
 export const Line = z.object({
   actor: z.string(),
-  text: z.string().min(1).max(160),
+  text: z.string().min(1).max(250),
   t,
-  d: z.number().positive().max(12),
+  d: z.number().positive().max(20),
+  /** GENNADY 3.0: слова, выделяемые красным в субтитрах. */
+  accents: z.array(z.string().min(1).max(40)).max(6).optional(),
+  /** Управляемая пауза перед репликой, с (комедийная пауза рассказчика). */
+  pauseBefore: z.number().min(0).max(2).optional(),
+  /** Смысловые фразы субтитров со смещением от начала реплики (заполняется после выравнивания по озвучке). */
+  phrases: z.array(z.object({ text: z.string().min(1), at: z.number().min(0) })).optional(),
+});
+
+/** Иконки инфографики (GENNADY 3.0). */
+export const ICONS = ['person', 'money', 'doc', 'time', 'task', 'chart', 'ai', 'boss', 'check', 'cross', 'up', 'down', 'question', 'mail'] as const;
+
+/**
+ * Блоки GENNADY 3.0 — графика поверх кадра в координатах экрана (не зависят от камеры):
+ *  typography: headline; infographic: bigNumber, bars, line, beforeAfter, timer, flow, icons;
+ *  demonstration: aiChat, table; instruction: steps, checklist, card; служебные: note (пометка «цифры условные»), stamp.
+ * Элементы внутри блока раскрываются по своим временам (items[].t), подсветка — highlight[].
+ */
+export const BLOCK_TYPES = ['headline', 'bigNumber', 'bars', 'line', 'beforeAfter', 'timer', 'flow', 'icons', 'aiChat', 'table', 'steps', 'checklist', 'card', 'note', 'stamp'] as const;
+
+export const BlockItem = z.object({
+  t,
+  label: z.string().max(60).optional(),
+  text: z.string().max(160).optional(),
+  value: z.number().optional(),
+  icon: z.enum(ICONS).optional(),
+  accent: z.boolean().optional(),
+  /** Пункт чек-листа отмечен в момент done; зачёркнут (неверно) — cross. */
+  done: t.optional(),
+  cross: z.boolean().optional(),
+});
+
+export const Block = z.object({
+  id: z.string(),
+  type: z.enum(BLOCK_TYPES),
+  t,
+  /** Длительность; по умолчанию — до конца сцены. */
+  d: z.number().positive().optional(),
+  x: z.number().min(0).max(1080).default(540),
+  y: z.number().min(0).max(1920).default(900),
+  w: z.number().min(80).max(1080).default(900),
+  h: z.number().min(40).max(1920).default(500),
+  title: z.string().max(60).optional(),
+  text: z.string().max(200).optional(),
+  accents: z.array(z.string()).max(8).default([]),
+  items: z.array(BlockItem).max(12).default([]),
+  highlight: z.array(z.object({ t, index: z.number().int().min(-1) })).default([]),
+  from: z.number().optional(),
+  to: z.number().optional(),
+  /** Время анимации from → to (bigNumber, timer), с от t. */
+  dur: z.number().positive().max(10).default(1),
+  prefix: z.string().max(20).default(''),
+  suffix: z.string().max(20).default(''),
+  theme: z.enum(['light', 'dark']).optional(),
+  /** Заголовок совпадает с речью — субтитры на время блока скрываются (не дублировать). */
+  hideSubtitles: z.boolean().default(false),
+  anim: z.enum(['pop', 'slide', 'fade', 'none']).default('pop'),
 });
 
 export const Caption = z.object({
@@ -179,6 +235,9 @@ export const Scene = z.object({
   lighting: z.enum(LIGHTING).default('day'),
   glows: z.array(Glow).default([]),
   screens: z.array(ScreenInsert).default([]),
+  /** GENNADY 3.0: режим визуализации сцены (для проверок и раскадровки) и графические блоки. */
+  mode: z.enum(['presenter', 'infographic', 'demonstration', 'instruction', 'story', 'typography']).optional(),
+  blocks: z.array(Block).default([]),
 });
 
 export const CtaPlatformOverride = z.object({
@@ -221,7 +280,13 @@ export const Episode = z
         envelopeSrc: z.string().optional(),
       })
       .optional(),
-    subtitles: z.object({ enabled: z.boolean().default(true) }).default({ enabled: true }),
+    subtitles: z
+      .object({ enabled: z.boolean().default(true), style: z.enum(['compact', 'expert']).default('compact') })
+      .default({ enabled: true, style: 'compact' }),
+    /** Формат: story — сюжетный мультфильм 30–45 с; expert — экспертный ролик с ведущим 45–60 с (GENNADY 3.0). */
+    kind: z.enum(['story', 'expert']).default('story'),
+    /** Рассказчик (expert): его реплики озвучиваются связными фрагментами. */
+    narrator: z.string().optional(),
     /** Контент-стратегия: для кого ролик и на какие триггеры он работает (используется в проверках и для генерации). */
     strategy: z
       .object({
@@ -241,6 +306,9 @@ export const Episode = z
       for (const l of s.lines) {
         if (!cast.has(l.actor)) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'lines'], message: `реплика неизвестного актёра ${l.actor}` });
         if (l.t + l.d > s.duration + 0.01) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'lines'], message: `реплика «${l.text.slice(0, 20)}…» выходит за длительность сцены` });
+      }
+      for (const b of s.blocks) {
+        if (b.t > s.duration + 0.01) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'blocks'], message: `блок ${b.id} появляется после конца сцены` });
       }
       for (const sc of s.screens) {
         if (sc.t + sc.d > s.duration + 0.01) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'screens'], message: 'вставка экрана выходит за длительность сцены' });

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { CHARACTERS } from '../characters/specs.js';
-import { subtitleLines, subtitlePlacement, SUBTITLE } from './EpisodeVideo.js';
+import { expertPlacement, isDarkScene, subtitleLines, subtitlePlacement, SUBTITLE } from './EpisodeVideo.js';
+import { blockActive } from './Blocks.js';
+import { linePhrases, phraseLines, EXPERT_SUB } from './phrases.js';
 import { episodeDurationSec, Episode, type EpisodeT } from './schema.js';
 import { SAFE } from '../style/tokens.js';
 import { layoutCaption, layoutCounter } from './layout.js';
@@ -20,6 +22,43 @@ export interface EpisodeCheck {
 }
 
 export const DURATION_RANGE = { min: 30, max: 45 } as const;
+/** GENNADY 3.0: экспертный ролик 45–60 с. */
+export const EXPERT_DURATION_RANGE = { min: 45, max: 60 } as const;
+/** Максимальный промежуток без нового визуального акцента в экспертном ролике, с. */
+export const MAX_ACCENT_GAP = { warn: 3, error: 3.6 } as const;
+
+export function durationRange(ep: Pick<EpisodeT, 'kind'>): { min: number; max: number } {
+  return ep.kind === 'expert' ? EXPERT_DURATION_RANGE : DURATION_RANGE;
+}
+
+/** Моменты визуальных акцентов ролика (абсолютное время): смена сцены, плана, блоки и их элементы, ключи героев, предметы. */
+export function accentTimes(ep: EpisodeT): number[] {
+  const ts: number[] = [];
+  let st = 0;
+  for (const s of ep.scenes) {
+    ts.push(st);
+    const add = (t: number) => t >= 0 && t <= s.duration && ts.push(st + t);
+    for (const c of s.camera) if (c.t > 0) add(c.t);
+    for (const b of s.blocks) {
+      add(b.t);
+      for (const it of b.items) add(it.t);
+      for (const it of b.items) if (it.done !== undefined) add(it.done);
+      for (const h of b.highlight) add(h.t);
+      if (b.type === 'bigNumber' || b.type === 'timer') add(b.t + b.dur);
+    }
+    for (const a of s.actors) for (const k of a.track) if (k.t > 0 && (k.emotion || k.pose || k.mark || k.pop || k.x !== undefined)) add(k.t);
+    for (const p of s.props) if (p.appear.t > 0) add(p.appear.t);
+    for (const c of s.captions) add(c.t);
+    for (const e of s.effects) add(e.t);
+    for (const sc of s.screens) {
+      add(sc.t);
+      for (const it of sc.items) add(it.t);
+    }
+    st += s.duration;
+  }
+  ts.push(st);
+  return [...new Set(ts.map((x) => Math.round(x * 100) / 100))].sort((a, b) => a - b);
+}
 
 /**
  * В роликах не упоминаются название продукта, цена, покупка и платное обучение
@@ -43,7 +82,8 @@ export function checkEpisode(data: unknown): EpisodeCheck {
   const errors: string[] = [];
   const warnings: string[] = [];
   const dur = episodeDurationSec(ep);
-  if (dur < DURATION_RANGE.min || dur > DURATION_RANGE.max) errors.push(`длительность ${dur} с вне диапазона ${DURATION_RANGE.min}–${DURATION_RANGE.max} с`);
+  const range = durationRange(ep);
+  if (dur < range.min || dur > range.max + 0.01) errors.push(`длительность ${Math.round(dur * 10) / 10} с вне диапазона ${range.min}–${range.max} с`);
   if (!ep.cast.some((c) => c.character === 'gennady')) errors.push('в эпизоде нет Геннадия — главного героя');
   // Геннадий в кадре в первые N секунд (хук)
   const within = ep.strategy.gennadyWithinSec;
@@ -65,6 +105,7 @@ export function checkEpisode(data: unknown): EpisodeCheck {
       ...s.captions.map((c) => c.text),
       ...s.props.map((p) => p.params.text ?? ''),
       ...s.screens.flatMap((sc) => [sc.header ?? '', ...sc.items.flatMap((i) => [i.text, i.from ?? ''])]),
+      ...s.blocks.flatMap((b) => [b.title ?? '', b.text ?? '', b.prefix, b.suffix, ...b.items.flatMap((i) => [i.label ?? '', i.text ?? ''])]),
     ]),
     ...Object.values(ep.cta.overrides).map((o) => o?.text ?? ''),
   ];
@@ -78,13 +119,33 @@ export function checkEpisode(data: unknown): EpisodeCheck {
   }
 
   ep.scenes.forEach((s) => {
-    for (const l of s.lines) {
+    for (const l of ep.subtitles.style === 'expert' ? [] : s.lines) {
       const lines = subtitleLines(l.text);
       if (lines.length > SUBTITLE.maxLines) errors.push(`${s.id}: субтитр «${l.text.slice(0, 24)}…» занимает ${lines.length} строк (максимум ${SUBTITLE.maxLines})`);
       if (lines.some((x) => [...x].length > SUBTITLE.maxChars + 4)) errors.push(`${s.id}: слишком длинное слово в субтитре «${l.text.slice(0, 24)}…»`);
       if (subtitlePlacement(ep, s, l).covers) errors.push(`${s.id}: субтитр «${l.text.slice(0, 24)}…» закрывает лицо персонажа и снизу, и сверху — измените кадр`);
       const cps = [...l.text].length / l.d;
       if (cps > MAX_CPS) warnings.push(`${s.id}: реплика читается быстро (${cps.toFixed(1)} симв./с > ${MAX_CPS})`);
+    }
+    if (ep.subtitles.style === 'expert') {
+      for (const l of s.lines) {
+        const ps = linePhrases(l);
+        ps.forEach((p, i) => {
+          const from = l.t + p.at;
+          const to = i + 1 < ps.length ? l.t + ps[i + 1]!.at : l.t + l.d;
+          if (phraseLines(p.text).length > EXPERT_SUB.maxLines) errors.push(`${s.id}: фраза субтитра «${p.text.slice(0, 24)}…» длиннее ${EXPERT_SUB.maxLines} строк`);
+          if (s.blocks.some((b) => b.hideSubtitles && blockActive(b, from + 0.05, s.duration))) return;
+          if (expertPlacement(ep, s, p.text, from, to, l.actor !== (ep.narrator ?? 'gennady')).covers) errors.push(`${s.id}: фраза «${p.text.slice(0, 24)}…» закрывает лицо или графику в любой позиции`);
+          // заголовок не дублирует субтитр без необходимости
+          const norm = (x: string) => x.toLowerCase().replace(/[^а-яёa-z0-9 ]/g, '').trim();
+          const dup = s.blocks.find((b) => b.type === 'headline' && b.text && !b.hideSubtitles && blockActive(b, from + 0.05, s.duration) && norm(b.text) === norm(p.text));
+          if (dup) warnings.push(`${s.id}: заголовок «${dup.text!.slice(0, 24)}» дублирует субтитр — включите hideSubtitles`);
+        });
+      }
+      for (const b of s.blocks) {
+        if (b.type === 'note' || b.type === 'stamp') continue;
+        if (b.x - b.w / 2 < 30 || b.x + b.w / 2 > 1050 || b.y - b.h / 2 < 150 || b.y + b.h / 2 > SAFE.bottom + 20) errors.push(`${s.id}: блок ${b.id} выходит за безопасную зону кадра`);
+      }
     }
     const sorted = [...s.lines].sort((a, b) => a.t - b.t);
     for (let i = 1; i < sorted.length; i++) if (sorted[i]!.t < sorted[i - 1]!.t + sorted[i - 1]!.d - 0.01) errors.push(`${s.id}: реплики перекрываются по времени`);
@@ -102,6 +163,24 @@ export function checkEpisode(data: unknown): EpisodeCheck {
       for (const k of a.track) if (k.scale !== undefined && k.scale * 1030 > 1500) warnings.push(`${s.id}: ${spec.name} слишком крупный (scale ${k.scale})`);
     }
   });
+  if (ep.kind === 'expert') {
+    const acc = accentTimes(ep);
+    let worst = 0;
+    let at = 0;
+    for (let i = 1; i < acc.length; i++) if (acc[i]! - acc[i - 1]! > worst) [worst, at] = [acc[i]! - acc[i - 1]!, acc[i - 1]!];
+    if (worst > MAX_ACCENT_GAP.error) errors.push(`статичный кадр ${worst.toFixed(1)} с с ${at.toFixed(1)} с — нужен визуальный акцент каждые 1,5–3 с`);
+    else if (worst > MAX_ACCENT_GAP.warn) warnings.push(`промежуток без акцента ${worst.toFixed(1)} с с ${at.toFixed(1)} с`);
+    const total = ep.scenes.reduce((a, s) => a + s.duration, 0);
+    const story = ep.scenes.filter((s) => s.mode === 'story').reduce((a, s) => a + s.duration, 0);
+    if (story / total > 0.4) errors.push(`сюжетные сценки занимают ${Math.round((story / total) * 100)} % — ориентир 20–30 %`);
+    const modes = new Set(ep.scenes.map((s) => s.mode).filter(Boolean));
+    if (modes.size < 4) errors.push(`режимов визуализации ${modes.size} — нужно не меньше 4`);
+    const gIds = ep.cast.filter((c) => c.character === 'gennady').map((c) => c.id);
+    if (!ep.scenes.some((s) => !s.actors.some((a) => gIds.includes(a.ref)))) warnings.push('Геннадий ни разу не исчезает из кадра');
+    let switches = 0;
+    for (let i = 1; i < ep.scenes.length; i++) if (isDarkScene(ep.scenes[i]!) !== isDarkScene(ep.scenes[i - 1]!)) switches++;
+    if (switches < 2) warnings.push('светлые и тёмные фоны почти не чередуются');
+  }
   return {
     ok: errors.length === 0,
     errors,

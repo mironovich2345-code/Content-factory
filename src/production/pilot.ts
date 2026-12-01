@@ -5,6 +5,7 @@ import { cgroupMemory, cgroupOomKills } from '../core/sysmon.js';
 import { createApp } from '../server/app.js';
 import { MockTelegram, UpdateFactory } from '../bot/mockTransport.js';
 import { MENU } from '../bot/handlers.js';
+import { READY_SCRIPTS } from '../bot/catalog.js';
 import { startBot } from '../bot/runner.js';
 import { fakeProblems, fakeStoryboard } from '../editorial/fixtures.js';
 import { validateScript } from '../editorial/library.js';
@@ -21,6 +22,9 @@ import { FakeTtsTransport } from './fakeTts.js';
  * «Утвердить» → «Запустить за ≈ X ₽» → один мультфильм со звуком, как это сделает владелец в Telegram.
  */
 const REFERENCE = process.argv.includes('reference');
+// эталон: `pilot.js reference [id]` (по умолчанию — первый готовый сценарий в меню)
+const REF_ID = process.argv[process.argv.indexOf('reference') + 1] ?? READY_SCRIPTS[0]!.id;
+const REF_TITLE = READY_SCRIPTS.find((r) => r.id === REF_ID)?.title ?? 'Срочно. 23:47';
 const EXPECTED = REFERENCE ? 1 : 4;
 const OWNER = 700000001;
 Object.assign(process.env, {
@@ -78,8 +82,8 @@ const mem = setInterval(() => {
 
 if (REFERENCE) {
   tg.pushUpdates([u.text(MENU.create)]);
-  await waitFor(() => tg.calls.some((c) => JSON.stringify(c.params).includes('Срочно. 23:47')), 30_000);
-  const create = lastButton('Срочно. 23:47');
+  await waitFor(() => tg.calls.some((c) => JSON.stringify(c.params).includes(REF_TITLE)), 30_000);
+  const create = lastButton(REF_TITLE);
   tg.pushUpdates([u.click(create.data, create.msgId)]);
   await waitFor(() => tg.calls.some((c) => JSON.stringify(c.params).includes('Утвердить')), 30_000);
   const approve = lastButton('Утвердить');

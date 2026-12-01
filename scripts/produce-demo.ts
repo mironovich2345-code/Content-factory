@@ -8,6 +8,8 @@ import { loadEpisode } from '../src/bot/catalog.js';
 import { renderPlanFor } from '../src/bot/renderPlan.js';
 import { probeVideo } from '../src/bot/compare.js';
 import { FakeTtsTransport } from '../src/production/fakeTts.js';
+import { EspeakTtsTransport } from '../src/production/espeakTts.js';
+import { voicingForecast } from '../src/production/voicing.js';
 import { produceVoiced } from '../src/production/produce.js';
 import { renderEpisodeIsolated } from '../src/video/renderRunner.js';
 
@@ -28,7 +30,11 @@ const env = parseEnv({
   RENDER_CONCURRENCY: process.env.RENDER_CONCURRENCY ?? '1',
 });
 const ledger = Ledger.inDataDir(dataDir);
-const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), new FakeTtsTransport());
+// DEMO_TTS=espeak — локальный открытый синтез (настоящие слова, робоголос) для проверки синхронизации; иначе тестовый тон
+const transport = process.env.DEMO_TTS === 'espeak' ? new EspeakTtsTransport() : new FakeTtsTransport();
+const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), transport);
+const forecast = voicingForecast(env, loadEpisode(id), speechkit);
+console.log(`[прогноз] запросов SpeechKit: ${forecast.requests}, реплик: ${forecast.lines}, ≈ ${forecast.rub.toFixed(2)} ₽`);
 const started = Date.now();
 const r = await produceVoiced({
   env,
@@ -38,7 +44,7 @@ const r = await produceVoiced({
   workDir: path.join(out, 'work', id),
   dataDir,
   speechkit,
-  budget: { remainingRub: () => 5, spend: async () => {} },
+  budget: { remainingRub: () => 10, spend: async () => {} },
   onStage: (s) => console.log(`[этап] ${s}`),
   onLine: (i, n, l) => console.log(`[озвучка] ${i}/${n} ${l.character}: ${l.durationSec} с${l.cached ? ' (кеш)' : ''}`),
   renderVideo: async (episode, envelope, file) => {
@@ -53,7 +59,10 @@ const summary = {
   totalSec: Math.round((Date.now() - started) / 1000),
   durationSec: r.durationSec,
   meta,
-  lines: r.lines.map((l) => ({ character: l.character, text: l.text, sec: l.durationSec, cached: l.cached, rub: l.costRub })),
+  transport: transport.name,
+  forecast,
+  tempo: r.tempo,
+  lines: r.lines.map((l) => ({ character: l.character, text: l.text, sec: l.durationSec, cached: l.cached, rub: l.costRub, chunk: l.chunk, align: l.align, phrases: l.phrases })),
   scenes: r.episode.scenes.map((s) => ({ id: s.id, duration: s.duration, lines: s.lines.map((l) => [l.t, l.d, l.text]), screens: s.screens.map((x) => ({ t: x.t, d: x.d, items: x.items.map((i) => i.t) })) })),
   timeline: r.timeline.map((t) => ({ scene: t.scene, line: t.line, start: t.startSec, dur: t.durationSec })),
   sfx: r.sfx,
@@ -62,4 +71,4 @@ const summary = {
   ledger: ledger.readAll().filter((e) => e.provider === 'yandex-speechkit').map((e) => ({ status: e.status, rub: e.estimatedCostRub, video: e.videoId })),
 };
 writeFileSync(path.join(out, `${id}-summary.json`), JSON.stringify(summary, null, 2));
-console.log(JSON.stringify({ totalSec: summary.totalSec, durationSec: r.durationSec, meta, audio: r.audio, costRub: r.costRub, lines: r.lines.length, sfx: r.sfx.length }, null, 2));
+console.log(JSON.stringify({ tempo: r.tempo, totalSec: summary.totalSec, durationSec: r.durationSec, meta, audio: r.audio, costRub: r.costRub, lines: r.lines.length, sfx: r.sfx.length }, null, 2));
