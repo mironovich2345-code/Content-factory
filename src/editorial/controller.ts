@@ -22,6 +22,8 @@ import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
 import { BudgetCeilingError, BudgetMeter, newJobBudget, remainingRub } from './meter.js';
 import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
 import { modelFor } from '../adapters/openaiModels.js';
+import { qcForecast } from '../qc/providers.js';
+import { episodeDurationSec } from '../video/engine/schema.js';
 
 /**
  * Редакция CF-03.2 в Telegram: недельное исследование, пул проблем, библиотека сценариев, утреннее согласование.
@@ -311,13 +313,19 @@ export class EditorialController {
     let total = 0;
     let lines = 0;
     let cached = 0;
+    let qcTotal = 0;
+    const qcUnknown = new Set<string>();
     for (const pid of projectIds) {
       const p = st.projects[pid];
       if (!p) continue;
       const ver = p.versions.find((v) => v.v === (p.approvedVersion ?? p.currentVersion)) ?? p.versions.at(-1)!;
       const f = voicingForecast(this.env, ver.episode, this.d.speechkit);
-      params[`f_${pid}`] = Math.round(f.rub * 100) / 100;
-      total += f.rub;
+      // автопроверка (CF-03.4): платная часть входит в потолок задачи; неизвестная цена — эта часть не запустится
+      const qc = qcForecast(this.env, episodeDurationSec(ver.episode));
+      params[`f_${pid}`] = Math.round((f.rub + qc.rub) * 100) / 100;
+      total += f.rub + qc.rub;
+      qcTotal += qc.rub;
+      if (qc.unknown.length) qcUnknown.add(qc.unknown.join(', '));
       lines += f.lines;
       cached += f.cachedLines;
       rows.push(`• ${esc(p.title)} — ${f.lines} реплик${f.requests < f.lines ? ` связной речью в ${f.requests} запрос${f.requests === 1 ? '' : f.requests < 5 ? 'а' : 'ов'}` : ''}${f.cachedLines ? `, из кеша ${f.cachedLines}` : ''}: ≈ ${rub(f.rub)}`);
@@ -349,7 +357,8 @@ export class EditorialController {
               `🎙 <b>Производство ${projectIds.length} мультфильм${projectIds.length === 1 ? 'а' : 'ов'} со звуком</b>`,
               ...rows,
               '',
-              `Озвучка SpeechKit (Василий, LiveTTS): ${lines} реплик, из кеша ${cached} — ≈ ${rub(total)}`,
+              `Озвучка SpeechKit (Василий, LiveTTS): ${lines} реплик, из кеша ${cached} — ≈ ${rub(total - qcTotal)}`,
+              this.env.QC_ENABLED ? (this.env.QC_AI_ENABLED ? `Автопроверка качества: бесплатные проверки + ИИ ≈ ${rub(qcTotal)} (потолок ${this.env.QC_BUDGET_RUB} ₽ на ролик)${qcUnknown.size ? `; цена неизвестна (${esc([...qcUnknown].join('; '))}) — эта часть не запустится` : ''}` : 'Автопроверка качества: бесплатные проверки (FFmpeg, звук, OCR), 0 ₽; ИИ-проверки выключены.') : '',
               'Рендер, эффекты, музыка и сведение — на нашем сервере, 0 ₽ API. Немой предварительный ролик не создаётся.',
               `Лимиты: ${this.env.BUDGET_PER_OPERATION_RUB} ₽ / запрос, ${this.env.BUDGET_DAILY_RUB} ₽ / день, ${this.env.BUDGET_MONTHLY_RUB} ₽ / месяц.`,
               block ? `Причина блокировки: ${esc(block)}` : '',

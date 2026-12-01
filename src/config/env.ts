@@ -124,6 +124,29 @@ export const EnvSchema = z.object({
   OPENAI_MODEL_RESEARCH: optionalSecret,
   OPENAI_MODEL_SCRIPTS: optionalSecret,
   OPENAI_MODEL_QC: optionalSecret,
+  /**
+   * CF-03.4 — ИИ-контроль качества. Бесплатные проверки (FFmpeg, звук, OCR) выполняются всегда при QC_ENABLED.
+   * Платные ИИ-проверки (кадры, распознавание речи) — только при QC_AI_ENABLED=true, известной цене и подтверждённой
+   * поддержке изображений моделью (QC_VISION_CONFIRMED=true). Неизвестная цена не считается нулевой.
+   */
+  QC_ENABLED: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim().toLowerCase() !== 'false'),
+  QC_AI_ENABLED: boolFlag,
+  QC_VISION_CONFIRMED: boolFlag,
+  /** Входных токенов на одно изображение кадра (detail=low) по тарифам выбранной модели; не задано — цена неизвестна. */
+  QC_IMAGE_INPUT_TOKENS: optionalNum,
+  QC_FRAMES_MAX: num(24),
+  /** Распознавание речи: none — не подключено; openai — /v1/audio/transcriptions (модель QC_ASR_MODEL). */
+  QC_ASR_PROVIDER: z.enum(['none', 'openai']).default('none'),
+  QC_ASR_MODEL: optionalSecret,
+  /** Цена распознавания речи, $ за минуту аудио; не задано — цена неизвестна. */
+  QC_ASR_USD_PER_MIN: optionalNum,
+  /** Целевой бюджет ИИ-проверки одного ролика, ₽ (ориентир; превышение блокирует ИИ-часть). */
+  QC_BUDGET_RUB: num(1),
+  /** Автоматический цикл доработки по замечаниям — архитектурно предусмотрен, выключен до согласования. */
+  QC_AUTO_REWORK: boolFlag,
   /** Переопределение тарифов: "gpt-6-luna=0.10/0.50;model=in/out" ($ за 1 млн токенов). */
   OPENAI_PRICES: optionalSecret,
   /** reasoning.effort для моделей с рассуждением (minimal | low | medium | high). Пусто — не передаётся. */

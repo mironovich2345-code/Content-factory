@@ -1,3 +1,4 @@
+import type { QcSummary } from '../qc/summary.js';
 import type { EpisodeT } from '../video/engine/schema.js';
 import type { EditorialState, PendingEditorialInput } from '../editorial/types.js';
 import type { Delivery } from './delivery.js';
@@ -97,6 +98,8 @@ export interface VideoInfo {
     music: boolean;
     fakeTts?: boolean;
   };
+  /** Автопроверка качества (CF-03.4): краткая сводка; полный отчёт — qc.reportFile на Volume. */
+  qc?: QcSummary;
 }
 
 export interface RenderStats {

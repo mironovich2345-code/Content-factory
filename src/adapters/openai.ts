@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { Env } from '../config/env.js';
 import { BudgetGuard } from '../core/budget.js';
 import { stableHash } from '../core/cache.js';
@@ -6,7 +8,7 @@ import { modelFor, modelProblem, type ModelTask, priceFor } from './openaiModels
 import { httpJson } from '../core/http.js';
 import type { Ledger } from '../core/ledger.js';
 import { registerSecret } from '../core/redact.js';
-import { actualOpenAiRub, estimateOpenAiRub } from './pricing.js';
+import { actualOpenAiRub, estimateAsrRub, estimateOpenAiRub, estimateVisionRub } from './pricing.js';
 import { errorResult } from './diagnostics.js';
 import { type CheckResult, result } from './types.js';
 
@@ -31,6 +33,11 @@ export interface GenerateOptions {
   operation?: string;
   /** Задача — определяет модель (OPENAI_MODEL_RESEARCH / _SCRIPTS / _QC). Переключения на другую модель нет. */
   task?: ModelTask;
+  /**
+   * CF-03.4: изображения (data URL JPEG) — кадры для визуальной проверки. Передаются как input_image (detail=low).
+   * Поддержку изображений выбранной моделью подтверждает владелец (QC_VISION_CONFIRMED) до включения.
+   */
+  images?: string[];
 }
 
 interface ResponsesApiResult {
@@ -73,11 +80,14 @@ export class OpenAiAdapter {
     const banned = modelProblem(model);
     if (banned) throw new CfError(`модель ${model}: ${banned}`, 'MODEL_DISALLOWED');
     const maxOut = opts.maxOutputTokens ?? this.env.OPENAI_MAX_OUTPUT_TOKENS;
-    const estimate = estimateOpenAiRub(this.env, opts.instructions + opts.input, maxOut, model);
+    const images = opts.images ?? [];
+    const estimate = images.length ? estimateVisionRub(this.env, opts.instructions + opts.input, images.length, maxOut, model) : estimateOpenAiRub(this.env, opts.instructions + opts.input, maxOut, model);
     const body: Record<string, unknown> = {
       model,
       instructions: opts.instructions,
-      input: opts.input,
+      input: images.length
+        ? [{ role: 'user', content: [{ type: 'input_text', text: opts.input }, ...images.map((url) => ({ type: 'input_image', image_url: url, detail: 'low' }))] }]
+        : opts.input,
       max_output_tokens: maxOut,
       store: false,
     };
@@ -123,6 +133,43 @@ export class OpenAiAdapter {
       throw new CfError(`ответ OpenAI неполный (${res.data.incomplete_details?.reason ?? 'incomplete'}), оплачено ${charged.toFixed(4)} ₽`, 'OPENAI_INCOMPLETE');
     }
     return { text: extractText(res.data), costRub: charged, model };
+  }
+
+  /**
+   * CF-03.4: распознавание речи (POST /v1/audio/transcriptions, verbose_json с таймкодами слов).
+   * Модель — QC_ASR_MODEL, цена — QC_ASR_USD_PER_MIN за минуту; через BudgetGuard: резерв, журнал, защита от
+   * повторной оплаты того же файла. Это транскрипция, а не оценка интонаций.
+   */
+  async transcribe(o: { file: string; seconds: number; language?: string; allowPaid: boolean; videoId?: string; idempotencyKey: string }): Promise<{ text: string; words: { word: string; start: number; end: number }[]; costRub: number; model: string }> {
+    const key = this.key();
+    const model = this.env.QC_ASR_MODEL;
+    if (!model) throw new MissingConfigError(['QC_ASR_MODEL']);
+    const estimate = estimateAsrRub(this.env, o.seconds);
+    const reservation = await this.guard.reserve({ provider: 'openai', operation: 'audio.transcriptions', estimatedCostRub: estimate, explicitApproval: o.allowPaid, idempotencyKey: o.idempotencyKey, videoId: o.videoId });
+    let data: { text: string; words?: { word: string; start: number; end: number }[] };
+    try {
+      const form = new FormData();
+      form.append('model', model);
+      form.append('language', o.language ?? 'ru');
+      form.append('response_format', 'verbose_json');
+      form.append('timestamp_granularities[]', 'word');
+      form.append('file', new Blob([readFileSync(o.file)], { type: 'audio/mpeg' }), path.basename(o.file));
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), this.env.OPENAI_TIMEOUT_MS);
+      try {
+        const res = await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal: ctl.signal });
+        const text = await res.text();
+        if (!res.ok) throw new CfError(`openai.transcriptions HTTP ${res.status}: ${text.slice(0, 300)}`, 'OPENAI_HTTP');
+        data = JSON.parse(text) as typeof data;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (e) {
+      reservation.fail(e);
+      throw e;
+    }
+    const charged = reservation.settle(estimate, undefined, `model ${model}, ${Math.ceil(o.seconds)} с`);
+    return { text: data.text, words: data.words ?? [], costRub: charged, model };
   }
 
   async check(): Promise<CheckResult> {
