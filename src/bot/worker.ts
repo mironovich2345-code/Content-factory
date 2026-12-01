@@ -272,7 +272,8 @@ export class RenderWorker {
           episode: j.episode,
           projectId: j.projectId,
           out,
-          workDir: path.join(workDir, 'voiced'),
+          // отдельно от каталога сегментов: рендер удаляет свой каталог после склейки
+          workDir: path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-audio`),
           dataDir: this.d.env.CF_DATA_DIR,
           speechkit: this.d.speechkit,
           budget: {

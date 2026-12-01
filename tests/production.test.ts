@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
@@ -220,8 +220,10 @@ function botSetup() {
   const tts = new FakeTtsTransport();
   const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), tts);
   let renders = 0;
-  const render: RenderFn = async ({ episode, out }) => {
+  const render: RenderFn = async ({ episode, out, workDir }) => {
     renders++;
+    // как настоящий рендер: рабочий каталог сегментов удаляется после склейки
+    rmSync(workDir, { recursive: true, force: true });
     const sec = episode.scenes.reduce((a, s) => a + s.duration, 0) + (episode.cta.enabled ? episode.cta.duration : 0);
     fakeVideo(out, sec);
     return { file: out, ms: 10, frames: Math.round(sec * 30), segments: 1, reusedSegments: 0, peakGroupRss: 0, peakCgroupUsage: 0, peakCgroupWorkingSet: 0, leftoverProcesses: 0, bundleMs: 0, browserMs: 0 } satisfies RenderOutcome;
