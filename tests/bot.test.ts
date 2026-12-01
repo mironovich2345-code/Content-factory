@@ -10,6 +10,8 @@ import { BotStore, episodeHash } from '../src/bot/store.js';
 import { Messenger, splitMessage } from '../src/bot/telegram.js';
 import { MAX_RESTART_RESUMES } from '../src/bot/types.js';
 import { type RenderOutcome, RenderFailure } from '../src/video/renderRunner.js';
+import { DeliveryWorker } from '../src/bot/delivery.js';
+import { TelegramUploadError } from '../src/bot/telegram.js';
 import { type RenderFn, RenderWorker } from '../src/bot/worker.js';
 import { FAKE, testEnv } from './helpers.js';
 
@@ -29,6 +31,7 @@ function setup(overrides: Record<string, string> = {}, render?: RenderFn) {
   let renders = 0;
   const fakeRender: RenderFn = async ({ out, onEvent }) => {
     renders++;
+    await new Promise((r) => setTimeout(r, 5)); // настоящий рендер асинхронный
     onEvent({ type: 'stage', stage: 'bundle', detail: 'готовая сборка из образа' });
     onEvent({ type: 'stage', stage: 'browser' });
     onEvent({ type: 'progress', rendered: 600, encoded: 590, total: 1185 });
@@ -38,10 +41,18 @@ function setup(overrides: Record<string, string> = {}, render?: RenderFn) {
     onEvent({ type: 'stage', stage: 'encoding' });
     return fakeOutcome(out);
   };
-  const app = new BotApp({ env, store, messenger, ledger, onJobQueued: () => void worker.wake() });
-  const worker = new RenderWorker({ env, store, messenger, app, render: render ?? fakeRender, ownerChatId: OWNER, progressIntervalMs: 0, deliveryBackoffMs: [0, 0, 0] });
+  const deps: ConstructorParameters<typeof BotApp>[0] = { env, store, messenger, ledger, onJobQueued: () => void worker.wake() };
+  const app = new BotApp(deps);
+  const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId: OWNER, backoffMs: [0, 0, 0] });
+  deps.delivery = delivery;
+  const worker = new RenderWorker({ env, store, messenger, app, delivery, render: render ?? fakeRender, ownerChatId: OWNER, progressIntervalMs: 0 });
   const u = new UpdateFactory(OWNER);
-  return { env, tg, store, app, worker, u, renders: () => renders };
+  const drain = async () => {
+    await worker.drain();
+    await delivery.drain();
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  return { env, tg, store, app, worker, delivery, drain, u, renders: () => renders };
 }
 
 const lastKeyboard = (tg: MockTelegram) => {
@@ -167,7 +178,7 @@ describe('бот: идемпотентность и устаревшие кно�
     const b = button(s.tg, 'Утвердить');
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
-    await s.worker.drain();
+    await s.drain();
     const st = s.store.snapshot();
     expect(Object.values(st.jobs)).toHaveLength(1);
     expect(s.renders()).toBe(1);
@@ -218,7 +229,7 @@ describe('бот: сквозной цикл без платных API (mock ре
     const p = await createProject(s);
     const b = button(s.tg, 'Утвердить');
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
-    await s.worker.drain();
+    await s.drain();
     const video = s.tg.calls.find((c) => c.method === 'sendVideo')!;
     expect(video.params.chat_id).toBe(String(OWNER));
     expect(String(video.params.caption)).toContain('API 0 ₽');
@@ -258,7 +269,7 @@ describe('бот: сквозной цикл без платных API (mock ре
     const p = await createProject(s);
     const b = button(s.tg, 'Утвердить');
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
-    await s.worker.drain();
+    await s.drain();
     expect(n).toBe(1);
     const st = s.store.snapshot();
     expect(st.projects[p.id]!.status).toBe('needs_attention');
@@ -280,7 +291,7 @@ describe('бот: сквозной цикл без платных API (mock ре
     const rr = button(s.tg, 'Повторить рендер');
     await s.app.handleUpdate(s.u.click(rr.data, rr.msgId));
     await s.app.handleUpdate(s.u.click(rr.data, rr.msgId));
-    await s.worker.drain();
+    await s.drain();
     const fin = s.store.snapshot();
     expect(n).toBe(2);
     expect(Object.keys(fin.projects)).toHaveLength(1);
@@ -291,6 +302,7 @@ describe('бот: сквозной цикл без платных API (mock ре
 
   it('сегментный рендер: этап «Рендер кадров» не отмечается выполненным до конца', async () => {
     const s = setup({}, async ({ out, onEvent }) => {
+      await new Promise((r) => setTimeout(r, 5));
       const seg = (index: number) => ({ index, count: 2 });
       for (const st of ['prepare', 'bundle', 'browser', 'frames'] as const) onEvent({ type: 'stage', stage: st, segment: seg(1) });
       onEvent({ type: 'progress', rendered: 300, encoded: 300, total: 600, segment: seg(1) });
@@ -303,7 +315,7 @@ describe('бот: сквозной цикл без платных API (mock ре
     await createProject(s);
     const b = button(s.tg, 'Утвердить');
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
-    await s.worker.drain();
+    await s.drain();
     const edits = s.tg.calls.filter((c) => c.method === 'editMessageText').map((c) => String(c.params.text));
     const mid = edits.find((t) => t.includes('450 / 600'))!;
     expect(mid).toContain('⏳ Рендер кадров: 450 / 600 (75%) · сегмент 2/2');
@@ -315,48 +327,54 @@ describe('бот: сквозной цикл без платных API (mock ре
     await createProject(s);
     const b = button(s.tg, 'Утвердить');
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
-    await s.worker.drain();
+    await s.drain();
     const edits = s.tg.calls.filter((c) => c.method === 'editMessageText').map((c) => String(c.params.text));
     expect(edits.some((t) => t.includes('✅ Сборка Remotion — готовая сборка из образа') && t.includes('Рендер кадров: 600 / 1185 (50%)'))).toBe(true);
     expect(edits.some((t) => t.includes('Проверка видео'))).toBe(true);
     expect(edits.at(-1)).toContain('завершён');
   });
 
-  it('сбой отправки готового видео: повтор отправки без повторного рендера', async () => {
+  it('отказ Telegram (4xx): повтор отправки без повторного рендера', async () => {
     const s = setup();
     let failures = 2;
     const orig = s.tg.upload.bind(s.tg);
     s.tg.upload = async (req) => {
-      if (failures-- > 0) throw new Error('telegram.sendVideo: сетевая ошибка (fetch failed)');
+      if (failures-- > 0) throw new TelegramUploadError('telegram.sendVideo: Too Many Requests (HTTP 429)', 'definite', { method: req.method, bytes: 10, ms: 5, timeoutMs: 600000, status: 429 });
       return orig(req);
     };
     const p = await createProject(s);
     const b = button(s.tg, 'Утвердить');
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
-    await s.worker.drain();
+    await s.drain();
     const v = s.store.snapshot().projects[p.id]!.video!;
     expect(s.renders()).toBe(1);
     expect(v.delivered).toBe(true);
-    expect(v.deliveryAttempts).toBe(3);
-    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(1);
+    const dl = Object.values(s.store.snapshot().deliveries!)[0]!;
+    expect(dl.attempts).toBe(3);
+    // после двух отказов — резервная отправка документом
+    expect(dl.method).toBe('document');
+    expect(s.tg.calls.filter((c) => c.method === 'sendDocument')).toHaveLength(1);
   });
 
-  it('видео не доставлено после всех попыток → повторная доставка позже, без перерендера', async () => {
+  it('неизвестный исход (тайм-аут): нет автоповтора, кнопка «Получить готовое видео», повтор без рендера', async () => {
     const s = setup();
     let down = true;
     const orig = s.tg.upload.bind(s.tg);
     s.tg.upload = async (req) => {
-      if (down) throw new Error('fetch failed');
+      if (down) throw new TelegramUploadError('telegram.sendVideo: тайм-аут 600 с (AbortError)', 'uncertain', { method: req.method, bytes: 11e6, ms: 600000, timeoutMs: 600000, errorName: 'AbortError', code: 'ABORT_TIMEOUT' });
       return orig(req);
     };
     const p = await createProject(s);
     const b = button(s.tg, 'Утвердить');
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
-    await s.worker.drain();
+    await s.drain();
     expect(s.store.snapshot().projects[p.id]!.video!.delivered).toBe(false);
-    expect(texts(s.tg).at(-1)).toContain('Telegram не принял файл');
+    expect(Object.values(s.store.snapshot().deliveries!)[0]!.status).toBe('unknown');
+    expect(texts(s.tg).at(-1)).toMatch(/результат отправки неизвестен.*Получить готовое видео/s);
     down = false;
-    await s.worker.deliverPending();
+    const g = button(s.tg, 'Получить готовое видео');
+    await s.app.handleUpdate(s.u.click(g.data, g.msgId));
+    await s.drain();
     expect(s.store.snapshot().projects[p.id]!.video!.delivered).toBe(true);
     expect(s.renders()).toBe(1);
   });
@@ -390,7 +408,7 @@ describe('бот: сквозной цикл без платных API (mock ре
     await s2.app.handleUpdate(s2.u.click(open.data, open.msgId));
     const rr = button(s2.tg, 'Повторить рендер');
     await s2.app.handleUpdate(s2.u.click(rr.data, rr.msgId));
-    await s2.worker.drain();
+    await s2.drain();
     const st = s2.store.snapshot();
     expect(Object.keys(st.projects)).toEqual([ids.pid]);
     expect(st.projects[ids.pid]!.status).toBe('rendered');

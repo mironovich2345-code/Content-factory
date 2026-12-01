@@ -1,5 +1,6 @@
 import type { EpisodeT } from '../video/engine/schema.js';
 import type { EditorialState, PendingEditorialInput } from '../editorial/types.js';
+import type { Delivery } from './delivery.js';
 
 /**
  * Модель данных бота (CF-03.1). Всё хранится одним JSON-файлом на Volume (<CF_DATA_DIR>/bot/state.json),
@@ -192,6 +193,8 @@ export interface BotState {
   pending?: PendingInput | PendingEditorialInput;
   /** Редакция CF-03.2 (пул проблем, библиотека, пакеты, расписания). */
   editorial?: EditorialState;
+  /** Очередь доставки готовых видео (CF-03.2.2), отдельная от очереди производства. */
+  deliveries?: Record<string, Delivery>;
 }
 
 /**

@@ -10,6 +10,7 @@ import { BotApp } from './handlers.js';
 import { BotStore } from './store.js';
 import { esc, HttpTelegramTransport, Messenger, type TgTransport, type TgUpdate } from './telegram.js';
 import { type RenderFn, RenderWorker } from './worker.js';
+import { DeliveryWorker, recoverDeliveries } from './delivery.js';
 
 /**
  * Запуск бота в процессе сервера (long polling). Webhook и настройки бота не меняются:
@@ -78,8 +79,13 @@ export async function startBot(
   const messenger = new Messenger(env, transport);
   const ownerChatId = Number(env.TELEGRAM_OWNER_ID!.split(',')[0]!.trim());
   const editorial = await makeEditorial(env, { store, messenger, ledger, ownerChatId, log: (l) => log(`[editorial] ${l}`), onRenderQueued: () => void worker.wake() }, opts.editorialAdapters);
-  const app = new BotApp({ env, store, messenger, ledger, editorial, log: (l) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() });
-  const worker = new RenderWorker({ env, store, messenger, app, render: opts.render ?? remotionRender(env), ownerChatId, log: (l) => log(`[render] ${l}`) });
+  const appDeps = { env, store, messenger, ledger, editorial, log: (l: string) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() };
+  const app = new BotApp(appDeps);
+  // Очередь доставки отдельно от очереди производства: Telegram не задерживает рендер
+  const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId, log: (l) => log(`[delivery] ${l}`) });
+  // BotApp хранит ссылку на deps — очередь доставки подключается после создания воркера
+  (appDeps as { delivery?: DeliveryWorker }).delivery = delivery;
+  const worker = new RenderWorker({ env, store, messenger, app, delivery, render: opts.render ?? remotionRender(env), ownerChatId, log: (l) => log(`[render] ${l}`) });
 
   const rec = await store.tx((s) => store.recover(s));
   if (rec.requeued.length || rec.attention.length) {
@@ -96,6 +102,18 @@ export async function startBot(
       .catch(() => {});
   }
   void worker.wake();
+  // Доставка: отправки, прерванные перезапуском, и видео, не доставленные до появления очереди (например, p6), —
+  // «неизвестно»: автоматического повтора нет (защита от дублей), владелец получает кнопку «Получить готовое видео».
+  const unknown = await store.tx((s) => recoverDeliveries(s, new Date().toISOString(), () => ++s.seq));
+  for (const dl of unknown) {
+    const p = store.snapshot().projects[dl.projectId];
+    if (!p) continue;
+    await messenger
+      .send(ownerChatId, `📦 Видео «${esc(p.title)}» (<code>${p.id}</code>) готово и сохранено, но доставка не подтверждена. Если его нет в чате — нажмите «Получить готовое видео» (рендер не повторяется).`, { inline_keyboard: app.projectButtons(p) })
+      .catch(() => {});
+  }
+  void delivery.wake();
+  const deliveryTick = setInterval(() => void delivery.wake(), 30_000);
   // Периодическая повторная доставка готовых, но не отправленных видео (без перерендера).
   const redeliver = setInterval(() => void worker.wake(), 5 * 60_000);
   // Расписание редакции: утренний пакет, отложенные пакеты, недельное предложение, очередь платных задач редакции.
@@ -135,6 +153,8 @@ export async function startBot(
     async stop() {
       stopped = true;
       clearInterval(redeliver);
+      clearInterval(deliveryTick);
+      delivery.stop();
       clearInterval(editorialTick);
       worker.stop();
       await Promise.race([loop, sleep(1000)]);

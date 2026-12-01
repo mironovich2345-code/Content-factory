@@ -13,6 +13,7 @@ import { esc, type InlineKeyboard, Messenger, type ReplyKeyboard, splitMessage, 
 import { type BotState, type PendingInput, type Project, type ProjectStatus, STATUS_LABEL } from './types.js';
 import type { EditorialController } from '../editorial/controller.js';
 import { volumeUsage } from '../editorial/volume.js';
+import { DELIVERY_LABEL, latestDelivery } from './delivery.js';
 
 /**
  * Обработчики бота @gena_content_factory_bot (CF-03.1).
@@ -56,6 +57,8 @@ export interface BotDeps {
   onJobQueued?: () => void;
   /** Редакция CF-03.2: утренние пакеты, исследование, библиотека сценариев. */
   editorial?: EditorialController;
+  /** Очередь доставки готовых видео (CF-03.2.2). */
+  delivery?: { enqueue(projectId: string, requestedBy: 'auto' | 'owner', method?: 'video' | 'document'): Promise<{ created: boolean; reason?: string }> };
   log?: (line: string) => void;
   now?: () => Date;
 }
@@ -213,6 +216,7 @@ export class BotApp {
         case 'vf':
         case 'vd':
         case 'vs':
+        case 'vg':
           return await this.onVideoAction(q, chat, msgId, action, args);
         case 'rr':
           return await this.onRetry(q, chat, msgId, args);
@@ -349,9 +353,14 @@ export class BotApp {
       await this.d.messenger.answerCallback(q.id, 'Видео не найдено или заменено другим файлом');
       return;
     }
-    if (action === 'vd' || action === 'vs') {
-      await this.d.messenger.answerCallback(q.id, action === 'vd' ? 'Отправляю файл' : undefined);
-      await this.sendVideo(chat, snap, action === 'vd' ? 'document' : 'video');
+    if (action === 'vd' || action === 'vs' || action === 'vg') {
+      // повторная отправка уже готового MP4 через очередь доставки — рендер не запускается, обработчик не ждёт Telegram
+      if (!this.d.delivery) {
+        await this.d.messenger.answerCallback(q.id, 'Очередь доставки не запущена');
+        return;
+      }
+      const r = await this.d.delivery.enqueue(pid, 'owner', action === 'vd' ? 'document' : undefined);
+      await this.d.messenger.answerCallback(q.id, r.created ? (action === 'vd' ? 'Файл поставлен в очередь отправки' : 'Видео поставлено в очередь отправки') : `Не поставлено: ${r.reason ?? 'уже в очереди'}`);
       return;
     }
     const res = await this.d.store.tx((s) => {
@@ -446,6 +455,10 @@ export class BotApp {
       `Статус: ${STATUS_LABEL[p.status]}`,
       `Версия: v${v.v} · <code>${v.hash.slice(0, 12)}</code>${p.approvedVersion ? ` · утверждена v${p.approvedVersion}` : ''}`,
       p.video ? `Видео: <code>${p.video.sha256.slice(0, 12)}</code>, ${(p.video.bytes / 1048576).toFixed(1)} МБ, ${p.video.durationSec.toFixed(1)} с` : '',
+      p.video ? `Доставка: ${(() => {
+        const dl = latestDelivery(this.d.store.snapshot(), p);
+        return dl ? `${DELIVERY_LABEL[dl.status]}${dl.status === 'failed' || dl.status === 'unknown' ? ` (${esc((dl.lastError ?? '').slice(0, 100))})` : ''}` : p.video.delivered ? DELIVERY_LABEL.delivered : 'не отправлялось';
+      })()}` : '',
       p.video?.compare ? `Сверка с эталоном: ${p.video.compare.ok ? '✅' : '⚠️'} ${esc(p.video.compare.summary)}` : '',
       p.approvedVideoSha256 ? `Утверждено видео: <code>${p.approvedVideoSha256.slice(0, 12)}</code>` : '',
       ...this.lastDiagnosis(p.id),
@@ -509,13 +522,18 @@ export class BotApp {
             { text: '📝 Замечания', callback_data: `vf|${p.id}|${sha}|${t}` },
           ],
           [
-            { text: '▶️ Прислать видео', callback_data: `vs|${p.id}|${sha}` },
+            { text: '📥 Получить готовое видео', callback_data: `vg|${p.id}|${sha}` },
             { text: '⬇️ Скачать файлом', callback_data: `vd|${p.id}|${sha}` },
           ],
         ];
       }
-      case 'video_approved':
-        return [[{ text: '⬇️ Скачать файлом', callback_data: `vd|${p.id}|${p.video!.sha256.slice(0, 12)}` }]];
+      case 'video_approved': {
+        const sha = p.video!.sha256.slice(0, 12);
+        return [[
+          { text: '📥 Получить готовое видео', callback_data: `vg|${p.id}|${sha}` },
+          { text: '⬇️ Скачать файлом', callback_data: `vd|${p.id}|${sha}` },
+        ]];
+      }
       case 'needs_attention':
         return [[{ text: '🔁 Повторить рендер (бесплатно)', callback_data: `rr|${p.id}|${t}` }]];
       default:

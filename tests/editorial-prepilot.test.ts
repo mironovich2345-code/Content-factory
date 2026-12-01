@@ -444,7 +444,6 @@ describe('качество редакции', () => {
       messenger: s.messenger,
       app: s.app,
       ownerChatId: OWNER,
-      deliveryBackoffMs: [0],
       render: async ({ out }) => {
         // владелец правит описание прямо во время рендера
         await s.app.handleUpdate(s.u.click(`de|${sid}|y|1`, 1));

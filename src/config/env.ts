@@ -147,6 +147,8 @@ export const EnvSchema = z.object({
   INSTAGRAM_PUBLISH_ENABLED: boolFlag,
   YOUTUBE_UPLOAD_ENABLED: boolFlag,
   TELEGRAM_SEND_ENABLED: boolFlag,
+  /** Тайм-аут загрузки видео в Telegram (sendVideo / sendDocument), мс. */
+  TELEGRAM_UPLOAD_TIMEOUT_MS: num(600_000),
 
   /** Площадки, где подтверждена интеграция ChatPlace («КАК» → Direct). Пусто — CTA-воронка нигде не показывается. */
   CHATPLACE_CONFIRMED_PLATFORMS: optionalSecret,
