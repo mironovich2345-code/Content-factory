@@ -1,4 +1,4 @@
-import { CHARACTERS } from '../characters/specs.js';
+import { type CharacterSpec, headCenterOf, headTopOf, specFor } from '../characters/specs.js';
 import { sampleActor, sampleCamera } from './sample.js';
 import type { EpisodeT, SceneT } from './schema.js';
 
@@ -27,9 +27,9 @@ export function faceOnScreen(ep: EpisodeT, scene: SceneT, actorRef: string, t: n
   if (!actor) return null;
   const s = sampleActor(ep, scene, actor, t);
   if (s.opacity < 0.5) return null;
-  const spec = CHARACTERS[ep.cast.find((c) => c.id === actorRef)?.character ?? 'gennady']!;
-  const sitDrop = s.pose.sit * (spec.build.leg - 34) * 0.62;
-  const headCenter = (spec.species === 'rabbit' ? 1050 : 900) - sitDrop;
+  const spec = specFor(ep.cast.find((c) => c.id === actorRef)?.character ?? 'gennady', ep.look);
+  const sitDrop = s.pose.sit * (spec.build.leg - 34) * 0.62 * (spec.look?.bodyY ?? 1);
+  const headCenter = headCenterOf(spec) - sitDrop;
   const r0 = 200 * spec.build.headScale;
   // наклон персонажа (лежит) поворачивает вектор «ступни → голова»
   const a = (s.rotate * Math.PI) / 180;
@@ -56,9 +56,9 @@ export function facesAt(ep: EpisodeT, scene: SceneT, t: number): Circle[] {
  * Точка значка над головой («!», «z z», «…») в координатах сцены относительно ступней персонажа.
  * Значок всегда НАД головой на экране, в том числе у лежащего героя (раньше он уходил вбок — на часы у кровати).
  */
-export function markAnchor(species: string, scale: number, rotateDeg: number, sy = 1, sitDrop = 0): { x: number; y: number } {
-  const headCenter = (species === 'rabbit' ? 1050 : 900) - sitDrop;
-  const lift = (species === 'rabbit' ? 1260 : 1110) - headCenter;
+export function markAnchor(spec: CharacterSpec, scale: number, rotateDeg: number, sy = 1, sitDrop = 0): { x: number; y: number } {
+  const headCenter = headCenterOf(spec) - sitDrop;
+  const lift = headTopOf(spec) - headCenterOf(spec);
   const a = (rotateDeg * Math.PI) / 180;
   return { x: (Math.sin(a) * headCenter + 70 * Math.cos(a)) * scale, y: (-Math.cos(a) * headCenter * sy - lift) * scale };
 }

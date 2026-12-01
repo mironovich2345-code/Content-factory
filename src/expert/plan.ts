@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ICONS } from '../video/engine/schema.js';
+import { GAG_TYPES, ICONS } from '../video/engine/schema.js';
 import type { Storyboard } from '../editorial/storyboard.js';
 import { CTA_TYPES, KEYWORD_CTA_TEXT } from './cta.js';
 import { type ExpertScriptT, ExpertScript, MODES, ROLES } from './script.js';
@@ -46,6 +46,8 @@ const PlanSegment = z.object({
     cast: z.array(z.enum(STORY_CAST)).max(1),
     emotion: z.enum(EMO),
   }),
+  /** GENNADY 3.1: гипербола фрагмента (не больше одной; в ролике — 2–4). */
+  gag: z.object({ type: z.enum(GAG_TYPES), cue: z.string().min(1).max(60), text: z.string().max(24).nullable() }).nullable().optional(),
 });
 
 const PlanCta = z.object({
@@ -105,6 +107,7 @@ export const EXPERT_PLAN_JSON_SCHEMA = obj({
         cast: arr(en(STORY_CAST)),
         emotion: en(EMO),
       }),
+      gag: nobj({ type: en(GAG_TYPES), cue: str, text: nstr }),
     }),
   ),
   cta: obj({ primary: obj(ctaSchema), fallback: nobj(ctaSchema) }),
@@ -135,6 +138,13 @@ steps, checklist, aiChat (items: label «Ты» — запрос, «ИИ» — �
 comment (вопрос к зрителю по теме), save (практическая польза — сохранить на потом). Текст say — 35–110 символов,
 под тему ролика, без обещаний бесплатного. Если тема подходит для материала — primary.type=keyword и say ровно
 «${KEYWORD_CTA_TEXT}», тогда fallback — тематический subscribe/comment/save; иначе fallback=null.
+Гиперболы (gag, GENNADY 3.1) — комедийное усиление 2–4 фрагментов ролика (остальным gag=null), cue — слова фрагмента:
+giantDrop (огромный предмет падает: «отчёт», «задача»), giantStack (башня задач растёт до потолка), giantClock (часы
+бешено крутятся: время, дедлайн), inflateHead (голова раздувается от гордости или идей), shrink (Геннадий сжимается
+от неловкости), jawDrop (челюсть упала), steam (пар из ушей от злости), sweatRain (фонтан пота от стресса),
+shockLines (шок), wingedMoney (деньги улетают), brainGears (мозг кипит), weight (гиря на голову, text — «ДЕДЛАЙН»,
+«ПЛАН»), brokenLadder (карьерная лестница без ступенек, text — «КАРЬЕРА»), bigBulb (огромная лампа-идея).
+text — 1–2 слова заглавными для giantDrop, giantStack, weight, brokenLadder, иначе null. Гипербола иллюстрирует смысл речи.
 descriptions: отдельные тексты для youtube и instagram (описание по теме, полезный вывод, 3–5 хештегов вида #офис);
 призывы «КАК» в описания не пиши — их добавит система.
 Верни {"scripts": [...]} — по одному сценарию на каждую переданную проблему, в том же порядке.`;
@@ -259,7 +269,7 @@ export function planToScript(plan: ExpertPlan, id: string): ExpertScriptT {
       mode: s.mode,
       ...(s.pauseBefore ? { lines: [{ text: s.text, pauseBefore: s.pauseBefore }] } : { text: s.text }),
       accents: s.accents,
-      visual: directSegment(s, i, dark, note),
+      visual: withGag(directSegment(s, i, dark, note), s, i),
     };
   });
   const toSpec = (c: ExpertPlan['cta']['primary']) => ({ type: c.type, say: c.say, headline: c.headline.map((h) => ({ text: h.text, cue: h.cue || h.text, accent: h.accent })) });
@@ -275,6 +285,30 @@ export function planToScript(plan: ExpertPlan, id: string): ExpertScriptT {
     segments,
     cta: { primary: toSpec(plan.cta.primary), ...(plan.cta.fallback ? { fallback: toSpec(plan.cta.fallback) } : {}) },
   });
+}
+
+const OBJECT_GAGS = new Set(['giantDrop', 'giantStack', 'giantClock', 'brokenLadder']);
+
+/**
+ * GENNADY 3.1: гипербола фрагмента → гэг сцены. Предметные гэги — справа от ведущего, реакции и метафоры —
+ * над головой первого персонажа сцены. После удара «огромного предмета» следующий фрагмент входит резким переходом.
+ */
+export function withGag(visual: Record<string, unknown>, s: PlanSegmentT, i: number): Record<string, unknown> {
+  const g = s.gag;
+  if (!g) return visual;
+  const actors = (visual.actors as { ref: string; track: { x?: number }[] }[] | undefined) ?? [];
+  const lead = actors.find((a) => a.ref === G) ?? actors[0];
+  const object = OBJECT_GAGS.has(g.type);
+  if (!object && !lead) return visual;
+  const leadX = lead?.track[0]?.x ?? 300;
+  const gag = {
+    type: g.type,
+    cue: g.cue,
+    d: g.type === 'giantStack' || g.type === 'brokenLadder' ? 2.2 : 1.6,
+    ...(object ? { x: leadX < 540 ? 790 : 290, y: g.type === 'giantClock' ? 1350 : 1700, scale: g.type === 'giantClock' ? 0.7 : 0.85 } : { actor: lead!.ref }),
+    ...(g.text ? { text: g.text.toUpperCase().slice(0, 24) } : {}),
+  };
+  return { ...visual, gags: [...((visual.gags as unknown[] | undefined) ?? []), gag], ...(i > 0 && (g.type === 'giantDrop' || g.type === 'weight') && !visual.transitionIn ? { transitionIn: 'smash' } : {}) };
 }
 
 /**

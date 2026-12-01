@@ -5,7 +5,8 @@ import { modelFor } from '../adapters/openaiModels.js';
 import { isDemoOrigin } from './types.js';
 import type { TavilyResult, TavilySearchOptions } from '../adapters/tavily.js';
 import type { GenerateOptions } from '../adapters/openai.js';
-import type { EditorialState, Problem, ProblemInput } from './types.js';
+import type { AgendaInfo, EditorialState, Problem, ProblemInput } from './types.js';
+import { AGENDA_KINDS, AGENDA_QUERIES, agendaQuota, type AgendaKind, isAgendaProblem, pickWithAgenda, verifyAgenda } from './agenda.js';
 
 /**
  * Weekly Research Agent (CF-03.2).
@@ -60,6 +61,13 @@ const ProblemZ = z.object({
   humorPotential: z.number(),
   productLink: z.string().min(3).max(300),
   score: z.number(),
+  // GENNADY 3.1: «Повестка» (для обычных проблем — direction "pains", остальные поля пустые)
+  direction: z.enum(['pains', 'agenda']).default('pains'),
+  agendaKind: z.string().max(40).default(''),
+  speaker: z.string().max(120).default(''),
+  quote: z.string().max(400).default(''),
+  quoteUrl: z.string().max(500).default(''),
+  employeeAngle: z.string().max(400).default(''),
 });
 const ProblemsZ = z.object({ problems: z.array(ProblemZ).max(40) });
 
@@ -74,7 +82,7 @@ export const PROBLEMS_JSON_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'description', 'audience', 'sourceUrls', 'evidence', 'trigger', 'humorPotential', 'productLink', 'score'],
+        required: ['title', 'description', 'audience', 'sourceUrls', 'evidence', 'trigger', 'humorPotential', 'productLink', 'score', 'direction', 'agendaKind', 'speaker', 'quote', 'quoteUrl', 'employeeAngle'],
         properties: {
           title: s,
           description: s,
@@ -85,6 +93,12 @@ export const PROBLEMS_JSON_SCHEMA = {
           humorPotential: { type: 'number' },
           productLink: s,
           score: { type: 'number' },
+          direction: { type: 'string', enum: ['pains', 'agenda'] },
+          agendaKind: { type: 'string', enum: ['', ...AGENDA_KINDS] },
+          speaker: s,
+          quote: s,
+          quoteUrl: s,
+          employeeAngle: s,
         },
       },
     },
@@ -98,9 +112,22 @@ export const RESEARCH_INSTRUCTIONS = `Ты — исследователь ред
 Для каждой: название, описание, аудитория, ссылки на источники ТОЛЬКО из переданных результатов, доказательства актуальности
 (что именно говорят источники), эмоциональный триггер, потенциал для юмора 1–5, связь с навыками ИИ, оценка 0–100
 (актуальность × острота × юмор × связь с продуктом). Не выдумывай факты и ссылки. Не повторяй темы из списка уже известных.
-Не обещай сохранения работы, повышения или роста зарплаты. До 30 проблем, отсортируй по оценке.`;
+Не обещай сохранения работы, повышения или роста зарплаты. До 30 проблем, отсортируй по оценке.
+Обычные проблемы: direction="pains", agendaKind, speaker, quote, quoteUrl, employeeAngle — пустые строки.
+Отдельное направление «Повестка» (direction="agenda", до 8 тем; результаты с пометкой agenda=true):
+- agendaKind="founder_quote" — высказывание известного предпринимателя или руководителя: speaker (имя и фамилия),
+  quote — ДОСЛОВНЫЙ фрагмент из content источника (не пересказ, не перевод от себя), quoteUrl — ссылка, где он есть;
+- agendaKind="ai_news" — новость ИИ, меняющая офисную работу; agendaKind="work_case" — резонансная рабочая ситуация.
+Для каждой темы employeeAngle — что это значит для наёмного сотрудника и как ему действовать (не для инвесторов и
+владельцев бизнеса). Не высмеивай реальных людей и не приписывай им слов. Если цитаты дословно нет в источнике — не
+включай тему.`;
 
-export function researchCostEstimate(env: Env, queries = RESEARCH_QUERIES.length): { tavilyRub: number; openaiRub: number; totalRub: number } {
+/** Запросы недельного исследования: боли сотрудников + «Повестка» (если направление включено). */
+export function researchQueries(env: Env): string[] {
+  return [...RESEARCH_QUERIES, ...(env.EDITORIAL_AGENDA_SHARE > 0 ? AGENDA_QUERIES : [])];
+}
+
+export function researchCostEstimate(env: Env, queries = researchQueries(env).length): { tavilyRub: number; openaiRub: number; totalRub: number } {
   const tavilyRub = estimateTavilyRub(env, queries);
   // вход: ~5 результатов × 700 символов на запрос + инструкции
   const openaiRub = estimateOpenAiRub(env, RESEARCH_INSTRUCTIONS + 'x'.repeat(queries * 5 * 700 + 3000), env.OPENAI_RESEARCH_MAX_OUTPUT_TOKENS, modelFor(env, 'research'));
@@ -128,7 +155,7 @@ export const DUPLICATE_THRESHOLD = 0.5;
  * Добавляет найденные проблемы в пул: дубликаты объединяются (источники сливаются, оценка — максимальная),
  * в активном пуле остаётся `poolSize` лучших неиспользованных, остальные архивируются (не удаляются).
  */
-export function mergeProblems(ed: EditorialState, found: ProblemInput[], meta: { week: string; origin: Problem['origin']; now: string }, poolSize: number): { added: number; merged: number } {
+export function mergeProblems(ed: EditorialState, found: ProblemInput[], meta: { week: string; origin: Problem['origin']; now: string }, poolSize: number, agendaShare = 0): { added: number; merged: number } {
   let added = 0;
   let merged = 0;
   for (const p of found) {
@@ -155,7 +182,9 @@ export function mergeProblems(ed: EditorialState, found: ProblemInput[], meta: {
     const active = Object.values(ed.problems)
       .filter((x) => x.status === 'new' && isDemoOrigin(x) === demo)
       .sort((a, b) => b.score - a.score);
-    for (const x of active.slice(poolSize)) x.status = 'archived';
+    // резерв под «Повестку»: лучшие темы направления остаются в пуле, даже если их оценка ниже
+    const keep = new Set(pickWithAgenda(active, poolSize, agendaQuota(poolSize, agendaShare), isAgendaProblem));
+    for (const x of active) if (!keep.has(x)) x.status = 'archived';
   }
   return { added, merged };
 }
@@ -186,13 +215,14 @@ export async function runResearch(
   d: ResearchDeps,
   known: Problem[],
   today: string,
-): Promise<{ problems: ProblemInput[]; found: number; costRub: number; errors: string[]; rejected: number; stale: number }> {
+): Promise<{ problems: ProblemInput[]; found: number; costRub: number; errors: string[]; rejected: number; stale: number; agenda?: number }> {
   const errors: string[] = [];
-  const results: (TavilyResult & { query: string })[] = [];
-  for (const q of d.queries ?? RESEARCH_QUERIES) {
+  const results: (TavilyResult & { query: string; agenda: boolean })[] = [];
+  const agendaSet = new Set<string>(AGENDA_QUERIES);
+  for (const q of d.queries ?? researchQueries(d.env)) {
     try {
       const r = await d.search({ query: q, depth: 'basic', maxResults: 5, timeRange: 'week', allowPaid: true });
-      results.push(...r.map((x) => ({ ...x, query: q })));
+      results.push(...r.map((x) => ({ ...x, query: q, agenda: agendaSet.has(q) })));
     } catch (e) {
       errors.push(`Tavily «${q}»: ${(e as Error).message.slice(0, 160)}`);
       // лимит бюджета — дальше не продолжаем
@@ -209,7 +239,7 @@ export async function runResearch(
     date: today,
     knownProblems: known.map((k) => k.title),
     ownPublicationsStats: d.ownStats ?? 'данных пока нет (публикации — этап CF-05)',
-    results: unique.map((r) => ({ url: r.url, title: r.title, date: r.published_date ?? '', query: r.query, content: r.content.slice(0, 700) })),
+    results: unique.map((r) => ({ url: r.url, title: r.title, date: r.published_date ?? '', query: r.query, agenda: r.agenda, content: r.content.slice(0, 700) })),
   });
   const out = await d.generate({
     instructions: RESEARCH_INSTRUCTIONS,
@@ -223,7 +253,23 @@ export async function runResearch(
   const parsed = ProblemsZ.safeParse(safeJson(out.text));
   if (!parsed.success) throw new Error(`ответ анализа не соответствует схеме: ${parsed.error.issues[0]?.message ?? ''}`);
   const byUrl = new Map(unique.map((u) => [u.url, u]));
-  const problems: ProblemInput[] = parsed.data.problems.map((p) => ({
+  // «Повестка» проверяется кодом: проверяемый источник, дословная цитата, вывод для сотрудника
+  let agendaRejected = 0;
+  const reasons = new Map<string, number>();
+  const verified = parsed.data.problems.flatMap((p): { p: typeof p; agenda?: AgendaInfo }[] => {
+    if (p.direction !== 'agenda') return [{ p }];
+    if (d.env.EDITORIAL_AGENDA_SHARE <= 0) return [];
+    const kind = (AGENDA_KINDS as readonly string[]).includes(p.agendaKind) ? (p.agendaKind as AgendaKind) : 'work_case';
+    const v = verifyAgenda({ kind, speaker: p.speaker, quote: p.quote, quoteUrl: p.quoteUrl, employeeAngle: p.employeeAngle, sourceUrls: p.sourceUrls }, byUrl);
+    if (!v.ok) {
+      agendaRejected++;
+      reasons.set(v.reason, (reasons.get(v.reason) ?? 0) + 1);
+      return [];
+    }
+    return [{ p, agenda: v.info }];
+  });
+  if (agendaRejected) errors.push(`«Повестка»: отклонено тем ${agendaRejected} (${[...reasons].map(([r, n]) => `${r} — ${n}`).join('; ')})`);
+  const problems: ProblemInput[] = verified.map(({ p, agenda }) => ({
     title: p.title,
     description: p.description,
     audience: p.audience,
@@ -234,11 +280,12 @@ export async function runResearch(
     humorPotential: p.humorPotential,
     productLink: p.productLink,
     score: p.score,
+    ...(agenda ? { direction: 'agenda' as const, agenda } : {}),
   }));
   const withSources = problems.filter((p) => p.sources.length > 0);
   const rejected = problems.length - withSources.length;
   if (rejected) errors.push(`отброшено проблем без подтверждённых свежих источников: ${rejected}`);
-  return { problems: withSources, found: unique.length, costRub: out.costRub, errors, rejected, stale };
+  return { problems: withSources, found: unique.length, costRub: out.costRub, errors, rejected: rejected + agendaRejected, stale, agenda: withSources.filter((p) => p.direction === 'agenda').length };
 }
 
 export function safeJson(text: string): unknown {

@@ -8,7 +8,7 @@ import { PALETTE as P } from '../style/tokens.js';
  */
 
 export type Species = 'cat' | 'bulldog' | 'fox' | 'owl' | 'rabbit' | 'robot';
-export type Extra = 'headset' | 'glasses' | 'lanyard' | 'pocketSquare' | 'cardigan' | 'rolledSleeves' | 'chestLight';
+export type Extra = 'headset' | 'glasses' | 'lanyard' | 'pocketSquare' | 'cardigan' | 'rolledSleeves' | 'chestLight' | 'expertGlasses' | 'quiff' | 'pens';
 
 export interface CharacterSpec {
   id: string;
@@ -37,6 +37,26 @@ export interface CharacterSpec {
     armLen: number;
   };
   tail: boolean;
+  /** GENNADY 3.1: стилизация образа (варианты внешности на согласование). Без поля — классический образ. */
+  look?: LookParams;
+}
+
+/** Параметры стилизации: пропорции и сила мимики. 1 — как у классического образа. */
+export interface LookParams {
+  /** Масштаб тела (ноги, корпус, руки) по ширине и высоте относительно ступней. */
+  bodyX: number;
+  bodyY: number;
+  /** Усиление мимики: отклонение лица от нейтрального умножается (брови, рот, глаза, речь). */
+  faceGain: number;
+  /** Базовый размер глаз и ширина рта. */
+  eyeSize: number;
+  mouthWidth: number;
+  /** Толщина бровей, px. */
+  browWidth: number;
+  /** Галстук: ширина и длина. */
+  tieScale: number;
+  /** Постоянная ухмылка эксперта (0…1). */
+  baseSmirk: number;
 }
 
 export const CHARACTERS: Record<string, CharacterSpec> = {
@@ -158,3 +178,76 @@ export const CHARACTERS: Record<string, CharacterSpec> = {
 
 export type CharacterId = keyof typeof CHARACTERS;
 export const CHARACTER_IDS = Object.keys(CHARACTERS) as CharacterId[];
+
+// ---------------------------------------------------------------- GENNADY 3.1: варианты внешности
+
+export const GENNADY_LOOKS = ['classic', 'chibi', 'expressive', 'caricature'] as const;
+export type LookId = (typeof GENNADY_LOOKS)[number];
+
+export interface LookVariant {
+  id: LookId;
+  letter: string;
+  title: string;
+  /** Короткая подпись для листов и кнопок. */
+  short: string;
+  idea: string;
+  build: Partial<CharacterSpec['build']>;
+  look?: LookParams;
+  extras?: readonly Extra[];
+}
+
+const NEUTRAL_LOOK: LookParams = { bodyX: 1, bodyY: 1, faceGain: 1, eyeSize: 1, mouthWidth: 1, browWidth: 10, tieScale: 1, baseSmirk: 0 };
+
+/**
+ * Три варианта образа на согласование владельцу (+ текущий классический). Фирменные признаки сохраняются во всех:
+ * серый кот, чёрный костюм, белая рубашка, красный галстук. До выбора владельца во всех роликах — classic.
+ */
+export const LOOK_VARIANTS: Record<LookId, LookVariant> = {
+  classic: { id: 'classic', letter: '0', title: 'Классический (текущий)', short: 'Сейчас', idea: 'Текущая модель GENNADY 3.0 — без изменений.', build: {} },
+  chibi: {
+    id: 'chibi',
+    letter: 'А',
+    title: 'Большая голова', short: 'А. Большая голова',
+    idea: 'Увеличенная голова и компактное тело: лицо и эмоции читаются даже на маленьком экране телефона, силуэт узнаётся с первого кадра.',
+    build: { headScale: 1.55 },
+    look: { ...NEUTRAL_LOOK, bodyX: 0.9, bodyY: 0.66, eyeSize: 1.18, mouthWidth: 1.1 },
+  },
+  expressive: {
+    id: 'expressive',
+    letter: 'Б',
+    title: 'Гипертрофированная мимика', short: 'Б. Сверхмимика',
+    idea: 'Пропорции почти прежние, но лицо работает как у героя скетч-мультфильма: огромные глаза, брови «летают», рот раскрывается вдвое, реакции читаются мгновенно.',
+    build: { headScale: 1.18 },
+    look: { ...NEUTRAL_LOOK, faceGain: 1.9, eyeSize: 1.3, mouthWidth: 1.3, browWidth: 15 },
+  },
+  caricature: {
+    id: 'caricature',
+    letter: 'В',
+    title: 'Карикатурный офисный эксперт', short: 'В. Шарж-эксперт',
+    idea: 'Шарж на «эксперта из совещаний»: широкие плечи, тонкие ноги, массивные квадратные очки, хохолок, ручки в кармане, гигантский галстук и вечная ухмылка.',
+    build: { headScale: 1.25, shoulder: 168, hip: 104 },
+    look: { ...NEUTRAL_LOOK, bodyX: 1.04, bodyY: 0.9, faceGain: 1.3, eyeSize: 1.05, mouthWidth: 1.15, browWidth: 13, tieScale: 1.7, baseSmirk: 0.45 },
+    extras: ['expertGlasses', 'quiff', 'pens'],
+  },
+};
+
+/** Спецификация персонажа с учётом выбранного образа (образ меняет только Геннадия). */
+export function specFor(characterId: string, look?: LookId): CharacterSpec {
+  const base = CHARACTERS[characterId] ?? CHARACTERS.gennady!;
+  if (base.id !== 'gennady' || !look || look === 'classic') return base;
+  const v = LOOK_VARIANTS[look];
+  return { ...base, build: { ...base.build, ...v.build }, extras: [...base.extras, ...(v.extras ?? [])], ...(v.look ? { look: v.look } : {}) };
+}
+
+/** Центр головы над ступнями, px (для значков и обхода лица субтитрами). Классические пропорции — как прежде. */
+export function headCenterOf(spec: CharacterSpec): number {
+  if (spec.species === 'rabbit') return 1050;
+  if (!spec.look) return 900;
+  return 720 * spec.look.bodyY + 180 * spec.build.headScale;
+}
+/** Макушка (кончики ушей) над ступнями, px. */
+export function headTopOf(spec: CharacterSpec): number {
+  if (spec.species === 'rabbit') return 1260;
+  if (!spec.look) return 1110;
+  return headCenterOf(spec) + 210 * spec.build.headScale;
+}

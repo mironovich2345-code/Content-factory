@@ -75,6 +75,7 @@ export function sceneEventTimes(scene: SceneT): number[] {
   for (const g of scene.glows ?? []) ts.push(g.t);
   for (const b of scene.blocks ?? []) ts.push(b.t, ...b.items.map((i) => i.t), ...b.highlight.map((h) => h.t));
   for (const e of scene.effects) ts.push(e.t);
+  for (const g of scene.gags ?? []) ts.push(g.t, g.t + g.d);
   for (const c of scene.captions) ts.push(c.t);
   for (const c of scene.counters) ts.push(c.t);
   for (const x of scene.sfx ?? []) ts.push(x.t);
@@ -169,6 +170,11 @@ export function retimeEpisode(ep: EpisodeT, timings: LineTiming[], opts: { pause
       return { ...c, t: t0, d: Math.max(0.2, r3(w(c.t + c.d) - t0)) };
     });
     scene.effects = scene.effects.map((e) => ({ ...e, t: w(e.t) }));
+    // GENNADY 3.1: гэги следуют за речью, длительность — по пересчитанному концу
+    if (scene.gags) scene.gags = scene.gags.map((g) => {
+      const t0 = w(g.t);
+      return { ...g, t: t0, d: Math.max(0.4, r3(w(g.t + g.d) - t0)) };
+    });
     if (scene.sfx) scene.sfx = scene.sfx.map((x) => ({ ...x, t: w(x.t) }));
     // Visual 2.0: вибрация предметов, вставки экранов (с уведомлениями внутри), пятна света
     scene.props = scene.props.map((p) => (p.params.vibrate ? { ...p, params: { ...p.params, vibrate: p.params.vibrate.map(w) } } : p));
