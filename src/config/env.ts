@@ -194,13 +194,31 @@ export const EnvSchema = z.object({
   OPENAI_RESEARCH_MAX_OUTPUT_TOKENS: num(8000),
   /** Владелец подтвердил, что ChatPlace отправляет «пакет материалов по работе с ИИ» (CTA в описаниях). */
   DESCRIPTION_CTA_MATERIAL_CONFIRMED: boolFlag,
-  /** После утверждения сценария запускать бесплатный предварительный рендер (без озвучки до CF-03.3). */
-  PACKAGE_PREVIEW_RENDER: z
+  /**
+   * Немой предварительный рендер после утверждения. CF-03.3: по умолчанию выключен — производство идёт сразу со звуком,
+   * двойного рендера нет. Включается только явным PACKAGE_PREVIEW_RENDER=true.
+   */
+  PACKAGE_PREVIEW_RENDER: boolFlag,
+  /** Предупреждение о заполнении Volume, %. */
+  VOLUME_WARN_PERCENT: num(80),
+
+  // --- Производство со звуком (CF-03.3) ---
+  /** Полноценное производство: озвучка SpeechKit, синхронизация, эффекты, музыка. Немой предпросмотр не создаётся. */
+  VOICE_PRODUCTION_ENABLED: z
     .string()
     .optional()
     .transform((v) => v?.trim().toLowerCase() !== 'false'),
-  /** Предупреждение о заполнении Volume, %. */
-  VOLUME_WARN_PERCENT: num(80),
+  /** Раздельная громкость дорожек, дБ, и музыкальная подложка. */
+  AUDIO_VOICE_GAIN_DB: num(0),
+  AUDIO_SFX_GAIN_DB: num(-8),
+  AUDIO_MUSIC_GAIN_DB: num(-22),
+  AUDIO_MUSIC_ENABLED: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim().toLowerCase() !== 'false'),
+  /** Нормализация: целевая громкость (LUFS) и предел пиков (dBTP). */
+  AUDIO_TARGET_LUFS: num(-14),
+  AUDIO_TRUE_PEAK_DB: num(-1.5),
 
   /** Каталог заранее собранного бандла Remotion (задаётся в Docker-образе). */
   REMOTION_BUNDLE_DIR: optionalSecret,

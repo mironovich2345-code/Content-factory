@@ -107,13 +107,15 @@ export interface DigestPackage {
   approvals: Record<string, string>;
   resendAt?: string;
   messageId?: number;
+  /** Итог производства пакета отправлен. */
+  summarySentAt?: string;
   createdAt: string;
 }
 
 /** Предложение платной операции, ожидающее согласования бюджета кнопкой. */
 export interface PaidProposal {
   id: string;
-  kind: 'research' | 'library' | 'rewrite' | 'variants';
+  kind: 'research' | 'library' | 'rewrite' | 'variants' | 'production';
   estimateRub: number;
   /** Параметры операции (scriptId, problemId, количество и т. п.). */
   params: Record<string, string | number>;

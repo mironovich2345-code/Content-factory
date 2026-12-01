@@ -1,6 +1,8 @@
 import type { Env } from '../config/env.js';
 import { isValidBotTokenFormat } from '../adapters/telegram.js';
 import { Ledger } from '../core/ledger.js';
+import { SpeechKitAdapter } from '../adapters/speechkit/speechkit.js';
+import type { SpeechKitTransport } from '../adapters/speechkit/transport.js';
 import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
 import { OpenAiAdapter } from '../adapters/openai.js';
 import { TavilyAdapter } from '../adapters/tavily.js';
@@ -30,10 +32,12 @@ export function botStartBlockers(env: Env): string[] {
 /** Реальный рендер: Remotion в отдельном дочернем процессе (renderRunner), параметры из окружения. */
 export const remotionRender =
   (env: Env): RenderFn =>
-  async ({ episode, out, platform, workDir, onEvent, signal }) => {
+  async ({ episode, out, platform, workDir, onEvent, signal, envelope }) => {
     const { renderEpisodeIsolated } = await import('../video/renderRunner.js');
     const { renderPlanFor } = await import('./renderPlan.js');
     const plan = renderPlanFor(env, { episode, platform, out, workDir });
+    // огибающая речи: рот анимируется по фактической озвучке
+    if (envelope) plan.inputProps = { ...plan.inputProps, envelope };
     return renderEpisodeIsolated({ ...plan, onEvent, cancel: signal });
   };
 
@@ -42,9 +46,11 @@ async function makeEditorial(env: Env, base: Omit<EditorialDeps, 'env' | 'search
   const guard = new BudgetGuard(limitsFromEnv(env), base.ledger);
   const tavily = new TavilyAdapter(env, base.ledger, guard);
   const openai = new OpenAiAdapter(env, base.ledger, guard);
+  const speechkit = new SpeechKitAdapter(env, base.ledger, guard);
   return new EditorialController({
     env,
     ...base,
+    speechkit,
     search: adapters?.search ?? ((o) => tavily.search(o)),
     generate: adapters?.generate ?? ((o) => openai.generate(o)),
   });
@@ -60,7 +66,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function startBot(
   env: Env,
-  opts: { log: (l: string) => void; transport?: TgTransport; render?: RenderFn; editorialAdapters?: Pick<EditorialDeps, 'search' | 'generate'> },
+  opts: { log: (l: string) => void; transport?: TgTransport; render?: RenderFn; editorialAdapters?: Pick<EditorialDeps, 'search' | 'generate'>; ttsTransport?: SpeechKitTransport },
 ): Promise<RunningBot | undefined> {
   const { log } = opts;
   const blockers = botStartBlockers(env);
@@ -85,7 +91,20 @@ export async function startBot(
   const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId, log: (l) => log(`[delivery] ${l}`) });
   // BotApp хранит ссылку на deps — очередь доставки подключается после создания воркера
   (appDeps as { delivery?: DeliveryWorker }).delivery = delivery;
-  const worker = new RenderWorker({ env, store, messenger, app, delivery, render: opts.render ?? remotionRender(env), ownerChatId, log: (l) => log(`[render] ${l}`) });
+  // озвучка SpeechKit через BudgetGuard (в тестах — FakeTtsTransport)
+  const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), opts.ttsTransport);
+  const worker = new RenderWorker({
+    env,
+    store,
+    messenger,
+    app,
+    delivery,
+    speechkit,
+    onProjectRendered: (pid) => void editorial.onProjectRendered(pid).catch(() => {}),
+    render: opts.render ?? remotionRender(env),
+    ownerChatId,
+    log: (l) => log(`[render] ${l}`),
+  });
 
   const rec = await store.tx((s) => store.recover(s));
   if (rec.requeued.length || rec.attention.length) {

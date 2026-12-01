@@ -1,0 +1,1053 @@
+{
+  "schemaVersion": "1.0",
+  "style": "gennady-editorial-v1",
+  "id": "urgent-2347",
+  "title": "Срочно. 23:47",
+  "version": "v2",
+  "strategy": {
+    "audience": "employees",
+    "triggers": [
+      "несправедливое руководство",
+      "усталость",
+      "работать быстрее"
+    ],
+    "gennadyWithinSec": 3
+  },
+  "cast": [
+    {
+      "id": "gennady",
+      "character": "gennady"
+    },
+    {
+      "id": "boss",
+      "character": "boss"
+    }
+  ],
+  "subtitles": {
+    "enabled": true
+  },
+  "scenes": [
+    {
+      "id": "s1-ping",
+      "duration": 3.6,
+      "location": "bedroom",
+      "lighting": "night",
+      "transitionIn": "cut",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1.55,
+          "x": 760,
+          "y": 1180
+        },
+        {
+          "t": 1.59,
+          "zoom": 1.6,
+          "x": 770,
+          "y": 1180
+        },
+        {
+          "t": 1.6,
+          "zoom": 1.9,
+          "x": 780,
+          "y": 1220,
+          "shake": 0.6
+        },
+        {
+          "t": 2.0,
+          "zoom": 1.9,
+          "x": 780,
+          "y": 1220,
+          "shake": 0
+        },
+        {
+          "t": 3.6,
+          "zoom": 1.95,
+          "x": 785,
+          "y": 1215
+        }
+      ],
+      "props": [
+        {
+          "id": "bed",
+          "type": "bed",
+          "x": 400,
+          "y": 1600
+        },
+        {
+          "id": "nightstand",
+          "type": "nightstand",
+          "x": 1000,
+          "y": 1600
+        },
+        {
+          "id": "clock",
+          "type": "digitalClock",
+          "x": 955,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "text": "23:47"
+          }
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "x": 1050,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "lit": true,
+            "vibrate": [
+              0.3,
+              1.5
+            ]
+          }
+        },
+        {
+          "id": "pillow",
+          "type": "pillow",
+          "x": 740,
+          "y": 1310
+        },
+        {
+          "id": "blanket",
+          "type": "blanket",
+          "x": 150,
+          "y": 1500,
+          "layer": "front",
+          "scale": 1.1
+        },
+        {
+          "id": "msg",
+          "type": "message",
+          "x": 820,
+          "y": 1010,
+          "scale": 0.82,
+          "appear": {
+            "t": 0.35,
+            "anim": "pop"
+          },
+          "params": {
+            "text": "Шеф: Ты спишь?"
+          }
+        }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            {
+              "t": 0,
+              "x": 140,
+              "y": 1335,
+              "scale": 0.68,
+              "rotate": 82,
+              "emotion": "asleep",
+              "pose": "stand",
+              "mark": "zzz"
+            },
+            {
+              "t": 1.55,
+              "mark": "none"
+            },
+            {
+              "t": 1.6,
+              "emotion": "surprised",
+              "pop": true,
+              "mark": "!",
+              "lookX": 0.6
+            },
+            {
+              "t": 2.6,
+              "emotion": "annoyed",
+              "mark": "none"
+            }
+          ]
+        }
+      ],
+      "glows": [
+        {
+          "x": 1040,
+          "y": 1220,
+          "r": 300,
+          "t": 0.3,
+          "strength": 0.7
+        }
+      ],
+      "lines": [
+        {
+          "actor": "boss",
+          "text": "Ты спишь?",
+          "t": 0.5,
+          "d": 1.0
+        }
+      ]
+    },
+    {
+      "id": "s2-not-anymore",
+      "duration": 6.4,
+      "location": "bedroom",
+      "lighting": "night",
+      "transitionIn": "cut",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1.3,
+          "x": 620,
+          "y": 1130
+        },
+        {
+          "t": 1.8,
+          "zoom": 1.38,
+          "x": 620,
+          "y": 1110
+        }
+      ],
+      "props": [
+        {
+          "id": "bed",
+          "type": "bed",
+          "x": 400,
+          "y": 1600
+        },
+        {
+          "id": "nightstand",
+          "type": "nightstand",
+          "x": 1000,
+          "y": 1600
+        },
+        {
+          "id": "clock",
+          "type": "digitalClock",
+          "x": 955,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "text": "23:48"
+          }
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "x": 1050,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "lit": false
+          }
+        },
+        {
+          "id": "blanket",
+          "type": "blanket",
+          "x": 440,
+          "y": 1580,
+          "scale": 1.12,
+          "layer": "front"
+        }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            {
+              "t": 0,
+              "x": 600,
+              "y": 1500,
+              "scale": 0.74,
+              "emotion": "tired",
+              "pose": "sitPhone",
+              "lookY": 0.3
+            },
+            {
+              "t": 1.9,
+              "emotion": "scared"
+            },
+            {
+              "t": 5.9,
+              "emotion": "despair"
+            }
+          ]
+        }
+      ],
+      "glows": [
+        {
+          "x": 640,
+          "y": 980,
+          "r": 340,
+          "t": 0,
+          "strength": 0.55
+        }
+      ],
+      "lines": [
+        {
+          "actor": "gennady",
+          "text": "Теперь уже нет.",
+          "t": 0.3,
+          "d": 1.3
+        }
+      ],
+      "screens": [
+        {
+          "kind": "phone",
+          "t": 1.9,
+          "d": 4.2,
+          "header": "23:48",
+          "items": [
+            {
+              "t": 2.0,
+              "kind": "msg",
+              "from": "Шеф",
+              "text": "Ты спишь?"
+            },
+            {
+              "t": 2.5,
+              "kind": "urgent",
+              "from": "Шеф",
+              "text": "СРОЧНО!!!"
+            },
+            {
+              "t": 2.95,
+              "kind": "urgent",
+              "from": "Шеф",
+              "text": "Клиент ждёт ответ"
+            },
+            {
+              "t": 3.35,
+              "kind": "urgent",
+              "from": "Шеф",
+              "text": "Сегодня!"
+            },
+            {
+              "t": 3.7,
+              "kind": "urgent",
+              "from": "Шеф",
+              "text": "Ты тут?"
+            },
+            {
+              "t": 4.0,
+              "kind": "urgent",
+              "from": "Шеф",
+              "text": "Алло???"
+            }
+          ]
+        }
+      ],
+      "sfx": [
+        {
+          "id": "sigh",
+          "t": 6.15
+        }
+      ]
+    },
+    {
+      "id": "s3-ai-draft",
+      "duration": 9.5,
+      "location": "bedroom",
+      "lighting": "night",
+      "transitionIn": "zoom",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1.5,
+          "x": 590,
+          "y": 1120
+        },
+        {
+          "t": 2.8,
+          "zoom": 1.58,
+          "x": 590,
+          "y": 1100
+        },
+        {
+          "t": 7.6,
+          "zoom": 1.8,
+          "x": 600,
+          "y": 1000
+        },
+        {
+          "t": 9.5,
+          "zoom": 1.85,
+          "x": 600,
+          "y": 995
+        }
+      ],
+      "props": [
+        {
+          "id": "bed",
+          "type": "bed",
+          "x": 400,
+          "y": 1600
+        },
+        {
+          "id": "nightstand",
+          "type": "nightstand",
+          "x": 1000,
+          "y": 1600
+        },
+        {
+          "id": "clock",
+          "type": "digitalClock",
+          "x": 955,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "text": "23:51"
+          }
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "x": 1050,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "lit": false
+          }
+        },
+        {
+          "id": "blanket",
+          "type": "blanket",
+          "x": 440,
+          "y": 1580,
+          "scale": 1.12,
+          "layer": "front"
+        },
+        {
+          "id": "laptop",
+          "type": "laptop",
+          "x": 600,
+          "y": 1430,
+          "scale": 1.15,
+          "layer": "front",
+          "appear": {
+            "t": 0,
+            "anim": "none"
+          }
+        }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            {
+              "t": 0,
+              "x": 600,
+              "y": 1500,
+              "scale": 0.74,
+              "emotion": "thoughtful",
+              "pose": "computer",
+              "lookY": 0.5
+            },
+            {
+              "t": 2.4,
+              "emotion": "confident"
+            },
+            {
+              "t": 7.6,
+              "emotion": "pleased",
+              "lookY": 0,
+              "pop": true
+            }
+          ]
+        }
+      ],
+      "glows": [
+        {
+          "x": 600,
+          "y": 1230,
+          "r": 420,
+          "t": 0,
+          "strength": 0.6
+        }
+      ],
+      "lines": [
+        {
+          "actor": "gennady",
+          "text": "Ладно. Пусть ИИ набросает ответ.",
+          "t": 0.4,
+          "d": 2.2
+        },
+        {
+          "actor": "gennady",
+          "text": "Готово. Отправил.",
+          "t": 7.8,
+          "d": 1.4
+        }
+      ],
+      "screens": [
+        {
+          "kind": "laptop",
+          "t": 2.9,
+          "d": 4.6,
+          "header": "ИИ-помощник",
+          "theme": "day",
+          "items": [
+            {
+              "t": 3.0,
+              "kind": "typing",
+              "from": "Запрос",
+              "text": "Ответ клиенту про заказ №4815 (условный)"
+            },
+            {
+              "t": 4.6,
+              "kind": "msg",
+              "from": "ИИ",
+              "text": "Добрый вечер! Заказ отгрузим 3 декабря, трек пришлём утром."
+            }
+          ]
+        }
+      ],
+      "sfx": [
+        {
+          "id": "whoosh",
+          "t": 7.3,
+          "gainDb": -4
+        }
+      ]
+    },
+    {
+      "id": "s4-boss",
+      "duration": 5.4,
+      "location": "bossOffice",
+      "lighting": "evening",
+      "transitionIn": "wipe",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1.5,
+          "x": 540,
+          "y": 1060,
+          "rotate": 3
+        },
+        {
+          "t": 5.4,
+          "zoom": 1.62,
+          "x": 540,
+          "y": 1030,
+          "rotate": 4
+        }
+      ],
+      "props": [
+        {
+          "id": "desk",
+          "type": "desk",
+          "x": 540,
+          "y": 1640,
+          "scale": 1.1,
+          "layer": "front"
+        },
+        {
+          "id": "coffee",
+          "type": "coffee",
+          "x": 760,
+          "y": 1370,
+          "scale": 0.8,
+          "layer": "front"
+        }
+      ],
+      "actors": [
+        {
+          "ref": "boss",
+          "track": [
+            {
+              "t": 0,
+              "x": 540,
+              "y": 1600,
+              "scale": 0.8,
+              "emotion": "pleased",
+              "pose": "sitPhone",
+              "headTurn": 0.15
+            },
+            {
+              "t": 2.7,
+              "emotion": "sarcastic",
+              "lookX": -0.2
+            }
+          ]
+        }
+      ],
+      "lines": [
+        {
+          "actor": "boss",
+          "text": "Отлично. Значит, ты ещё не спишь.",
+          "t": 0.3,
+          "d": 2.3
+        },
+        {
+          "actor": "boss",
+          "text": "Сейчас скину вторую задачу.",
+          "t": 2.9,
+          "d": 2.0
+        }
+      ]
+    },
+    {
+      "id": "s5-reaction",
+      "duration": 2.4,
+      "location": "bedroom",
+      "lighting": "night",
+      "transitionIn": "cut",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 2.1,
+          "x": 600,
+          "y": 930
+        },
+        {
+          "t": 2.4,
+          "zoom": 2.2,
+          "x": 600,
+          "y": 925
+        }
+      ],
+      "props": [
+        {
+          "id": "bed",
+          "type": "bed",
+          "x": 400,
+          "y": 1600
+        },
+        {
+          "id": "nightstand",
+          "type": "nightstand",
+          "x": 1000,
+          "y": 1600
+        },
+        {
+          "id": "clock",
+          "type": "digitalClock",
+          "x": 955,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "text": "23:53"
+          }
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "x": 1050,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "lit": false,
+            "vibrate": [
+              0.25
+            ]
+          }
+        },
+        {
+          "id": "blanket",
+          "type": "blanket",
+          "x": 440,
+          "y": 1580,
+          "scale": 1.12,
+          "layer": "front"
+        },
+        {
+          "id": "laptop",
+          "type": "laptop",
+          "x": 600,
+          "y": 1430,
+          "scale": 1.15,
+          "layer": "front"
+        }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            {
+              "t": 0,
+              "x": 600,
+              "y": 1500,
+              "scale": 0.74,
+              "emotion": "pleased",
+              "pose": "sit"
+            },
+            {
+              "t": 0.35,
+              "emotion": "despair",
+              "mark": "...",
+              "lookY": 0.4
+            }
+          ]
+        }
+      ],
+      "glows": [
+        {
+          "x": 600,
+          "y": 1230,
+          "r": 420,
+          "t": 0,
+          "strength": 0.6
+        }
+      ],
+      "sfx": [
+        {
+          "id": "sigh",
+          "t": 1.0
+        }
+      ]
+    },
+    {
+      "id": "s6-to-camera",
+      "duration": 5.4,
+      "location": "bedroom",
+      "lighting": "night",
+      "transitionIn": "cut",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 2.6,
+          "x": 600,
+          "y": 1010
+        },
+        {
+          "t": 2.2,
+          "zoom": 2.65,
+          "x": 600,
+          "y": 1010
+        },
+        {
+          "t": 2.21,
+          "zoom": 2.9,
+          "x": 600,
+          "y": 1000
+        },
+        {
+          "t": 5.4,
+          "zoom": 2.95,
+          "x": 600,
+          "y": 998
+        }
+      ],
+      "props": [
+        {
+          "id": "bed",
+          "type": "bed",
+          "x": 400,
+          "y": 1600
+        },
+        {
+          "id": "nightstand",
+          "type": "nightstand",
+          "x": 1000,
+          "y": 1600
+        },
+        {
+          "id": "clock",
+          "type": "digitalClock",
+          "x": 955,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "text": "23:54"
+          }
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "x": 1050,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "lit": false
+          }
+        },
+        {
+          "id": "blanket",
+          "type": "blanket",
+          "x": 440,
+          "y": 1580,
+          "scale": 1.12,
+          "layer": "front"
+        }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            {
+              "t": 0,
+              "x": 600,
+              "y": 1500,
+              "scale": 0.74,
+              "emotion": "tired",
+              "pose": "sit",
+              "lookX": 0,
+              "lookY": 0,
+              "headTurn": 0
+            },
+            {
+              "t": 2.4,
+              "emotion": "sarcastic"
+            }
+          ]
+        }
+      ],
+      "glows": [
+        {
+          "x": 600,
+          "y": 900,
+          "r": 420,
+          "t": 0,
+          "strength": 0.45
+        }
+      ],
+      "subtitlePosition": "bottom",
+      "lines": [
+        {
+          "actor": "gennady",
+          "text": "ИИ я освоил.",
+          "t": 0.4,
+          "d": 1.3
+        },
+        {
+          "actor": "gennady",
+          "text": "Осталось освоить режим «Не беспокоить».",
+          "t": 2.3,
+          "d": 2.6
+        }
+      ]
+    },
+    {
+      "id": "s7-dnd",
+      "duration": 2.2,
+      "location": "bedroom",
+      "lighting": "night",
+      "transitionIn": "cut",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1.3,
+          "x": 620,
+          "y": 1130
+        }
+      ],
+      "props": [
+        {
+          "id": "bed",
+          "type": "bed",
+          "x": 400,
+          "y": 1600
+        },
+        {
+          "id": "nightstand",
+          "type": "nightstand",
+          "x": 1000,
+          "y": 1600
+        },
+        {
+          "id": "clock",
+          "type": "digitalClock",
+          "x": 955,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "text": "23:55"
+          }
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "x": 1050,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "lit": false
+          }
+        },
+        {
+          "id": "blanket",
+          "type": "blanket",
+          "x": 440,
+          "y": 1580,
+          "scale": 1.12,
+          "layer": "front"
+        }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            {
+              "t": 0,
+              "x": 600,
+              "y": 1500,
+              "scale": 0.74,
+              "emotion": "confident",
+              "pose": "sitPhone"
+            }
+          ]
+        }
+      ],
+      "screens": [
+        {
+          "kind": "phone",
+          "t": 0,
+          "d": 2.2,
+          "header": "23:55",
+          "items": [
+            {
+              "t": 0.4,
+              "kind": "dnd",
+              "text": "Не беспокоить"
+            }
+          ]
+        }
+      ],
+      "sfx": [
+        {
+          "id": "pop",
+          "t": 0.6
+        }
+      ]
+    },
+    {
+      "id": "s8-alarm",
+      "duration": 4.2,
+      "location": "bedroom",
+      "lighting": "morning",
+      "transitionIn": "fade",
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1.45,
+          "x": 680,
+          "y": 1200
+        },
+        {
+          "t": 2.39,
+          "zoom": 1.5,
+          "x": 690,
+          "y": 1200
+        },
+        {
+          "t": 2.4,
+          "zoom": 1.8,
+          "x": 740,
+          "y": 1200,
+          "shake": 0.4
+        },
+        {
+          "t": 2.8,
+          "zoom": 1.8,
+          "x": 740,
+          "y": 1200,
+          "shake": 0
+        },
+        {
+          "t": 4.2,
+          "zoom": 1.85,
+          "x": 745,
+          "y": 1198
+        }
+      ],
+      "props": [
+        {
+          "id": "bed",
+          "type": "bed",
+          "x": 400,
+          "y": 1600
+        },
+        {
+          "id": "nightstand",
+          "type": "nightstand",
+          "x": 1000,
+          "y": 1600
+        },
+        {
+          "id": "clock",
+          "type": "digitalClock",
+          "x": 955,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "text": "07:00"
+          }
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "x": 1050,
+          "y": 1300,
+          "scale": 0.55,
+          "params": {
+            "lit": true,
+            "vibrate": [
+              0.5,
+              1.0,
+              1.5
+            ]
+          }
+        },
+        {
+          "id": "pillow",
+          "type": "pillow",
+          "x": 740,
+          "y": 1310
+        },
+        {
+          "id": "blanket",
+          "type": "blanket",
+          "x": 150,
+          "y": 1500,
+          "layer": "front",
+          "scale": 1.1
+        }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            {
+              "t": 0,
+              "x": 140,
+              "y": 1335,
+              "scale": 0.68,
+              "rotate": 82,
+              "emotion": "asleep",
+              "pose": "stand",
+              "mark": "zzz"
+            },
+            {
+              "t": 2.35,
+              "mark": "none"
+            },
+            {
+              "t": 2.4,
+              "emotion": "despair",
+              "pop": true,
+              "mark": "..."
+            }
+          ]
+        }
+      ],
+      "screens": [
+        {
+          "kind": "phone",
+          "t": 0.6,
+          "d": 1.7,
+          "header": "07:00",
+          "theme": "day",
+          "items": [
+            {
+              "t": 0.7,
+              "kind": "alarm",
+              "from": "07:00",
+              "text": "Будильник. Пора на работу"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "enabled": true,
+    "layout": "overlay",
+    "duration": 3
+  }
+}

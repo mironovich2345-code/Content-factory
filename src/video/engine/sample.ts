@@ -19,7 +19,7 @@ export function easeInOut(x: number): number {
 type Key = ActorT['track'][number];
 
 /** Числовое поле трека: плавная интерполяция между ключами, где поле задано. */
-export function sampleNumber(track: readonly Key[], field: 'x' | 'y' | 'scale' | 'headTurn' | 'lookX' | 'lookY' | 'opacity', t: number, def: number): number {
+export function sampleNumber(track: readonly Key[], field: 'x' | 'y' | 'scale' | 'headTurn' | 'lookX' | 'lookY' | 'opacity' | 'rotate', t: number, def: number): number {
   const keys = track.filter((k) => k[field] !== undefined).sort((a, b) => a.t - b.t);
   if (!keys.length) return def;
   if (t <= keys[0]!.t) return keys[0]![field] as number;
@@ -40,11 +40,14 @@ export function sampleDiscrete<T>(track: readonly Key[], field: 'emotion' | 'pos
   let prev = def;
   let cur = def;
   let since = Infinity;
+  let first = true;
   for (const key of keys) {
     if (key.t <= t) {
-      prev = cur;
+      // первый ключ задаёт исходное состояние сцены — без перехода от значения по умолчанию
+      prev = first && key.t <= 0.05 ? (key[field] as T) : cur;
       cur = key[field] as T;
       since = t - key.t;
+      first = false;
     }
   }
   const k = since === Infinity ? 1 : Math.min(1, since / BLEND_SEC);
@@ -105,6 +108,8 @@ export interface ActorState {
   y: number;
   scale: number;
   facing: 1 | -1;
+  /** Наклон всего персонажа вокруг ступней, ° (лежит, падает, отшатывается). */
+  rotate: number;
   opacity: number;
   face: FaceParams;
   pose: PoseParams;
@@ -138,6 +143,7 @@ export function sampleActor(ep: EpisodeT, scene: SceneT, actor: ActorT, t: numbe
     y: sampleNumber(tr, 'y', t, 1600),
     scale: sampleNumber(tr, 'scale', t, 0.78),
     facing: facing.cur,
+    rotate: sampleNumber(tr, 'rotate', t, 0),
     opacity: sampleNumber(tr, 'opacity', t, 1),
     face: mixFace(EMOTION_PARAMS[emo.prev], EMOTION_PARAMS[emo.cur], emo.k),
     pose: mixPose(POSE_PARAMS[pose.prev], POSE_PARAMS[pose.cur], pose.k),

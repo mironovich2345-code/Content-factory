@@ -54,11 +54,13 @@ export const CONCEPTS: readonly Concept[] = [
     title: 'Срочно. 23:47',
     triggers: ['несправедливое руководство', 'усталость', 'работать быстрее'],
     hook: 'Ночные «СРОЧНО!!!» от шефа; ИИ отвечает в 23:48 — шеф начинает писать в 23:46.',
+    episodeId: 'urgent-2347',
   },
 ];
 
 /** Готовые сценарии, которые можно запустить бесплатно (без OpenAI). */
 export const READY_SCRIPTS: readonly { id: string; title: string; note: string }[] = [
+  { id: 'urgent-2347', title: 'Срочно. 23:47', note: 'эталон Visual 2.0 — на художественную приёмку' },
   { id: 'tasks-200', title: 'Задач +200%, зарплата +0%', note: 'концепция №1 контент-плана' },
   { id: 'ai-replacement', title: 'С понедельника всех заменят ИИ', note: 'демо CF-02.1' },
 ];

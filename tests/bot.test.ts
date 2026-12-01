@@ -233,7 +233,7 @@ describe('бот: сквозной цикл без платных API (mock ре
     const video = s.tg.calls.find((c) => c.method === 'sendVideo')!;
     expect(video.params.chat_id).toBe(String(OWNER));
     expect(String(video.params.caption)).toContain('API 0 ₽');
-    expect(s.tg.calls.some((c) => c.method === 'editMessageText' && String(c.params.text).includes('завершён'))).toBe(true);
+    expect(s.tg.calls.some((c) => c.method === 'editMessageText' && String(c.params.text).includes('готов за'))).toBe(true);
     const done = s.store.snapshot().projects[p.id]!;
     expect(done.video!.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(done.video!.telegramFileId).toMatch(/^mock-file-/);
@@ -331,7 +331,7 @@ describe('бот: сквозной цикл без платных API (mock ре
     const edits = s.tg.calls.filter((c) => c.method === 'editMessageText').map((c) => String(c.params.text));
     expect(edits.some((t) => t.includes('✅ Сборка Remotion — готовая сборка из образа') && t.includes('Рендер кадров: 600 / 1185 (50%)'))).toBe(true);
     expect(edits.some((t) => t.includes('Проверка видео'))).toBe(true);
-    expect(edits.at(-1)).toContain('завершён');
+    expect(edits.at(-1)).toContain('готов за');
   });
 
   it('отказ Telegram (4xx): повтор отправки без повторного рендера', async () => {
