@@ -194,6 +194,13 @@ export const EnvSchema = z.object({
   OPENAI_RESEARCH_MAX_OUTPUT_TOKENS: num(8000),
   /** Владелец подтвердил, что ChatPlace отправляет «пакет материалов по работе с ИИ» (CTA в описаниях). */
   DESCRIPTION_CTA_MATERIAL_CONFIRMED: boolFlag,
+  /** Владелец подтвердил, что ChatPlace отправляет материал, обещанный в озвученном призыве «КАК» (CF-03.3.3). */
+  VIDEO_CTA_MATERIAL_CONFIRMED: boolFlag,
+  /**
+   * Формат еженедельных сценариев: story — сюжетные мультфильмы (как сейчас), expert — GENNADY 3.0 с тематическими
+   * призывами. Переключается только после согласования эталона.
+   */
+  EDITORIAL_FORMAT: z.enum(['story', 'expert']).default('story'),
   /**
    * Немой предварительный рендер после утверждения. CF-03.3: по умолчанию выключен — производство идёт сразу со звуком,
    * двойного рендера нет. Включается только явным PACKAGE_PREVIEW_RENDER=true.

@@ -7,6 +7,7 @@ import { CfError } from '../core/errors.js';
 import { CHARACTERS } from '../video/characters/specs.js';
 import { parseChatplacePlatforms } from '../video/engine/cta.js';
 import { CONCEPTS, isReadyScript, loadEpisode, READY_SCRIPTS } from './catalog.js';
+import { ctaContextFromEnv } from '../expert/cta.js';
 import { dialogues, estimateCost, projectLine, scriptBody, scriptHeader } from './format.js';
 import { BotStore, currentVersion, TransitionError } from './store.js';
 import { esc, type InlineKeyboard, Messenger, type ReplyKeyboard, splitMessage, type TgCallbackQuery, type TgMessage, type TgUpdate } from './telegram.js';
@@ -245,7 +246,7 @@ export class BotApp {
       await this.d.messenger.answerCallback(q.id, 'Сценарий не найден');
       return;
     }
-    const episode = loadEpisode(templateId);
+    const episode = loadEpisode(templateId, ctaContextFromEnv(this.env));
     const key = `${chat}:${msgId}:${templateId}`;
     const r = await this.d.store.tx((s) => {
       const existing = s.createKeys[key];

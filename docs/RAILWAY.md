@@ -226,6 +226,8 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 | `RESEARCH_POOL_SIZE` / `LIBRARY_TARGET` / `LIBRARY_BATCH` | `25` / `28` / `2` | | пул проблем, сценариев в неделю, сценариев в запросе |
 | `OPENAI_SCRIPT_MAX_OUTPUT_TOKENS` / `OPENAI_RESEARCH_MAX_OUTPUT_TOKENS` | `7000` / `8000` | | верхняя граница оценки и ответа |
 | `DESCRIPTION_CTA_MATERIAL_CONFIRMED` | `false` | | CTA «пакет материалов» в описаниях — только после проверки ChatPlace |
+| `VIDEO_CTA_MATERIAL_CONFIRMED` | `false` | | озвученный призыв «КАК» в ролике — только после проверки материала в ChatPlace |
+| `EDITORIAL_FORMAT` | `story` | | `expert` — еженедельные сценарии GENNADY 3.0 (после согласования эталона) |
 | `PACKAGE_PREVIEW_RENDER` | `false` | | немой предварительный рендер — только по явному запросу |
 | `VOICE_PRODUCTION_ENABLED` | `true` | | производство со звуком (CF-03.3) |
 | `AUDIO_VOICE_GAIN_DB` / `AUDIO_SFX_GAIN_DB` / `AUDIO_MUSIC_GAIN_DB` | `0` / `-8` / `-22` | | раздельная громкость речи, эффектов, музыки |

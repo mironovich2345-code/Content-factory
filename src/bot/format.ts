@@ -1,3 +1,4 @@
+import { CTA_LABEL_RU } from '../expert/cta.js';
 import type { Env } from '../config/env.js';
 import { estimateOpenAiRub, estimateSpeechkitRequestsRub, speechkitBillingUnits } from '../adapters/pricing.js';
 import { CHARACTERS } from '../video/characters/specs.js';
@@ -83,7 +84,11 @@ export function scriptHeader(p: Project, v: ScriptVersion, env: Env): string {
     `• Лимиты: ${env.BUDGET_PER_OPERATION_RUB} ₽ / операция, ${env.BUDGET_DAILY_RUB} ₽ / день, ${env.BUDGET_MONTHLY_RUB} ₽ / месяц; цель — до ${env.TARGET_COST_PER_VIDEO_RUB} ₽ за ролик`,
     '',
     '📣 <b>Финал по площадкам</b>',
-    ...(['youtube', 'instagram', 'telegram'] as const).map(ctaLine),
+    ...(ep.finale
+      ? [
+          `• озвученный призыв Геннадия: <b>${esc(CTA_LABEL_RU[ep.finale.type])}</b>${ep.finale.usedFallback ? ` — вместо «КАК»: ${esc(ep.finale.reason ?? '')}` : ''}`,
+        ]
+      : (['youtube', 'instagram', 'telegram'] as const).map(ctaLine)),
   ].join('\n');
 }
 

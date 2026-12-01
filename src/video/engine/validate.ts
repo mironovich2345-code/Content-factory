@@ -172,8 +172,21 @@ export function checkEpisode(data: unknown): EpisodeCheck {
     else if (worst > MAX_ACCENT_GAP.warn) warnings.push(`промежуток без акцента ${worst.toFixed(1)} с с ${at.toFixed(1)} с`);
     const total = ep.scenes.reduce((a, s) => a + s.duration, 0);
     const story = ep.scenes.filter((s) => s.mode === 'story').reduce((a, s) => a + s.duration, 0);
+    // финал с призывом (CF-03.3.3): один, последний, 4–7 с, с крупной надписью
+    const ctaScenes = ep.scenes.filter((s) => s.mode === 'cta');
+    if (ep.finale) {
+      if (ctaScenes.length !== 1) errors.push(`финальных призывов ${ctaScenes.length} — нужен ровно один`);
+      else {
+        const c = ctaScenes[0]!;
+        if (ep.scenes.at(-1) !== c) errors.push('призыв должен быть последней сценой');
+        if (c.duration < 4 - 0.01 || c.duration > 7 + 0.01) errors.push(`финал с призывом ${c.duration.toFixed(1)} с — нужно 4–7 с`);
+        const callout = c.blocks.filter((b) => b.type === 'callout');
+        if (callout.length !== 1) errors.push('в финале нужна одна крупная надпись призыва');
+        else if (callout[0]!.items.filter((i) => i.accent).length !== 1) errors.push('в надписи призыва должно быть ровно одно выделенное действие');
+      }
+    }
     if (story / total > 0.4) errors.push(`сюжетные сценки занимают ${Math.round((story / total) * 100)} % — ориентир 20–30 %`);
-    const modes = new Set(ep.scenes.map((s) => s.mode).filter(Boolean));
+    const modes = new Set(ep.scenes.map((s) => s.mode).filter((m) => m && m !== 'cta'));
     if (modes.size < 4) errors.push(`режимов визуализации ${modes.size} — нужно не меньше 4`);
     const gIds = ep.cast.filter((c) => c.character === 'gennady').map((c) => c.id);
     if (!ep.scenes.some((s) => !s.actors.some((a) => gIds.includes(a.ref)))) warnings.push('Геннадий ни разу не исчезает из кадра');
