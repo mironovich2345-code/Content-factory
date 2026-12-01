@@ -1,0 +1,1121 @@
+{
+ "schema": "expert-1",
+ "id": "ai-more-work",
+ "title": "Почему после ИИ у тебя больше работы, а не денег",
+ "topic": "Почему после внедрения ИИ у тебя может стать больше работы, а не больше денег",
+ "audience": "employees",
+ "narrator": "gennady",
+ "cast": [
+  {
+   "id": "gennady",
+   "character": "gennady"
+  },
+  {
+   "id": "boss",
+   "character": "boss"
+  }
+ ],
+ "triggers": [
+  "больше работы за ту же зарплату",
+  "как говорить с руководителем",
+  "ИИ на работе"
+ ],
+ "facts": [
+  {
+   "claim": "Часовая задача за пять минут; отчёт: 3 часа → 20 минут; ещё три отчёта — условный пример",
+   "kind": "illustrative"
+  }
+ ],
+ "segments": [
+  {
+   "id": "hook",
+   "role": "hook",
+   "mode": "typography",
+   "text": "Ты освоил искусственный интеллект и теперь выполняешь часовую задачу за пять минут.",
+   "accents": [
+    "искусственный интеллект",
+    "пять минут"
+   ],
+   "visual": {
+    "location": "studioDark",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1
+     },
+     {
+      "cue": "интеллект",
+      "zoom": 1.03
+     },
+     {
+      "cue": "пять минут",
+      "zoom": 1.06
+     }
+    ],
+    "actors": [
+     {
+      "ref": "gennady",
+      "track": [
+       {
+        "t": 0,
+        "x": 840,
+        "y": 1560,
+        "scale": 0.5,
+        "facing": -1,
+        "emotion": "confident",
+        "pose": "explain"
+       },
+       {
+        "cue": "освоил",
+        "pop": true,
+        "emotion": "pleased"
+       },
+       {
+        "cue": "пять минут",
+        "emotion": "pleased",
+        "pop": true
+       }
+      ]
+     }
+    ],
+    "blocks": [
+     {
+      "id": "h",
+      "type": "headline",
+      "t": 0,
+      "x": 540,
+      "y": 470,
+      "w": 940,
+      "h": 300,
+      "text": "Час работы — за 5 минут",
+      "accents": [
+       "5",
+       "минут"
+      ],
+      "title": "ИИ на работе"
+     },
+     {
+      "id": "tm",
+      "type": "timer",
+      "cue": "часовую",
+      "x": 340,
+      "y": 1000,
+      "w": 460,
+      "h": 460,
+      "from": 3600,
+      "to": 300,
+      "dur": 2.2,
+      "title": "на задачу"
+     }
+    ]
+   }
+  },
+  {
+   "id": "more-work",
+   "role": "problem",
+   "mode": "presenter",
+   "text": "Поздравляю. Возможно, ты только что заработал себе ещё больше работы.",
+   "accents": [
+    "больше работы"
+   ],
+   "visual": {
+    "location": "studio",
+    "transitionIn": "wipe",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1
+     },
+     {
+      "cue": "заработал",
+      "zoom": 1.05,
+      "x": 560
+     }
+    ],
+    "actors": [
+     {
+      "ref": "gennady",
+      "track": [
+       {
+        "t": 0,
+        "x": 270,
+        "y": 1640,
+        "scale": 0.66,
+        "emotion": "sarcastic",
+        "pose": "explain",
+        "pop": true
+       },
+       {
+        "cue": "Возможно",
+        "pose": "point"
+       },
+       {
+        "cue": "больше работы",
+        "emotion": "annoyed",
+        "pose": "shrug",
+        "mark": "!"
+       }
+      ]
+     }
+    ],
+    "blocks": [
+     {
+      "id": "tasks",
+      "type": "icons",
+      "t": 0,
+      "x": 735,
+      "y": 800,
+      "w": 560,
+      "h": 720,
+      "title": "Задачи",
+      "items": [
+       {
+        "t": 0.1,
+        "icon": "task"
+       },
+       {
+        "t": 0.3,
+        "icon": "task"
+       },
+       {
+        "t": 0.5,
+        "icon": "task"
+       },
+       {
+        "cue": "больше работы",
+        "icon": "task",
+        "accent": true
+       },
+       {
+        "cue": "больше работы+0.15",
+        "icon": "task",
+        "accent": true
+       },
+       {
+        "cue": "больше работы+0.3",
+        "icon": "task",
+        "accent": true
+       },
+       {
+        "cue": "больше работы+0.45",
+        "icon": "task",
+        "accent": true
+       },
+       {
+        "cue": "больше работы+0.6",
+        "icon": "task",
+        "accent": true
+       },
+       {
+        "cue": "больше работы+0.75",
+        "icon": "task",
+        "accent": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "meet-gennady",
+   "role": "problem",
+   "mode": "story",
+   "text": "Вот Геннадий. Раньше он тратил три часа на отчёты. Теперь справляется за двадцать минут.",
+   "accents": [
+    "три часа",
+    "двадцать минут"
+   ],
+   "visual": {
+    "location": "cabinet",
+    "transitionIn": "cut",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1.25,
+      "x": 540,
+      "y": 1150
+     },
+     {
+      "cue": "двадцать",
+      "zoom": 1.3,
+      "x": 540,
+      "y": 1140
+     }
+    ],
+    "actors": [
+     {
+      "ref": "gennady",
+      "track": [
+       {
+        "t": 0,
+        "x": 540,
+        "y": 1600,
+        "scale": 0.78,
+        "emotion": "tired",
+        "pose": "computer",
+        "lookY": 0.4
+       },
+       {
+        "cue": "Вот Геннадий",
+        "headTurn": 0.3,
+        "lookX": 0.5,
+        "lookY": 0
+       },
+       {
+        "cue": "двадцать минут",
+        "emotion": "pleased",
+        "pop": true,
+        "lookX": 0
+       }
+      ]
+     }
+    ],
+    "props": [
+     {
+      "id": "desk",
+      "type": "desk",
+      "x": 540,
+      "y": 1660,
+      "scale": 1.05,
+      "layer": "front"
+     },
+     {
+      "id": "laptop",
+      "type": "laptop",
+      "x": 560,
+      "y": 1395,
+      "scale": 0.9,
+      "layer": "front"
+     },
+     {
+      "id": "docs",
+      "type": "documents",
+      "x": 880,
+      "y": 1400,
+      "scale": 0.8,
+      "layer": "front"
+     },
+     {
+      "id": "clock",
+      "type": "clock",
+      "x": 170,
+      "y": 700,
+      "scale": 0.8,
+      "params": {
+       "progressFrom": 0,
+       "progressTo": 3,
+       "progressStart": 0.5,
+       "progressEnd": 3
+      }
+     }
+    ],
+    "blocks": [
+     {
+      "id": "ba",
+      "type": "beforeAfter",
+      "cue": "Раньше",
+      "x": 540,
+      "y": 470,
+      "w": 960,
+      "h": 300,
+      "items": [
+       {
+        "cue": "три часа",
+        "label": "Раньше",
+        "text": "3 часа",
+        "icon": "doc"
+       },
+       {
+        "cue": "двадцать минут",
+        "label": "Теперь",
+        "text": "20 минут",
+        "icon": "ai",
+        "accent": true
+       }
+      ]
+     },
+     {
+      "id": "n",
+      "type": "note",
+      "cue": "три часа",
+      "x": 540,
+      "y": 280,
+      "w": 600,
+      "h": 40,
+      "text": "Цифры в истории условные"
+     }
+    ]
+   }
+  },
+  {
+   "id": "what-next",
+   "role": "cause",
+   "mode": "typography",
+   "lines": [
+    {
+     "text": "Что произошло дальше?"
+    },
+    {
+     "text": "Повышение зарплаты?",
+     "accents": [
+      "Повышение зарплаты"
+     ]
+    },
+    {
+     "text": "Нет.",
+     "pauseBefore": 0.55,
+     "accents": [
+      "Нет"
+     ]
+    }
+   ],
+   "extra": 0.25,
+   "visual": {
+    "location": "studio",
+    "transitionIn": "zoom",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1
+     },
+     {
+      "cue": "Повышение",
+      "zoom": 1.04
+     }
+    ],
+    "blocks": [
+     {
+      "id": "q",
+      "type": "headline",
+      "t": 0,
+      "x": 540,
+      "y": 560,
+      "w": 900,
+      "h": 300,
+      "text": "Что дальше?",
+      "accents": [
+       "дальше?"
+      ]
+     },
+     {
+      "id": "money",
+      "type": "icons",
+      "cue": "Повышение",
+      "x": 540,
+      "y": 980,
+      "w": 640,
+      "h": 300,
+      "items": [
+       {
+        "cue": "Повышение",
+        "icon": "money"
+       },
+       {
+        "cue": "Повышение+0.2",
+        "icon": "up"
+       },
+       {
+        "cue": "зарплаты",
+        "icon": "question",
+        "accent": true
+       }
+      ]
+     },
+     {
+      "id": "no",
+      "type": "stamp",
+      "cue": "Нет",
+      "x": 540,
+      "y": 980,
+      "w": 700,
+      "h": 300,
+      "text": "НЕТ"
+     }
+    ]
+   }
+  },
+  {
+   "id": "three-more",
+   "role": "problem",
+   "mode": "story",
+   "text": "Ему дали ещё три отчёта.",
+   "accents": [
+    "ещё три отчёта"
+   ],
+   "extra": 0.45,
+   "visual": {
+    "location": "bossOffice",
+    "transitionIn": "cut",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1.1,
+      "x": 540,
+      "y": 1000
+     },
+     {
+      "cue": "три",
+      "zoom": 1.16,
+      "x": 520,
+      "y": 990,
+      "shake": 0.4
+     },
+     {
+      "cue": "отчёта+0.3",
+      "zoom": 1.16,
+      "x": 520,
+      "y": 990,
+      "shake": 0
+     }
+    ],
+    "actors": [
+     {
+      "ref": "boss",
+      "track": [
+       {
+        "t": 0,
+        "x": 800,
+        "y": 1600,
+        "scale": 0.74,
+        "facing": -1,
+        "emotion": "pleased",
+        "pose": "explain"
+       }
+      ]
+     },
+     {
+      "ref": "gennady",
+      "track": [
+       {
+        "t": 0,
+        "x": 290,
+        "y": 1600,
+        "scale": 0.72,
+        "emotion": "pleased",
+        "pose": "stand"
+       },
+       {
+        "cue": "три",
+        "emotion": "surprised",
+        "pop": true
+       },
+       {
+        "cue": "отчёта+0.35",
+        "emotion": "despair",
+        "mark": "..."
+       }
+      ]
+     }
+    ],
+    "props": [
+     {
+      "id": "d1",
+      "type": "documents",
+      "x": 290,
+      "y": 1640,
+      "scale": 0.7,
+      "layer": "front",
+      "appear": {
+       "cue": "ещё",
+       "anim": "drop"
+      }
+     },
+     {
+      "id": "d2",
+      "type": "documents",
+      "x": 310,
+      "y": 1610,
+      "scale": 0.7,
+      "layer": "front",
+      "appear": {
+       "cue": "три",
+       "anim": "drop"
+      }
+     },
+     {
+      "id": "d3",
+      "type": "documents",
+      "x": 280,
+      "y": 1580,
+      "scale": 0.7,
+      "layer": "front",
+      "appear": {
+       "cue": "отчёта",
+       "anim": "drop"
+      }
+     }
+    ],
+    "blocks": [
+     {
+      "id": "cnt",
+      "type": "icons",
+      "t": 0,
+      "x": 540,
+      "y": 430,
+      "w": 760,
+      "h": 260,
+      "title": "Отчёты",
+      "items": [
+       {
+        "t": 0,
+        "icon": "doc"
+       },
+       {
+        "cue": "ещё",
+        "icon": "doc",
+        "accent": true
+       },
+       {
+        "cue": "три",
+        "icon": "doc",
+        "accent": true
+       },
+       {
+        "cue": "отчёта",
+        "icon": "doc",
+        "accent": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "real-problem",
+   "role": "cause",
+   "mode": "infographic",
+   "text": "Проблема в том, что Геннадий показал скорость выполнения задач, но не объяснил ценность результата.",
+   "accents": [
+    "скорость",
+    "ценность результата"
+   ],
+   "visual": {
+    "location": "studioDark",
+    "transitionIn": "wipe",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1
+     },
+     {
+      "cue": "ценность",
+      "zoom": 1.05
+     }
+    ],
+    "blocks": [
+     {
+      "id": "title",
+      "type": "headline",
+      "t": 0,
+      "x": 540,
+      "y": 330,
+      "w": 900,
+      "h": 160,
+      "text": "В чём ошибка",
+      "accents": [
+       "ошибка"
+      ]
+     },
+     {
+      "id": "flow",
+      "type": "flow",
+      "cue": "показал",
+      "x": 540,
+      "y": 850,
+      "w": 900,
+      "h": 760,
+      "items": [
+       {
+        "cue": "показал скорость",
+        "icon": "up",
+        "text": "Показал скорость"
+       },
+       {
+        "cue": "но не",
+        "icon": "task",
+        "text": "Получил больше задач"
+       },
+       {
+        "cue": "ценность",
+        "icon": "question",
+        "text": "Ценность результата не видна",
+        "accent": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "what-to-do",
+   "role": "practice",
+   "mode": "typography",
+   "text": "Что делать?",
+   "extra": 0.2,
+   "visual": {
+    "location": "studio",
+    "transitionIn": "zoom",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1
+     }
+    ],
+    "actors": [
+     {
+      "ref": "gennady",
+      "track": [
+       {
+        "t": 0,
+        "x": 1180,
+        "y": 1650,
+        "scale": 0.62,
+        "facing": -1,
+        "emotion": "confident",
+        "pose": "point"
+       },
+       {
+        "t": 0.25,
+        "x": 830
+       },
+       {
+        "t": 0.5,
+        "pop": true
+       }
+      ]
+     }
+    ],
+    "blocks": [
+     {
+      "id": "h",
+      "type": "headline",
+      "t": 0,
+      "x": 520,
+      "y": 680,
+      "w": 900,
+      "h": 420,
+      "text": "Что делать?",
+      "accents": [
+       "делать?"
+      ],
+      "hideSubtitles": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "steps-1-2",
+   "role": "practice",
+   "mode": "instruction",
+   "lines": [
+    {
+     "text": "Первое. Замерь, сколько времени занимала работа до автоматизации.",
+     "accents": [
+      "Замерь"
+     ]
+    },
+    {
+     "text": "Второе. Зафиксируй, сколько времени экономишь сейчас.",
+     "accents": [
+      "Зафиксируй",
+      "экономишь"
+     ]
+    }
+   ],
+   "visual": {
+    "location": "studioDark",
+    "transitionIn": "cut",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1
+     },
+     {
+      "cue": "занимала",
+      "zoom": 1.02
+     },
+     {
+      "cue": "автоматизации",
+      "zoom": 1.03,
+      "x": 550
+     },
+     {
+      "cue": "Второе",
+      "zoom": 1.03,
+      "x": 540
+     },
+     {
+      "cue": "сколько времени экономишь",
+      "zoom": 1.045
+     }
+    ],
+    "blocks": [
+     {
+      "id": "steps",
+      "type": "steps",
+      "t": 0,
+      "x": 540,
+      "y": 600,
+      "w": 960,
+      "h": 600,
+      "items": [
+       {
+        "cue": "Первое",
+        "text": "Замерь время до автоматизации"
+       },
+       {
+        "cue": "Второе",
+        "text": "Зафиксируй экономию"
+       },
+       {
+        "cue": "сейчас+0.2",
+        "text": "Покажи пользу, обсуди условия"
+       }
+      ],
+      "highlight": [
+       {
+        "cue": "Первое",
+        "index": 0
+       },
+       {
+        "cue": "Второе",
+        "index": 1
+       }
+      ]
+     },
+     {
+      "id": "before",
+      "type": "timer",
+      "cue": "Замерь",
+      "x": 290,
+      "y": 1140,
+      "w": 320,
+      "h": 320,
+      "from": 10800,
+      "to": 10800,
+      "dur": 0.5,
+      "title": "до: 3 часа"
+     },
+     {
+      "id": "save",
+      "type": "bigNumber",
+      "cue": "экономишь",
+      "x": 760,
+      "y": 1140,
+      "w": 540,
+      "h": 300,
+      "from": 0,
+      "to": 160,
+      "dur": 1.2,
+      "prefix": "−",
+      "suffix": " мин",
+      "title": "экономия на отчёте"
+     }
+    ]
+   }
+  },
+  {
+   "id": "step-3",
+   "role": "practice",
+   "mode": "demonstration",
+   "text": "Третье. Покажи руководителю, какую пользу это может принести компании, и обсуди приоритеты и условия работы.",
+   "accents": [
+    "пользу",
+    "приоритеты и условия"
+   ],
+   "visual": {
+    "location": "studio",
+    "transitionIn": "cut",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1
+     },
+     {
+      "cue": "руководителю",
+      "zoom": 1.02
+     },
+     {
+      "cue": "какую пользу",
+      "zoom": 1.035
+     },
+     {
+      "cue": "компании",
+      "zoom": 1.02
+     },
+     {
+      "cue": "обсуди",
+      "zoom": 1.04
+     },
+     {
+      "cue": "условия",
+      "zoom": 1.05
+     }
+    ],
+    "blocks": [
+     {
+      "id": "badge",
+      "type": "card",
+      "t": 0,
+      "x": 540,
+      "y": 320,
+      "w": 900,
+      "h": 130,
+      "title": "Шаг 3",
+      "text": "Покажи пользу, обсуди условия",
+      "accents": [
+       "пользу"
+      ]
+     },
+     {
+      "id": "chat",
+      "type": "aiChat",
+      "cue": "Покажи",
+      "x": 540,
+      "y": 850,
+      "w": 960,
+      "h": 660,
+      "title": "ИИ-ассистент",
+      "items": [
+       {
+        "cue": "Покажи",
+        "label": "Ты",
+        "text": "Помоги написать руководителю: отчёт занимал 3 часа, теперь 20 минут. Что делать с освободившимся временем?"
+       },
+       {
+        "cue": "компании",
+        "label": "ИИ",
+        "text": "Предложите направить 2 часа 40 минут на анализ клиентов и обсудите приоритеты и условия работы."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "conclusion",
+   "role": "conclusion",
+   "mode": "presenter",
+   "lines": [
+    {
+     "text": "ИИ не гарантирует повышения зарплаты.",
+     "accents": [
+      "не гарантирует"
+     ]
+    },
+    {
+     "text": "Но измеримый результат даёт тебе аргументы для разговора.",
+     "accents": [
+      "измеримый результат",
+      "аргументы"
+     ]
+    }
+   ],
+   "visual": {
+    "location": "studioDark",
+    "transitionIn": "wipe",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1
+     },
+     {
+      "cue": "измеримый",
+      "zoom": 1.04,
+      "x": 560
+     }
+    ],
+    "actors": [
+     {
+      "ref": "gennady",
+      "track": [
+       {
+        "t": 0,
+        "x": 250,
+        "y": 1650,
+        "scale": 0.62,
+        "emotion": "thoughtful",
+        "pose": "explain"
+       },
+       {
+        "cue": "Но измеримый",
+        "emotion": "confident",
+        "pose": "point",
+        "pop": true
+       }
+      ]
+     }
+    ],
+    "blocks": [
+     {
+      "id": "cl",
+      "type": "checklist",
+      "t": 0,
+      "x": 710,
+      "y": 760,
+      "w": 640,
+      "h": 560,
+      "items": [
+       {
+        "cue": "ИИ не",
+        "text": "ИИ = повышение",
+        "cross": true,
+        "doneCue": "не гарантирует"
+       },
+       {
+        "cue": "измеримый",
+        "text": "Измеримый результат = аргументы",
+        "doneCue": "аргументы"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "fourth-report",
+   "role": "joke",
+   "mode": "story",
+   "text": "Геннадий понял это после четвёртого отчёта.",
+   "accents": [
+    "четвёртого"
+   ],
+   "extra": 0.5,
+   "visual": {
+    "location": "cabinet",
+    "transitionIn": "cut",
+    "camera": [
+     {
+      "t": 0,
+      "zoom": 1.3,
+      "x": 540,
+      "y": 1120
+     },
+     {
+      "cue": "четвёртого",
+      "zoom": 1.55,
+      "x": 540,
+      "y": 1060
+     }
+    ],
+    "actors": [
+     {
+      "ref": "gennady",
+      "track": [
+       {
+        "t": 0,
+        "x": 540,
+        "y": 1600,
+        "scale": 0.78,
+        "emotion": "tired",
+        "pose": "sit",
+        "lookY": 0.3
+       },
+       {
+        "cue": "четвёртого",
+        "emotion": "sarcastic",
+        "lookX": 0,
+        "lookY": 0,
+        "headTurn": 0,
+        "mark": "..."
+       }
+      ]
+     }
+    ],
+    "props": [
+     {
+      "id": "desk",
+      "type": "desk",
+      "x": 540,
+      "y": 1660,
+      "scale": 1.05,
+      "layer": "front"
+     },
+     {
+      "id": "r1",
+      "type": "documents",
+      "x": 330,
+      "y": 1410,
+      "scale": 0.75,
+      "layer": "front"
+     },
+     {
+      "id": "r2",
+      "type": "documents",
+      "x": 330,
+      "y": 1370,
+      "scale": 0.75,
+      "layer": "front",
+      "appear": {
+       "t": 0.25,
+       "anim": "drop"
+      }
+     },
+     {
+      "id": "r3",
+      "type": "documents",
+      "x": 330,
+      "y": 1330,
+      "scale": 0.75,
+      "layer": "front",
+      "appear": {
+       "t": 0.5,
+       "anim": "drop"
+      }
+     },
+     {
+      "id": "r4",
+      "type": "documents",
+      "x": 330,
+      "y": 1290,
+      "scale": 0.75,
+      "layer": "front",
+      "appear": {
+       "cue": "четвёртого",
+       "anim": "drop"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "cta": {
+  "primary": {
+   "type": "keyword",
+   "say": "Напиши «КАК» в комментариях — отправлю тебе материал.",
+   "headline": [
+    {
+     "text": "Напиши",
+     "cue": "Напиши"
+    },
+    {
+     "text": "«КАК»",
+     "cue": "КАК",
+     "accent": true
+    },
+    {
+     "text": "в комментариях",
+     "cue": "в комментариях"
+    }
+   ]
+  },
+  "fallback": {
+   "type": "save",
+   "say": "Сохрани ролик — пригодится перед разговором с руководителем.",
+   "headline": [
+    {
+     "text": "Сохрани",
+     "accent": true
+    },
+    {
+     "text": "перед разговором",
+     "cue": "перед разговором"
+    },
+    {
+     "text": "с руководителем",
+     "cue": "с руководителем"
+    }
+   ]
+  }
+ }
+}

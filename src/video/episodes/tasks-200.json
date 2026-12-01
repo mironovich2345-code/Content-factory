@@ -1,0 +1,198 @@
+{
+  "schemaVersion": "1.0",
+  "style": "gennady-editorial-v1",
+  "id": "tasks-200",
+  "title": "Задач +200%, зарплата +0%",
+  "version": "v1",
+  "strategy": {
+    "audience": "employees",
+    "triggers": ["желание больше зарабатывать", "несправедливое руководство", "усталость от рутины", "стать незаменимым"],
+    "gennadyWithinSec": 3
+  },
+  "cast": [
+    { "id": "gennady", "character": "gennady" },
+    { "id": "boss", "character": "boss" },
+    { "id": "rabbit", "character": "employee" }
+  ],
+  "subtitles": { "enabled": true },
+  "scenes": [
+    {
+      "id": "s1-hook",
+      "duration": 5.5,
+      "location": "abstract",
+      "transitionIn": "cut",
+      "camera": [
+        { "t": 0, "zoom": 1, "x": 540, "y": 960 },
+        { "t": 2.39, "zoom": 1.04, "x": 540, "y": 960 },
+        { "t": 2.4, "zoom": 1.25, "x": 540, "y": 900, "rotate": -5, "shake": 0.7 },
+        { "t": 3.2, "zoom": 1.25, "x": 540, "y": 900, "rotate": -5, "shake": 0 },
+        { "t": 5.5, "zoom": 1.3, "x": 540, "y": 910, "rotate": -5 }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            { "t": 0, "x": 540, "y": 1600, "scale": 0.82, "emotion": "tired", "pose": "stand" },
+            { "t": 2.4, "emotion": "outraged", "pose": "shrug", "pop": true, "mark": "!?" }
+          ]
+        }
+      ],
+      "counters": [
+        { "t": 0.2, "d": 2.0, "from": 0, "to": 200, "prefix": "Задачи +", "suffix": "%", "x": 540, "y": 420, "color": "red" },
+        { "t": 1.4, "d": 0.6, "from": 0, "to": 0, "prefix": "Зарплата +", "suffix": "%", "x": 540, "y": 560, "color": "ink" }
+      ],
+      "effects": [{ "type": "impact", "t": 2.42, "d": 0.5, "x": 540, "y": 880 }],
+      "lines": [{ "actor": "gennady", "text": "Задач за год стало втрое больше. Зарплата — та же.", "t": 2.5, "d": 2.8 }]
+    },
+    {
+      "id": "s2-review",
+      "duration": 7,
+      "location": "bossOffice",
+      "transitionIn": "wipe",
+      "camera": [
+        { "t": 0, "zoom": 1, "x": 540, "y": 1000 },
+        { "t": 3.4, "zoom": 1.06, "x": 600, "y": 1000 },
+        { "t": 3.41, "zoom": 1.8, "x": 790, "y": 960, "rotate": 4 },
+        { "t": 5.3, "zoom": 1.85, "x": 790, "y": 960, "rotate": 4 },
+        { "t": 5.31, "zoom": 1.8, "x": 270, "y": 1000, "rotate": -3 },
+        { "t": 7, "zoom": 1.9, "x": 270, "y": 990, "rotate": -3 }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            { "t": 0, "x": 270, "y": 1600, "scale": 0.76, "emotion": "confident", "pose": "explain", "headTurn": 0.3 },
+            { "t": 3.4, "emotion": "surprised", "pose": "stand" },
+            { "t": 5.3, "emotion": "annoyed", "pose": "crossArms", "mark": "..." }
+          ]
+        },
+        {
+          "ref": "boss",
+          "track": [
+            { "t": 0, "x": 790, "y": 1600, "scale": 0.82, "facing": -1, "emotion": "pleased", "pose": "crossArms" },
+            { "t": 3.4, "emotion": "sarcastic", "pose": "shrug", "pop": true }
+          ]
+        }
+      ],
+      "props": [{ "id": "coffee", "type": "coffee", "x": 980, "y": 1600, "scale": 0.9, "layer": "front" }],
+      "captions": [{ "text": "Ежегодная встреча", "t": 0.2, "d": 1.8, "style": "title", "x": 540, "y": 400 }],
+      "lines": [
+        { "actor": "gennady", "text": "Я взял на себя три новых проекта.", "t": 0.6, "d": 2.4 },
+        { "actor": "boss", "text": "Молодец! Но в этом году без повышений. Сам понимаешь.", "t": 3.4, "d": 3.2 }
+      ]
+    },
+    {
+      "id": "s3-endure",
+      "duration": 7,
+      "location": "openOffice",
+      "transitionIn": "cut",
+      "subtitlePosition": "top",
+      "camera": [
+        { "t": 0, "zoom": 1.05, "x": 540, "y": 1050 },
+        { "t": 3.4, "zoom": 1.08, "x": 540, "y": 1050 },
+        { "t": 3.41, "zoom": 1.7, "x": 330, "y": 1020, "rotate": -3 },
+        { "t": 7, "zoom": 1.75, "x": 330, "y": 1010, "rotate": -3 }
+      ],
+      "actors": [
+        {
+          "ref": "rabbit",
+          "track": [
+            { "t": 0, "x": 760, "y": 1600, "scale": 0.66, "facing": -1, "emotion": "tired", "pose": "stand", "headTurn": 0.3, "mark": "zzz" },
+            { "t": 0.5, "pose": "explain", "mark": "none" }
+          ]
+        },
+        {
+          "ref": "gennady",
+          "track": [
+            { "t": 0, "x": 330, "y": 1600, "scale": 0.8, "emotion": "tired", "pose": "computer" },
+            { "t": 1.6, "emotion": "surprised", "pop": true },
+            { "t": 3.4, "emotion": "sarcastic", "mark": "idea", "pop": true },
+            { "t": 5.6, "mark": "none" }
+          ]
+        }
+      ],
+      "props": [
+        { "id": "desk", "type": "desk", "x": 330, "y": 1600, "scale": 0.85, "layer": "front" },
+        { "id": "laptop", "type": "laptop", "x": 330, "y": 1388, "scale": 0.7, "layer": "front" },
+        { "id": "docs", "type": "documents", "x": 120, "y": 1388, "scale": 0.7, "layer": "front", "appear": { "t": 1.5, "anim": "drop" } },
+        { "id": "clock", "type": "clock", "x": 860, "y": 640, "scale": 0.8, "params": { "progressFrom": 0, "progressTo": 4, "progressStart": 0, "progressEnd": 7 } }
+      ],
+      "lines": [
+        { "actor": "rabbit", "text": "Терпи. Я пятый год терплю.", "t": 0.5, "d": 2.2 },
+        { "actor": "gennady", "text": "Терпеть — не стратегия. Посчитаю, сколько я на самом деле стою.", "t": 3.5, "d": 3.3 }
+      ]
+    },
+    {
+      "id": "s4-twist",
+      "duration": 8.5,
+      "location": "bossOffice",
+      "transitionIn": "zoom",
+      "camera": [
+        { "t": 0, "zoom": 1, "x": 540, "y": 1000 },
+        { "t": 5.39, "zoom": 1.04, "x": 560, "y": 1000 },
+        { "t": 5.4, "zoom": 1.9, "x": 790, "y": 950, "rotate": 6, "shake": 0.5 },
+        { "t": 6.2, "zoom": 1.9, "x": 790, "y": 950, "rotate": 6, "shake": 0 },
+        { "t": 8.5, "zoom": 1.95, "x": 790, "y": 950, "rotate": 6 }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            { "t": 0, "x": 270, "y": 1600, "scale": 0.76, "emotion": "confident", "pose": "point", "headTurn": 0.3 },
+            { "t": 3.0, "pose": "explain" }
+          ]
+        },
+        {
+          "ref": "boss",
+          "track": [
+            { "t": 0, "x": 790, "y": 1600, "scale": 0.82, "facing": -1, "emotion": "neutral", "pose": "crossArms" },
+            { "t": 2.0, "emotion": "surprised", "pop": true },
+            { "t": 5.4, "emotion": "pleased", "pose": "explain", "mark": "?" }
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "chart",
+          "type": "chart",
+          "x": 540,
+          "y": 800,
+          "scale": 1.1,
+          "appear": { "t": 0.3, "anim": "pop" },
+          "disappear": { "t": 5.2, "anim": "fade" },
+          "params": { "values": [0.2, 0.35, 0.55, 0.75, 0.95], "progressFrom": 0, "progressTo": 1, "progressStart": 0.4, "progressEnd": 1.8 }
+        }
+      ],
+      "counters": [{ "t": 1.9, "d": 1.4, "from": 0, "to": 320, "prefix": "−", "suffix": " ч рутины", "x": 540, "y": 300, "color": "red" }],
+      "lines": [
+        { "actor": "gennady", "text": "Сделал с ИИ за вечер: столько часов рутины отдел больше не тратит.", "t": 0.4, "d": 3.6 },
+        { "actor": "boss", "text": "Хм. А этот ваш ИИ… можно и мне?", "t": 5.4, "d": 2.6 }
+      ]
+    },
+    {
+      "id": "s5-takeaway",
+      "duration": 7.5,
+      "location": "abstract",
+      "transitionIn": "fade",
+      "camera": [
+        { "t": 0, "zoom": 1, "x": 540, "y": 960 },
+        { "t": 7.5, "zoom": 1.25, "x": 480, "y": 1000, "rotate": -3 }
+      ],
+      "actors": [
+        {
+          "ref": "gennady",
+          "track": [
+            { "t": 0, "x": 420, "y": 1600, "scale": 0.84, "emotion": "confident", "pose": "point", "headTurn": 0.3 },
+            { "t": 4.0, "pose": "crossArms", "emotion": "sarcastic" }
+          ]
+        }
+      ],
+      "captions": [{ "text": "Не терпи — считай", "t": 0.5, "d": 6.6, "style": "title", "x": 540, "y": 380 }],
+      "lines": [
+        { "actor": "gennady", "text": "Повышают не за усталость, а за цифры, которые ты принёс.", "t": 0.6, "d": 3.4 },
+        { "actor": "gennady", "text": "ИИ помогает их найти. Остальное — за тобой.", "t": 4.2, "d": 2.8 }
+      ]
+    }
+  ],
+  "cta": { "enabled": true, "keyword": "КАК", "product": "ai-career", "duration": 4 }
+}
