@@ -2,6 +2,9 @@ import { InstagramPublisher, type PlatformPublisher, YouTubePublisher } from '..
 import { PublishDesk } from '../publish/queue.js';
 import { YouTubeAdapter } from '../adapters/youtube/youtube.js';
 import type { Platform } from '../core/publishing.js';
+import { AutopilotController } from '../autopilot/controller.js';
+import { KnowledgeBase } from '../autopilot/kb.js';
+import { TrendseeClient } from '../autopilot/trendsee.js';
 import { qcProviders } from '../qc/providers.js';
 import type { Env } from '../config/env.js';
 import { isValidBotTokenFormat } from '../adapters/telegram.js';
@@ -127,6 +130,26 @@ export async function startBot(
     log: (l) => log(`[render] ${l}`),
   });
 
+  const apGuard = new BudgetGuard(limitsFromEnv(env), ledger);
+  const apTavily = new TavilyAdapter(env, ledger, apGuard);
+  const apOpenai = new OpenAiAdapter(env, ledger, apGuard);
+  const autopilot = new AutopilotController({
+    env,
+    store,
+    messenger,
+    ledger,
+    kb: new KnowledgeBase(env.CF_DATA_DIR),
+    ownerChatId,
+    search: opts.editorialAdapters?.search ?? ((o) => apTavily.search(o)),
+    generate: opts.editorialAdapters?.generate ?? ((o) => apOpenai.generate(o)),
+    speechkit: new SpeechKitAdapter(env, ledger, apGuard, opts.ttsTransport),
+    trendsee: new TrendseeClient(env),
+    onRenderQueued: () => void worker.wake(),
+    deliver: (id) => delivery.enqueue(id, 'auto'),
+    log: (l) => log(`[autopilot] ${l}`),
+  });
+  (appDeps as { autopilot?: AutopilotController }).autopilot = autopilot;
+
   const rec = await store.tx((s) => store.recover(s));
   if (rec.requeued.length || rec.attention.length) {
     log(`восстановление после перезапуска: в очередь ${rec.requeued.join(', ') || '—'}, требуют внимания ${rec.attention.join(', ') || '—'}`);
@@ -161,6 +184,10 @@ export async function startBot(
   const publishTick = setInterval(() => void publish.tick().catch((e: unknown) => log(`[publish] ${redact((e as Error).message)}`)), env.PUBLISH_TICK_SEC * 1000);
   const recovered = await publish.recover();
   if (recovered.length) log(`[publish] прерванные публикации отмечены «неизвестно» (без автоповтора): ${recovered.join(', ')}`);
+  // CF-05: автопилот — конвейер «исследование → … → готовые MP4»; после перезапуска цикл продолжается (или ждёт кнопки)
+  const apRec = await autopilot.recover();
+  if (apRec.interrupted.length || apRec.resumed.length) log(`[autopilot] восстановление: ждут кнопки ${apRec.interrupted.join(', ') || '—'}, продолжены ${apRec.resumed.join(', ') || '—'}`);
+  const autopilotTick = setInterval(() => void autopilot.tick().catch((e: unknown) => log(`[autopilot] ${redact((e as Error).message)}`)), 30_000);
   const editorialTick = setInterval(() => void editorial.tick().catch((e: unknown) => log(`[editorial] ${redact((e as Error).message)}`)), 30_000);
   void editorial.tick().catch(() => {});
 
@@ -201,6 +228,7 @@ export async function startBot(
       delivery.stop();
       clearInterval(editorialTick);
       clearInterval(publishTick);
+      clearInterval(autopilotTick);
       worker.stop();
       await Promise.race([loop, sleep(1000)]);
     },

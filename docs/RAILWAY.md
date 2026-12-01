@@ -210,7 +210,13 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 | `TAVILY_API_KEY` | — | да | |
 | `TAVILY_PRICE_USD_PER_CREDIT`, `USD_RUB_RATE` | — | | |
 | `PAID_OPERATIONS_ALLOWED` | `false` | | общий выключатель платных операций |
-| `BUDGET_PER_OPERATION_RUB` / `_DAILY_` / `_MONTHLY_` | `5` / `50` / `300` | | лимиты расходов на API |
+| `BUDGET_PER_OPERATION_RUB` / `_DAILY_` / `_MONTHLY_` | `5` / `20` / `300` | | лимиты расходов на API (CF-05: дневной лимит в коде снижен с 50 до 20 ₽; значения в Railway самостоятельно не менялись — проверьте, что там 20) |
+| `TRENDSEE_API_URL`, `TRENDSEE_API_KEY` | — | ключ — да | CF-05, анализатор конкурентов. Контракт API Trendsee в репозиториях не найден: адрес, путь (`TRENDSEE_VIDEOS_PATH`) и заголовок (`TRENDSEE_AUTH_HEADER`) задаются настройками |
+| `TRENDSEE_PRICE_RUB_PER_REQUEST` | — | | цена запроса, ₽; пока не задана — платный запрос Trendsee не выполняется |
+| `TRENDSEE_IMPORT_FILE`, `TRENDSEE_COMPETITORS`, `TRENDSEE_KEYWORDS`, `TRENDSEE_MAX_VIDEOS` | —, —, —, `60` | | бесплатная выгрузка Trendsee (JSON) на Volume; конкуренты и ключевые слова выборки |
+| `AUTOPILOT_VIDEOS`, `AUTOPILOT_AUTO_REWORK`, `AUTOPILOT_MIN_SAMPLE` | `4`, `true`, `5` | | автопилот: роликов за цикл, одна автодоработка на ролик, минимум роликов в группе для выводов |
+| `GENNADY_LOOK` | `chibi` | | образ Геннадия по умолчанию (А — большая голова); `/look` меняет выбор |
+| `EDITORIAL_AGENDA_SHARE` | `0.25` | | доля «Повестки» в пуле тем |
 | `PUBLISHING_ENABLED`, `INSTAGRAM_PUBLISH_ENABLED`, `YOUTUBE_UPLOAD_ENABLED`, `TELEGRAM_SEND_ENABLED` | `false` | | на CF-01 публикация запрещена кодом в любом случае |
 | `BOT_ENABLED` | `false` | | запуск бота (long polling) вместе с сервером, CF-03.1 |
 | `BOT_POLL_TIMEOUT_SEC` | `25` | | таймаут long polling |

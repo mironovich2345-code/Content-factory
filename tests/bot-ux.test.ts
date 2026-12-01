@@ -142,7 +142,7 @@ describe('CF-03.3.4: утренний пакет и меню', () => {
 
   it('каждый пункт меню отвечает одним коротким сообщением', () => {
     const menus = flows.filter((f) => f.title.startsWith('Меню:'));
-    expect(menus).toHaveLength(7);
+    expect(menus).toHaveLength(8);
     for (const f of menus) {
       expect(shown(f), f.title).toHaveLength(1);
       expect(shown(f)[0]!.len, f.title).toBeLessThanOrEqual(NOTICE_MAX);

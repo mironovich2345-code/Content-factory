@@ -160,7 +160,7 @@ export const EnvSchema = z.object({
   // --- Экономика ---
   PAID_OPERATIONS_ALLOWED: boolFlag,
   BUDGET_PER_OPERATION_RUB: num(5),
-  BUDGET_DAILY_RUB: num(50),
+  BUDGET_DAILY_RUB: num(20),
   BUDGET_MONTHLY_RUB: num(300),
   TARGET_COST_PER_VIDEO_RUB: num(5),
   USD_RUB_RATE: optionalNum,
@@ -223,6 +223,29 @@ export const EnvSchema = z.object({
    * в пуле тем и утреннем пакете. 0 — направление выключено (дополнительные поисковые запросы не выполняются).
    */
   /** CF-04: образ Геннадия по умолчанию для новых роликов (решение владельца — вариант А, chibi). /look меняет его. */
+  /**
+   * CF-05: Trendsee — анализатор популярных роликов (конкуренты, темы, хуки). API-контракт Trendsee в репозиториях
+   * проекта не найден, поэтому адрес, путь и ключ задаются настройками; ответ приводится к единому виду (см. src/autopilot/trendsee.ts).
+   * Цена запроса неизвестна → TRENDSEE_PRICE_RUB_PER_REQUEST не задан → платный запрос не выполняется (неизвестное ≠ 0).
+   */
+  TRENDSEE_API_URL: optionalSecret,
+  TRENDSEE_API_KEY: optionalSecret,
+  TRENDSEE_VIDEOS_PATH: str('/videos'),
+  /** Заголовок авторизации Trendsee: Authorization (Bearer) или имя своего заголовка (ключ передаётся как есть). */
+  TRENDSEE_AUTH_HEADER: str('Authorization'),
+  TRENDSEE_COMPETITORS: str(''),
+  TRENDSEE_KEYWORDS: str(''),
+  TRENDSEE_PRICE_RUB_PER_REQUEST: optionalNum,
+  /** Выгрузка Trendsee (JSON) на Volume — бесплатный источник вместо API. */
+  TRENDSEE_IMPORT_FILE: optionalSecret,
+  TRENDSEE_MAX_VIDEOS: num(60),
+  /** Автопилот: роликов за цикл, автодоработка (максимум одна на ролик), минимальная выборка для выводов. */
+  AUTOPILOT_VIDEOS: num(4),
+  AUTOPILOT_AUTO_REWORK: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim().toLowerCase() !== 'false'),
+  AUTOPILOT_MIN_SAMPLE: num(5),
   GENNADY_LOOK: z.enum(['classic', 'chibi', 'expressive', 'caricature']).default('chibi'),
   EDITORIAL_AGENDA_SHARE: z.coerce.number().min(0).max(1).default(0.25),
   LIBRARY_TARGET: num(28),
@@ -361,4 +384,5 @@ export const SECRET_KEYS = [
   'ADMIN_TOKEN',
   'TOKEN_ENCRYPTION_KEY',
   'YOUTUBE_OAUTH_CLIENT_SECRET',
+  'TRENDSEE_API_KEY',
 ] as const;

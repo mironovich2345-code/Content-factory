@@ -23,9 +23,9 @@ describe('BudgetGuard: базовые запреты', () => {
     expect(ledger.readAll()[0]?.status).toBe('blocked');
   });
 
-  it('лимиты по умолчанию: 5 / 50 / 300 ₽', () => {
+  it('лимиты по умолчанию: 5 / 20 / 300 ₽', () => {
     const l = limitsFromEnv(testEnv());
-    expect(l).toEqual({ paidAllowed: false, perOperationRub: 5, dailyRub: 50, monthlyRub: 300, persistentLedger: true });
+    expect(l).toEqual({ paidAllowed: false, perOperationRub: 5, dailyRub: 20, monthlyRub: 300, persistentLedger: true });
   });
 
   it('нужен явный --allow-paid даже при PAID_OPERATIONS_ALLOWED=true', async () => {

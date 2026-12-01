@@ -1,3 +1,4 @@
+import type { AutopilotState, Slot, VideoTraits } from '../autopilot/types.js';
 import type { Publication, PublishPlan } from '../publish/queue.js';
 import type { QcSummary } from '../qc/summary.js';
 import type { LookId } from '../video/characters/specs.js';
@@ -149,6 +150,8 @@ export interface Project {
   demo?: boolean;
   /** Утренний пакет, в котором утверждён сценарий (итог пакета после готовности всех мультфильмов). */
   packageId?: string;
+  /** CF-05: ролик выпущен автопилотом — характеристики, подписи площадок и блокировка публикации при дефекте. */
+  autopilot?: ProjectAutopilot;
   /** Сценарий изменён после утверждения: эта версия устарела, производство и публикация запрещены. */
   supersededAt?: string;
   supersededNote?: string;
@@ -224,6 +227,26 @@ export interface BotState {
   /** CF-04: публикации и планы публикации пакетов. */
   publications?: Record<string, Publication>;
   publishPlans?: Record<string, PublishPlan>;
+  /** CF-05: автопилот (запуски циклов). */
+  autopilot?: AutopilotState;
+  /** CF-05: публикации приостановлены из-за ограничения площадки. */
+  publishPaused?: { reason: string; at: string };
+}
+
+export interface ProjectAutopilot {
+  runId: string;
+  topicId: string;
+  slot: Slot;
+  traits: VideoTraits;
+  /** Подписи для площадок: ровно то, что будет опубликовано (заголовок, описание, CTA, хештеги). */
+  captions: Record<'youtube' | 'instagram', { title: string; caption: string; tags: string[]; cta: string }>;
+  /** Критический дефект: публикация этого файла (sha256) заблокирована. */
+  blocked?: { reason: string; sha: string };
+  reworks: number;
+  /** Автопилот оценил ролик и выдал его владельцу (до этого автоматическая доставка удерживается). */
+  released?: boolean;
+  /** Предыдущие версии видео (сохраняются при автодоработке). */
+  prevVideos?: { file: string; sha256: string; verdict?: string }[];
 }
 
 export interface ProductionBatch {

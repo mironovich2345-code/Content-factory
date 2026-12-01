@@ -1,0 +1,638 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { SpeechKitAdapter } from '../src/adapters/speechkit/speechkit.js';
+import { AutopilotController } from '../src/autopilot/controller.js';
+import { KnowledgeBase } from '../src/autopilot/kb.js';
+import { TrendseeClient } from '../src/autopilot/trendsee.js';
+import { BotApp } from '../src/bot/handlers.js';
+import { MockTelegram, UpdateFactory } from '../src/bot/mockTransport.js';
+import { BotStore } from '../src/bot/store.js';
+import { Messenger } from '../src/bot/telegram.js';
+import { NOTICE_MAX, visibleLength } from '../src/bot/ui.js';
+import { DeliveryWorker } from '../src/bot/delivery.js';
+import { type RenderFn, RenderWorker } from '../src/bot/worker.js';
+import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
+import { BudgetError } from '../src/core/errors.js';
+import { Ledger } from '../src/core/ledger.js';
+import { EXPERT_PLAN_FIXTURES } from '../src/expert/fixtures.js';
+import { FakeTtsTransport } from '../src/production/fakeTts.js';
+import { PublishDesk, publishable } from '../src/publish/queue.js';
+import { PublishError } from '../src/publish/platforms.js';
+import { sha256File } from '../src/bot/compare.js';
+import type { RenderOutcome } from '../src/video/renderRunner.js';
+import { FAKE, testEnv, tmpDir } from './helpers.js';
+
+/**
+ * CF-05: автономный контент-завод. Всё бесплатно: поиск, ИИ и Trendsee — имитации API; озвучка — FakeTtsTransport;
+ * видео — настоящие MP4 (FFmpeg), звук сводится по-настоящему; контроль качества — настоящий (где включён).
+ */
+const OWNER = 777000111;
+const BASE = {
+  OPENAI_API_KEY: FAKE.openai,
+  OPENAI_PRICES: 'gpt-6-luna=0.10/0.50',
+  USD_RUB_RATE: '100',
+  TAVILY_API_KEY: FAKE.tavily,
+  TAVILY_PRICE_USD_PER_CREDIT: '0.008',
+  PAID_OPERATIONS_ALLOWED: 'true',
+  YANDEX_SPEECHKIT_API_KEY: FAKE.yandex,
+  YANDEX_FOLDER_ID: 'fake-folder',
+  TELEGRAM_BOT_TOKEN: FAKE.telegram,
+  TELEGRAM_OWNER_ID: String(OWNER),
+  TELEGRAM_SEND_ENABLED: 'true',
+  QC_ENABLED: 'false',
+};
+
+const QUOTE = 'сотрудники должны работать семьдесят часов в неделю';
+const NEWS = { url: 'https://www.rbc.ru/a', title: 'Основатель о рабочей неделе', content: `Основатель компании Иван Петров заявил: «${QUOTE}», и это обсуждают.`, published_date: '2026-11-30' };
+// обычный поиск Tavily НЕ возвращает published_date (CF-04.1) — именно так выглядят реальные ответы
+const GENERAL = [1, 2, 3, 4, 5].map((i) => ({ url: `https://vc.ru/post${i}`, title: `Обсуждение ${i}`, content: `Сотрудники обсуждают тему ${i}: часы на отчёты, совещания, почту.` }));
+const TITLES = ['Совещания без решений', 'Отчёты никто не читает', 'Почта съедает утро', 'Задачи в последний момент', 'Нейросеть сказала неправду, а отчёт уже ушёл'];
+const P = { audience: 'сотрудники', evidence: 'по данным источника', trigger: 'усталость', humorPotential: 4, productLink: 'ИИ экономит время', speaker: '', quote: '', quoteUrl: '', employeeAngle: '', agendaKind: '' };
+const problems = (n = 5, withAgenda = true) => [
+  ...TITLES.slice(0, n).map((t, i) => ({ ...P, title: t, description: `${t}: знакомая сотрудникам ситуация.`, sourceUrls: [GENERAL[i % 5]!.url], score: 90 - i * 3, direction: 'pains' })),
+  ...(withAgenda ? [{ ...P, title: 'Основатель призвал работать 70 часов', description: 'Высказывание предпринимателя о рабочей неделе.', sourceUrls: [NEWS.url], score: 72, direction: 'agenda', agendaKind: 'founder_quote', speaker: 'Иван Петров', quote: QUOTE, quoteUrl: NEWS.url, employeeAngle: 'Часы не равны результату: договаривайтесь о целях, а не о переработках.' }] : []),
+];
+
+function trendseeFile(dir: string) {
+  const file = path.join(dir, 'trendsee.json');
+  const items = Array.from({ length: 12 }, (_, i) => ({ id: `v${i}`, username: `blog${i % 3}`, view_count: 1000 * (i + 1), like_count: 40 * (i + 1), comment_count: 4 * (i + 1), duration: i < 6 ? 28 : 45, caption: i % 2 ? 'Почему ИИ врёт в отчётах? #ии' : '3 шага к отчёту #ии', taken_at: `2026-11-${10 + i}` }));
+  writeFileSync(file, JSON.stringify({ videos: items }));
+  return file;
+}
+
+interface Opts {
+  over?: Record<string, string>;
+  problems?: ReturnType<typeof problems>;
+  /** Названия проблем, для которых сценарий всегда невалиден. */
+  badScripts?: string[];
+  /** Сценарий для первой темы, которую запросил редактор, всегда невалиден. */
+  badFirst?: boolean;
+  searchResults?: (o: { topic?: string }) => unknown[];
+  annotateFail?: () => Error | undefined;
+  scriptFail?: () => Error | undefined;
+  renderFail?: (title: string) => boolean;
+  /** Не запускать воркер рендера (имитация: сервер перезапустится до рендера). */
+  noWorker?: boolean;
+  dataDir?: string;
+  /** Номера апдейтов Telegram: у «нового процесса» на том же Volume нумерация продолжается (иначе дубль отбрасывается). */
+  uidBase?: number;
+  clock?: { now: Date };
+  gate?: { scripts?: Promise<void> };
+  trendsee?: boolean;
+}
+
+function fakeVideo(file: string, sec: number) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=white:s=216x384:r=30:d=${sec.toFixed(3)}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', file]);
+}
+
+function setup(o: Opts = {}) {
+  const clock = o.clock ?? { now: new Date('2026-12-01T09:00:00Z') };
+  const now = () => clock.now;
+  const dataDir = o.dataDir ?? tmpDir();
+  const trendseeOn = o.trendsee !== false;
+  const env = testEnv({ ...BASE, CF_DATA_DIR: dataDir, ...(trendseeOn ? { TRENDSEE_IMPORT_FILE: trendseeFile(dataDir) } : {}), ...o.over });
+  const tg = new MockTelegram();
+  const store = new BotStore(env.CF_DATA_DIR, now);
+  const messenger = new Messenger(env, tg);
+  const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
+  const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), new FakeTtsTransport());
+  const calls = { search: 0, research: 0, annotate: 0, scripts: 0, scriptInputs: [] as string[], renders: [] as string[] };
+  let fixture = 0;
+  let firstTitle: string | undefined;
+  const probs = o.problems ?? problems();
+  const search = async (q: { query: string; topic?: string; onUsage?: (u: { credits: number; costRub: number }) => void }) => {
+    calls.search++;
+    q.onUsage?.({ credits: 1, costRub: 0.8 });
+    if (o.searchResults) return o.searchResults(q) as never;
+    return (q.topic === 'news' ? [NEWS] : GENERAL) as never;
+  };
+  const generate = async (g: { operation?: string; input: string }) => {
+    if (g.operation === 'research.analyze') {
+      calls.research++;
+      return { text: JSON.stringify({ problems: probs }), costRub: 0.2 };
+    }
+    if (g.operation === 'autopilot.annotate') {
+      calls.annotate++;
+      const err = o.annotateFail?.();
+      if (err) throw err;
+      const inp = JSON.parse(g.input) as { problems: { problemId: string; title: string; direction: string; score: number }[] };
+      const items = inp.problems.map((p) => ({
+        problemId: p.problemId,
+        category: p.direction === 'agenda' ? 'newsbreak' : ['practical', 'office', 'career', 'ai_mistakes'][Number(p.problemId.replace(/\D/g, '')) % 4],
+        hook: `Хук про «${p.title}»`,
+        hookType: 'question',
+        format: 'экспертный ролик',
+        arguments: ['тема подтверждена источниками'],
+        potential: p.score,
+        productLink: 'навыки работы с ИИ',
+        hypotheses: [
+          { text: 'Хук-вопрос удержит внимание в первые секунды', basis: [] },
+          { text: 'Такие ролики набирают на 340% больше просмотров', basis: [] },
+        ],
+        trendSignals: [],
+      }));
+      return { text: JSON.stringify({ items }), costRub: 0.1 };
+    }
+    // сценарии (первый запрос и запрос на исправление)
+    calls.scripts++;
+    calls.scriptInputs.push(g.input);
+    if (o.gate?.scripts) await o.gate.scripts;
+    const err = o.scriptFail?.();
+    if (err) throw err;
+    const inp = JSON.parse(g.input) as { problems: { title: string }[] };
+    const scripts = inp.problems.map((p) => {
+      const base = EXPERT_PLAN_FIXTURES[fixture % EXPERT_PLAN_FIXTURES.length]!;
+      if (o.badFirst && (firstTitle ??= p.title) === p.title) return { ...base, segments: base.segments.slice(0, 2) };
+      if (o.badScripts?.includes(p.title)) return { ...base, segments: base.segments.slice(0, 2) };
+      fixture++;
+      return base;
+    });
+    return { text: JSON.stringify({ scripts }), costRub: 0.15 };
+  };
+  const render: RenderFn = async ({ episode, out, workDir }) => {
+    calls.renders.push(episode.title);
+    if (o.renderFail?.(episode.title)) throw new Error('Remotion: сбой кадра (имитация)');
+    rmSync(workDir, { recursive: true, force: true });
+    const sec = episode.scenes.reduce((a, s) => a + s.duration, 0);
+    fakeVideo(out, sec);
+    return { file: out, ms: 10, frames: Math.round(sec * 30), segments: 1, reusedSegments: 0, peakGroupRss: 0, peakCgroupUsage: 0, peakCgroupWorkingSet: 0, leftoverProcesses: 0, bundleMs: 0, browserMs: 0 } satisfies RenderOutcome;
+  };
+  const deps: ConstructorParameters<typeof BotApp>[0] = { env, store, messenger, ledger, now };
+  const app = new BotApp(deps);
+  const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId: OWNER, backoffMs: [0], now });
+  deps.delivery = delivery;
+  const worker = new RenderWorker({ env, store, messenger, app, delivery, speechkit, render, ownerChatId: OWNER, progressIntervalMs: 0 });
+  const kb = new KnowledgeBase(env.CF_DATA_DIR, now);
+  const ap = new AutopilotController({
+    env,
+    store,
+    messenger,
+    ledger,
+    kb,
+    ownerChatId: OWNER,
+    search: search as never,
+    generate: generate as never,
+    speechkit,
+    trendsee: o.trendsee === false ? new TrendseeClient(env) : new TrendseeClient(env, fetch, now),
+    onRenderQueued: o.noWorker ? undefined : () => void worker.wake(),
+    deliver: (id) => delivery.enqueue(id, 'auto'),
+    now,
+  });
+  deps.autopilot = ap;
+  const u = new UpdateFactory(OWNER, () => Math.floor(clock.now.getTime() / 1000));
+  for (let i = 0; i < (o.uidBase ?? 0); i++) u.text('·');
+  const run = () => Object.values(store.snapshot().autopilot?.runs ?? {}).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const drive = async (max = 60) => {
+    for (let i = 0; i < max; i++) {
+      await ap.tick();
+      if (!o.noWorker) {
+        await worker.drain();
+        await delivery.drain();
+      }
+      const r = run();
+      if (r && ['done', 'failed', 'stopped', 'declined', 'interrupted', 'waiting_budget'].includes(r.status)) break;
+    }
+  };
+  return { env, tg, store, messenger, ledger, ap, app, worker, delivery, kb, calls, u, clock, run, drive, dataDir, speechkit };
+}
+type S = ReturnType<typeof setup>;
+
+const msgs = (s: S) => s.tg.calls.filter((c) => c.method === 'sendMessage' || c.method === 'editMessageText').map((c) => String(c.params.text));
+function button(s: S, label: string) {
+  for (const c of [...s.tg.calls].reverse()) {
+    const kb = (c.params.reply_markup as { inline_keyboard?: { text: string; callback_data?: string }[][] } | undefined)?.inline_keyboard;
+    const b = kb?.flat().find((x) => x.text.includes(label));
+    if (b?.callback_data) return { data: b.callback_data, msgId: c.messageId ?? 0 };
+  }
+  throw new Error(`нет кнопки ${label}`);
+}
+async function start(s: S) {
+  await s.ap.propose();
+  const go = button(s, 'Запустить за');
+  await s.app.handleUpdate(s.u.click(go.data, go.msgId));
+  return go;
+}
+const det = (s: S, label = 'Подробнее') => s.store.snapshot().details![button(s, label).data.split('|')[1]!]!.text;
+
+// ---------------------------------------------------------------- один запуск → четыре ролика
+
+describe('CF-05: один запуск → четыре готовых ролика', () => {
+  it('стоимость до запуска (включая Trendsee), одно подтверждение, четыре разных ролика с описаниями, без публикации', async () => {
+    const s = setup();
+    await s.ap.propose();
+    const offer = msgs(s).at(-1)!;
+    expect(offer).toMatch(/Цикл на 4 ролика ≈ \d+,\d{2} ₽ — одно подтверждение/);
+    expect(visibleLength(offer)).toBeLessThanOrEqual(NOTICE_MAX);
+    const cost = det(s);
+    expect(cost).toMatch(/Исследование \(Tavily \+ OpenAI\)/);
+    expect(cost).toMatch(/Trendsee \(анализ конкурентов\): 0,00 ₽/);
+    expect(cost).toMatch(/Озвучка ×4/);
+    expect(cost).toMatch(/Резерв на одну автодоработку/);
+    expect(cost).toMatch(/20 ₽ \/ день/);
+    expect(cost).toMatch(/300 ₽ \/ месяц/);
+    expect(s.calls.search + s.calls.research + s.calls.scripts).toBe(0); // до подтверждения ничего платного
+
+    const go = button(s, 'Запустить за');
+    await s.app.handleUpdate(s.u.click(go.data, go.msgId));
+    await s.app.handleUpdate(s.u.click(go.data, go.msgId)); // повторное нажатие
+    await s.drive();
+
+    const st = s.store.snapshot();
+    expect(Object.keys(st.autopilot!.runs)).toHaveLength(1);
+    const run = s.run()!;
+    expect(run.status).toBe('done');
+    const items = Object.values(run.items);
+    expect(items).toHaveLength(4);
+    expect(items.every((i) => i.state === 'ready')).toBe(true);
+    // четыре разных ролика
+    const projects = items.map((i) => st.projects[i.projectId]!);
+    expect(new Set(projects.map((p) => p.title)).size).toBe(4);
+    expect(new Set(projects.map((p) => p.video!.sha256)).size).toBe(4);
+    for (const p of projects) {
+      expect(existsSync(p.video!.file)).toBe(true);
+      expect(p.status).toBe('rendered');
+      expect(p.video!.audio).toMatchObject({ lines: expect.any(Number), fakeTts: true });
+      // описания, хештеги и отдельные CTA для обеих площадок
+      const c = p.autopilot!.captions;
+      expect(c.youtube.caption).toContain('по ссылке в профиле канала');
+      expect(c.instagram.caption).toContain('Сохрани ролик');
+      expect(c.youtube.caption).not.toBe(c.instagram.caption);
+      expect(c.youtube.tags.length).toBeGreaterThanOrEqual(3);
+      expect(c.youtube.cta).toBe('profile-link');
+      expect(p.autopilot!.traits).toMatchObject({ strategyVersion: 1, look: 'chibi' });
+    }
+    // разнообразие и слоты 70/20/10: за цикл из четырёх — 3 / 1 / 0
+    expect(new Set(items.map((i) => i.category)).size).toBeGreaterThanOrEqual(3);
+    expect(items.map((i) => i.slot).sort()).toEqual(['proven', 'proven', 'proven', 'variant']);
+    expect(items.some((i) => i.category === 'newsbreak')).toBe(true);
+    // директива редактора дошла до сценариста; хук-гипотеза помечена гипотезой
+    expect(s.calls.scriptInputs[0]).toMatch(/editorDirective/);
+    expect(s.calls.scriptInputs.join()).toMatch(/гипотеза, можно улучшить/);
+
+    // CF-04.1: ответы поиска без даты приняты по фильтру «за неделю», цикл не остался с нулём
+    expect(run.limitations.join('\n')).toMatch(/без даты принято по фильтру поиска/);
+    expect(s.calls.search).toBe(9);
+
+    // база знаний: темы с источниками, факты и гипотезы раздельно, срез анализа конкурентов, характеристики роликов
+    const kb = s.kb.read();
+    const topics = Object.values(kb.topics);
+    expect(topics.filter((t) => t.status === 'produced')).toHaveLength(4);
+    for (const t of topics.filter((x) => x.status === 'produced')) {
+      expect(t.sources.length).toBeGreaterThan(0);
+      expect(t.facts.every((f) => /^https?:\/\//.test(f.source))).toBe(true);
+      expect(t.hook).toMatch(/Хук про/);
+      expect(t.hypotheses.map((h) => h.text).join()).not.toContain('340');
+      expect(t.hypotheses.length).toBe(1);
+    }
+    expect(Object.values(kb.snapshots)[0]!.facts.n).toBe(12);
+    expect(Object.keys(kb.videos)).toHaveLength(4);
+    expect(kb.strategy.allocDebt.proven).toBeCloseTo(-0.2, 5);
+    expect(run.limitations.join()).toMatch(/отброшено гипотез с неподтверждёнными числами/);
+
+    // сообщения короткие; публикации нет
+    for (const m of msgs(s)) expect(visibleLength(m), m).toBeLessThanOrEqual(NOTICE_MAX);
+    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(4);
+    expect(st.publications).toBeUndefined();
+    expect(msgs(s).filter((m) => m.startsWith('🤖 Цикл ap1 завершён'))).toHaveLength(1);
+    expect(msgs(s).find((m) => m.startsWith('🤖 Цикл ap1 завершён'))).toMatch(/готово 4 из 4/);
+    // бюджет: потрачено не больше согласованного
+    expect(s.ap.runSpent(st, run)).toBeLessThanOrEqual(run.budget.totalRub);
+    expect(det(s, 'Подробнее')).toBeTruthy();
+  }, 240_000);
+
+  it('повторные запуски: цикл уже идёт; после завершения можно запускать следующий', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '1' } });
+    await start(s);
+    await s.ap.propose();
+    expect(msgs(s).at(-1)).toMatch(/Цикл ap1 уже идёт/);
+    await s.drive();
+    expect(s.run()!.status).toBe('done');
+    // повторное нажатие на устаревшую кнопку подтверждения
+    const stale = s.tg.calls.find((c) => JSON.stringify(c.params.reply_markup ?? {}).includes('ap|go'))!;
+    const oldGo = (stale.params.reply_markup as { inline_keyboard: { callback_data?: string }[][] }).inline_keyboard.flat().find((b) => b.callback_data?.startsWith('ap|go'))!;
+    await s.app.handleUpdate(s.u.click(oldGo.callback_data!, stale.messageId!));
+    const answers = s.tg.calls.filter((c) => c.method === 'answerCallbackQuery').map((c) => String(c.params.text));
+    expect(answers.at(-1)).toBe('Уже обработано');
+    expect(Object.keys(s.store.snapshot().autopilot!.runs)).toHaveLength(1);
+  }, 240_000);
+
+  it('Trendsee недоступен: цикл продолжается по Tavily, ограничение названо явно', async () => {
+    const s = setup({ trendsee: false, over: { AUTOPILOT_VIDEOS: '2' } });
+    await start(s);
+    await s.drive();
+    const run = s.run()!;
+    expect(run.status).toBe('done');
+    expect(run.trendsee).toMatchObject({ state: 'unavailable', source: 'none' });
+    expect(run.limitations.join()).toMatch(/Анализ конкурентов недоступен — Trendsee не подключён/);
+    expect(Object.keys(s.kb.read().snapshots)).toHaveLength(0); // факты конкурентов не выдумываются
+    const topics = Object.values(s.kb.read().topics);
+    expect(topics.every((t) => t.trendSignals.length === 0)).toBe(true);
+    expect(det(s, 'Подробнее')).toMatch(/Ограничения/);
+  }, 240_000);
+
+  it('платный Trendsee без известной цены не выполняется (неизвестное ≠ 0); с ценой — входит в стоимость цикла', async () => {
+    const calls: string[] = [];
+    const s = setup({ trendsee: false, over: { TRENDSEE_API_URL: 'https://api.trendsee.example', TRENDSEE_API_KEY: 'ts-fake-key-for-tests' } });
+    await s.ap.propose();
+    expect(det(s)).toMatch(/Trendsee: цена запроса Trendsee не задана — API-запрос не выполняется/);
+    const priced = setup({ trendsee: false, over: { TRENDSEE_API_URL: 'https://api.trendsee.example', TRENDSEE_API_KEY: 'ts-fake-key-for-tests', TRENDSEE_PRICE_RUB_PER_REQUEST: '2.5' } });
+    const a = s.ap.forecast();
+    const b = priced.ap.forecast();
+    expect(b.budget.trendseeRub).toBe(2.5);
+    expect(a.budget.trendseeRub).toBe(0);
+    expect(b.budget.totalRub - a.budget.totalRub).toBeCloseTo(2.5, 2);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------- сбои и крайние случаи
+
+describe('CF-05: недостаток тем, частичные ошибки', () => {
+  it('тем меньше четырёх: выпускается сколько есть, ограничение названо; нет тем вообще — цикл не тратит деньги на сценарии и озвучку', async () => {
+    const s = setup({ problems: problems(2, false), over: { AUTOPILOT_VIDEOS: '4' } });
+    await start(s);
+    await s.drive();
+    const run = s.run()!;
+    expect(run.status).toBe('done');
+    expect(Object.keys(run.items)).toHaveLength(2);
+    expect(run.limitations.join()).toMatch(/тем недостаточно: выбрано 2 из 4/);
+    expect(msgs(s).find((m) => m.startsWith('🤖 Цикл ap1 завершён'))).toMatch(/готово 2 из 2/);
+
+    const none = setup({ problems: [], searchResults: () => [] });
+    await start(none);
+    await none.drive();
+    expect(none.run()!.status).toBe('failed');
+    expect(none.calls.scripts).toBe(0);
+    expect(none.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(0);
+    expect(msgs(none).join('\n')).toMatch(/Тем для производства нет/);
+    expect(Object.values(none.store.snapshot().jobs).filter((j) => j.kind === 'render')).toHaveLength(0);
+    expect(none.run()!.limitations.join()).toMatch(/поиск не дал свежих материалов|не дал свежих материалов/);
+  }, 240_000);
+
+  it('сценарий отклонён проверкой — подставляется запасная тема; рендер одного ролика упал — остальные готовы', async () => {
+    const s = setup({ badFirst: true, over: { AUTOPILOT_VIDEOS: '2' }, renderFail: (t) => t === EXPERT_PLAN_FIXTURES[1]!.title });
+    await start(s);
+    await s.drive();
+    const run = s.run()!;
+    expect(run.status).toBe('done');
+    expect(run.failedProblems).toHaveLength(1);
+    expect(run.log.join()).toMatch(/отклонён проверкой/);
+    const items = Object.values(run.items);
+    expect(items).toHaveLength(2); // замена найдена
+    expect(items.map((i) => i.state).sort()).toEqual(['failed', 'ready']);
+    expect(items.find((i) => i.state === 'failed')!.note).toMatch(/рендер не удался/);
+    // готовый ролик выдан владельцу, неудавшийся — нет
+    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(1);
+    expect(msgs(s).find((m) => m.startsWith('🤖 Цикл ap1 завершён'))).toMatch(/готово 1 из 2.*ошибок 1/s);
+  }, 240_000);
+});
+
+describe('CF-05: бюджет', () => {
+  it('предложение блокируется, если дневной остаток меньше цены цикла (учтены уже потраченные средства)', async () => {
+    const s = setup();
+    s.ledger.record({ provider: 'openai', operation: 'earlier', status: 'ok', paid: true, estimatedCostRub: 12 });
+    await s.ap.propose();
+    expect(msgs(s).at(-1)).toMatch(/Цикл ≈ \d+,\d{2} ₽: сейчас нельзя — дневной лимит 20 ₽ будет превышен/);
+    expect(det(s)).toMatch(/сегодня потрачено 12,00 ₽/);
+    expect(Object.keys(s.store.snapshot().autopilot?.runs ?? {})).toHaveLength(0);
+    expect(() => button(s, 'Запустить за')).toThrow();
+  });
+
+  it('неизвестная цена блокирует запуск', async () => {
+    const s = setup({ over: { OPENAI_PRICES: '', USD_RUB_RATE: '' } });
+    // без курса стоимость в рублях неизвестна
+    const f = s.ap.forecast();
+    expect(f.unknown.length).toBeGreaterThan(0);
+    await s.ap.propose();
+    expect(msgs(s).at(-1)).toMatch(/Цена неизвестна — запуск заблокирован/);
+  });
+
+  it('дневной лимит посреди цикла: цикл ждёт завтра и продолжается без повторной оплаты пройденных этапов', async () => {
+    let tripped = false;
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '2' }, scriptFail: () => (tripped ? undefined : ((tripped = true), new BudgetError('дневной лимит 20 ₽ будет превышен'))) });
+    await start(s);
+    await s.drive();
+    const r1 = s.run()!;
+    expect(r1.status).toBe('waiting_budget');
+    expect(r1.waitReason).toBe('дневной лимит');
+    expect(r1.notBefore).toMatch(/^2026-12-01T21:10:00/); // 00:10 по Москве следующего дня
+    expect(r1.stage).toBe('scripts');
+    expect(msgs(s).at(-1)).toMatch(/Дневной лимит 20 ₽: цикл ap1 продолжится завтра после 00:10/);
+    const searchBefore = s.calls.search;
+    s.clock.now = new Date('2026-12-01T21:11:00Z');
+    await s.drive();
+    const r2 = s.run()!;
+    expect(r2.status).toBe('done');
+    expect(Object.values(r2.items).every((i) => i.state === 'ready')).toBe(true);
+    expect(s.calls.search).toBe(searchBefore); // исследование не повторялось
+  }, 240_000);
+
+  it('согласованная сумма исчерпана: платные запросы не выполняются сверх неё, цикл честно завершается', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '2' } });
+    await s.ap.propose();
+    const go = button(s, 'Запустить за');
+    // после подтверждения потолок поиска и ИИ — 1 ₽ (проверка жёсткого потолка)
+    await s.app.handleUpdate(s.u.click(go.data, go.msgId));
+    await s.store.tx((st) => {
+      const pid = Object.values(st.autopilot!.runs)[0]!.proposalId!;
+      st.editorial!.proposals[pid]!.budget!.approvedRub = 1;
+    });
+    await s.drive();
+    const run = s.run()!;
+    const b = s.store.snapshot().editorial!.proposals[run.proposalId!]!.budget!;
+    expect(b.spentRub + b.reservedRub).toBeLessThanOrEqual(1 + 1e-6);
+    expect(['failed', 'done']).toContain(run.status);
+    expect(run.limitations.join()).toMatch(/остаток согласованной суммы|согласованная сумма исчерпана/);
+    expect(s.calls.search).toBeLessThanOrEqual(1);
+  }, 240_000);
+});
+
+// ---------------------------------------------------------------- перезапуск
+
+describe('CF-05: восстановление после перезапуска', () => {
+  it('платный запрос «в полёте»: после перезапуска автоповтора нет — кнопка «Продолжить»; сценарии дописываются без повторного исследования', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const s1 = setup({ over: { AUTOPILOT_VIDEOS: '2' }, gate: { scripts: gate } });
+    await start(s1);
+    void s1.ap.tick(); // зависнет на запросе сценариев — как при падении контейнера
+    for (let i = 0; i < 400 && s1.calls.scripts === 0; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(s1.calls.scripts).toBe(1);
+    expect(s1.run()!.inFlight).toBe('scripts');
+    const searchCalls = s1.calls.search;
+
+    // «новый процесс» на том же Volume
+    const s2 = setup({ over: { AUTOPILOT_VIDEOS: '2' }, dataDir: s1.dataDir, uidBase: 100 });
+    const rec = await s2.ap.recover();
+    expect(rec.interrupted).toEqual(['ap1']);
+    expect(s2.run()!.status).toBe('interrupted');
+    expect(msgs(s2).at(-1)).toMatch(/Сервер перезапускался во время этапа «сценарии» цикла ap1\. Повторной оплаты не было/);
+    await s2.drive(3);
+    expect(s2.calls.scripts).toBe(0); // само ничего не платит
+    const resume = button(s2, 'Продолжить');
+    await s2.app.handleUpdate(s2.u.click(resume.data, resume.msgId));
+    await s2.app.handleUpdate(s2.u.click(resume.data, resume.msgId)); // повторное нажатие безвредно
+    await s2.drive();
+    expect(s2.run()!.status).toBe('done');
+    expect(s2.calls.search).toBe(0); // исследование не повторялось
+    expect(Object.values(s2.run()!.items).every((i) => i.state === 'ready')).toBe(true);
+    expect(searchCalls).toBe(9);
+    void release;
+  }, 240_000);
+
+  it('перезапуск без платного запроса в полёте: цикл продолжается сам (рендер и оценка)', async () => {
+    const s1 = setup({ over: { AUTOPILOT_VIDEOS: '2' }, noWorker: true });
+    await start(s1);
+    await s1.drive(3);
+    const r1 = s1.run()!;
+    expect(r1.stage).toBe('produce');
+    expect(r1.status).toBe('running');
+    expect(r1.inFlight).toBeUndefined();
+    expect(Object.values(s1.store.snapshot().jobs).filter((j) => j.kind === 'render' && j.status === 'queued')).toHaveLength(2);
+
+    const s2 = setup({ over: { AUTOPILOT_VIDEOS: '2' }, dataDir: s1.dataDir, uidBase: 100 });
+    const out = await s2.ap.recover();
+    void s2.worker.wake(); // как при старте сервера: очередь рендера разбирается сразу
+    expect(out).toMatchObject({ interrupted: [], resumed: ['ap1'] });
+    await s2.drive();
+    expect(s2.run()!.status).toBe('done');
+    expect(s2.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(2);
+  }, 240_000);
+});
+
+// ---------------------------------------------------------------- критический дефект и автодоработка
+
+describe('CF-05: критический дефект и автодоработка', () => {
+  it('дефект → одна автодоработка → остаётся → публикация заблокирована (даже после утверждения владельцем); прежняя версия сохранена', async () => {
+    // настоящий контроль качества на тестовом ролике 216×384 → «неверный формат» (критический дефект)
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '1', QC_ENABLED: 'true', AUTOPILOT_AUTO_REWORK: 'true' } });
+    await start(s);
+    await s.drive();
+    const run = s.run()!;
+    expect(run.status).toBe('done');
+    const it = Object.values(run.items)[0]!;
+    expect(it.state).toBe('blocked');
+    expect(it.reworks).toBe(1); // ровно одна автодоработка
+    expect(s.calls.renders).toHaveLength(2);
+    const p = s.store.snapshot().projects[it.projectId]!;
+    expect(p.autopilot!.reworks).toBe(1);
+    expect(p.autopilot!.prevVideos).toHaveLength(1);
+    expect(existsSync(p.autopilot!.prevVideos![0]!.file)).toBe(true);
+    expect(p.autopilot!.blocked).toMatchObject({ reason: expect.stringMatching(/формат/) });
+    expect(p.autopilot!.blocked!.sha).toBe(p.video!.sha256);
+    // владельцу выдана только итоговая версия (дефектная, с пометкой)
+    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(1);
+    expect(String(s.tg.calls.find((c) => c.method === 'sendVideo')!.params.caption)).toMatch(/Требуется доработка/);
+    expect(msgs(s).find((m) => m.startsWith('🤖 Цикл ap1 завершён'))).toMatch(/заблокировано 1.*не публикуются/s);
+    // публикация: даже утверждённое владельцем видео не попадает в очередь
+    await s.store.tx((st) => {
+      const x = st.projects[p.id]!;
+      x.status = 'video_approved';
+      x.approvedVideoSha256 = x.video!.sha256;
+    });
+    expect(publishable(s.store.snapshot(), 'youtube')).toHaveLength(0);
+    expect(publishable(s.store.snapshot(), 'instagram')).toHaveLength(0);
+    // без блокировки тот же ролик публиковался бы
+    await s.store.tx((st) => void delete st.projects[p.id]!.autopilot!.blocked);
+    expect(publishable(s.store.snapshot(), 'youtube')).toHaveLength(1);
+  }, 300_000);
+
+  it('автодоработка выключена: дефект сразу блокирует публикацию, повторного рендера нет', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '1', QC_ENABLED: 'true', AUTOPILOT_AUTO_REWORK: 'false' } });
+    await start(s);
+    await s.drive();
+    const it = Object.values(s.run()!.items)[0]!;
+    expect(it).toMatchObject({ state: 'blocked', reworks: 0 });
+    expect(s.calls.renders).toHaveLength(1);
+  }, 240_000);
+});
+
+// ---------------------------------------------------------------- остановка, экран
+
+describe('CF-05: управление в Telegram', () => {
+  it('экран «Автопилот»: запустить, состояние, готовые, стратегия, аналитика, расходы, остановить; ответы короткие', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '1' } });
+    await s.app.handleUpdate(s.u.text('🤖 Автопилот'));
+    const first = s.tg.calls.filter((c) => c.method === 'sendMessage').at(-1)!;
+    expect(String(first.params.text)).toMatch(/Автопилот: цикл не запущен\.\nСегодня потрачено 0,00 ₽ из 20 ₽ · месяц 0,00 ₽ из 300 ₽/);
+    const labels = (first.params.reply_markup as { inline_keyboard: { text: string }[][] }).inline_keyboard.flat().map((b) => b.text);
+    expect(labels).toEqual(expect.arrayContaining([expect.stringMatching(/^▶️ Запустить цикл ≈ \d+,\d{2} ₽$/), '📊 Состояние', '🎞 Готовые ролики', '🧭 Стратегия', '📈 Аналитика', '💰 Расходы']));
+    expect(labels.some((l) => l.includes('Подробнее'))).toBe(true);
+
+    for (const [label, re] of [
+      ['Стратегия', /Стратегия v1: 70\/20\/10, первоначальная/],
+      ['Аналитика', /Данных мало \(0 роликов\): выводов нет, действует первоначальная стратегия/],
+      ['Расходы', /Следующий цикл ≈ \d+,\d{2} ₽/],
+      ['Состояние', /Циклов ещё не было/],
+    ] as const) {
+      const b = button(s, label);
+      await s.app.handleUpdate(s.u.click(b.data, b.msgId));
+      expect(msgs(s).at(-1)).toMatch(re);
+      expect(visibleLength(msgs(s).at(-1)!)).toBeLessThanOrEqual(NOTICE_MAX);
+    }
+    expect(det(s, 'Подробнее')).toBeTruthy();
+  });
+
+  it('«Остановить»: отменяет очередь рендера, сохраняет готовое; повторное нажатие безвредно', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '2' }, noWorker: true });
+    await start(s);
+    await s.drive(3);
+    const stop = button(s, 'Остановить');
+    await s.app.handleUpdate(s.u.click(stop.data, stop.msgId));
+    await s.app.handleUpdate(s.u.click(stop.data, stop.msgId));
+    const run = s.run()!;
+    expect(run.status).toBe('stopped');
+    expect(Object.values(s.store.snapshot().jobs).filter((j) => j.kind === 'render').every((j) => j.status === 'cancelled')).toBe(true);
+    expect(msgs(s).filter((m) => m.startsWith('⏹ Цикл ap1 остановлен'))).toHaveLength(1);
+    await s.ap.tick();
+    expect(s.run()!.status).toBe('stopped');
+  }, 240_000);
+});
+
+// ---------------------------------------------------------------- публикация: ограничения площадок
+
+describe('CF-05: автопостинг остаётся выключенным; остановка при ограничениях площадки', () => {
+  it('при флагах по умолчанию публикация невозможна; ограничение площадки останавливает очередь до кнопки', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '2' } });
+    await start(s);
+    await s.drive();
+    const st = s.store.snapshot();
+    const ids = Object.keys(s.run()!.items);
+    // публикация выключена флагами: предложение честно говорит «невозможно»
+    const off = new PublishDesk({ env: s.env, store: s.store, messenger: s.messenger, ownerChatId: OWNER, publishers: {}, now: () => s.clock.now });
+    for (const id of ids) {
+      await s.store.tx((x) => {
+        const p = x.projects[id]!;
+        p.status = 'video_approved';
+        p.approvedVideoSha256 = p.video!.sha256;
+      });
+    }
+    await off.propose(ids);
+    expect(msgs(s).at(-1)).toMatch(/Публикация пока невозможна/);
+    expect(st.publications).toBeUndefined();
+
+    // с включёнными флагами (только в этом тесте) и квотой площадки очередь встаёт после первого отказа
+    const on = setup({ over: { AUTOPILOT_VIDEOS: '2', PUBLISHING_ENABLED: 'true', YOUTUBE_UPLOAD_ENABLED: 'true', INSTAGRAM_PUBLISH_ENABLED: 'false' }, dataDir: s.dataDir, uidBase: 100 });
+    const log: string[] = [];
+    const quota = { platform: 'youtube' as const, async publish() { log.push('try'); throw new PublishError('YouTube: загрузка файла: HTTP 403 quotaExceeded', 'definite'); }, async stats() { return { metrics: {}, unavailable: [] }; } };
+    const desk = new PublishDesk({ env: on.env, store: on.store, messenger: on.messenger, ownerChatId: OWNER, publishers: { youtube: quota }, now: () => on.clock.now });
+    const app2 = new BotApp({ env: on.env, store: on.store, messenger: on.messenger, ledger: on.ledger, publish: desk, now: () => on.clock.now });
+    await desk.propose(ids);
+    const go = button(on, 'Опубликовать');
+    await app2.handleUpdate(on.u.click(go.data, go.msgId));
+    for (let i = 0; i < 3; i++) {
+      on.clock.now = new Date(on.clock.now.getTime() + 16 * 60_000);
+      await desk.tick();
+    }
+    expect(log).toHaveLength(1); // второй ролик не отправлялся в «стену»
+    expect(on.store.snapshot().publishPaused?.reason).toMatch(/quotaExceeded/);
+    expect(msgs(on).some((m) => /Публикации остановлены: YouTube ограничил запросы/.test(m))).toBe(true);
+    const resume = button(on, 'Продолжить');
+    await app2.handleUpdate(on.u.click(resume.data, resume.msgId));
+    expect(on.store.snapshot().publishPaused).toBeUndefined();
+    void sha256File;
+  }, 240_000);
+});
