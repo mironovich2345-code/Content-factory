@@ -5,15 +5,16 @@ import { PublishingDisabledError } from './errors.js';
  * Политика публикации.
  *
  * Уровни защиты (все должны быть пройдены):
- *  1. Этап проекта. На CF-01 публикация запрещена в коде, независимо от .env.
+ *  1. Этап проекта. До CF-04 публикация была запрещена в коде; с CF-04 разрешена кодом, но по-прежнему
+ *     требует флагов окружения (по умолчанию выключены), одобрения конкретного файла и кнопки владельца.
  *  2. Глобальный флаг PUBLISHING_ENABLED=true.
  *  3. Флаг конкретной платформы.
  *  4. Явное одобрение владельцем КОНКРЕТНОЙ версии ролика (хеш файла).
  */
 
-export const CURRENT_STAGE = 'CF-01' as const;
+export const CURRENT_STAGE = 'CF-04' as const;
 /** Этапы, на которых публикация разрешена кодом. Меняется только отдельным утверждённым PR. */
-export const STAGES_ALLOWING_PUBLISHING: readonly string[] = [];
+export const STAGES_ALLOWING_PUBLISHING: readonly string[] = ['CF-04'];
 
 export type Platform = 'instagram' | 'youtube';
 

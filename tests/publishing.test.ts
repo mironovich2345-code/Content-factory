@@ -21,8 +21,9 @@ const allOn = {
 const approval = { videoId: 'v1', versionSha256: sha, approvedByTelegramId: '111', approvedAt: new Date().toISOString() };
 
 describe('запрет публикации', () => {
-  it('на CF-01 публикация запрещена кодом', () => {
-    expect(CURRENT_STAGE).toBe('CF-01');
+  it('CF-04: этап разрешает публикацию кодом, CF-01 — нет', () => {
+    expect(CURRENT_STAGE).toBe('CF-04');
+    expect(STAGES_ALLOWING_PUBLISHING).toContain('CF-04');
     expect(STAGES_ALLOWING_PUBLISHING).not.toContain('CF-01');
   });
 
@@ -30,9 +31,11 @@ describe('запрет публикации', () => {
     expect(() => assertPublishingAllowed(testEnv(), { platform: 'youtube', videoId: 'v1', fileSha256: sha, containsAdvertising: false })).toThrow(PublishingDisabledError);
   });
 
-  it('на CF-01 заблокировано даже при всех включённых флагах и одобрении', () => {
+  it('на CF-01 заблокировано даже при всех включённых флагах и одобрении; на CF-04 — только при всех флагах и одобрении', () => {
     const env = testEnv(allOn);
-    expect(publishingBlockReason(env, { platform: 'instagram', videoId: 'v1', fileSha256: sha, containsAdvertising: false, approval })).toMatch(/CF-01/);
+    expect(publishingBlockReason(env, { platform: 'instagram', videoId: 'v1', fileSha256: sha, containsAdvertising: false, approval }, 'CF-01')).toMatch(/CF-01/);
+    expect(publishingBlockReason(env, { platform: 'instagram', videoId: 'v1', fileSha256: sha, containsAdvertising: false, approval })).toBeUndefined();
+    expect(publishingBlockReason(testEnv({ ...allOn, INSTAGRAM_PUBLISH_ENABLED: 'false' }), { platform: 'instagram', videoId: 'v1', fileSha256: sha, containsAdvertising: false, approval })).toMatch(/INSTAGRAM_PUBLISH_ENABLED/);
   });
 
   it('на будущем этапе требуется одобрение именно этой версии владельцем', () => {

@@ -1,3 +1,4 @@
+import type { Publication, PublishPlan } from '../publish/queue.js';
 import type { QcSummary } from '../qc/summary.js';
 import type { LookId } from '../video/characters/specs.js';
 import type { EpisodeT } from '../video/engine/schema.js';
@@ -220,6 +221,9 @@ export interface BotState {
   batches?: Record<string, ProductionBatch>;
   /** GENNADY 3.1: образ Геннадия, выбранный владельцем (без поля — классический). Применяется к новым роликам. */
   look?: { id: LookId; at: string };
+  /** CF-04: публикации и планы публикации пакетов. */
+  publications?: Record<string, Publication>;
+  publishPlans?: Record<string, PublishPlan>;
 }
 
 export interface ProductionBatch {

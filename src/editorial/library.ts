@@ -73,6 +73,26 @@ export function planLibrary(ed: EditorialState, week: string, target: number, po
   return plan.slice(0, Math.max(0, target - weekScripts.length));
 }
 
+/**
+ * CF-04: короткий производственный цикл — ровно четыре экспертных сценария вместо недельной библиотеки:
+ * три практические темы (боли сотрудников) и один актуальный инфоповод («Повестка»). Если подтверждённого
+ * инфоповода нет — четвёртая практическая тема (и об этом сообщается владельцу).
+ */
+export const CYCLE_SIZE = 4;
+export function planCycle(ed: EditorialState): { items: PlanItem[]; agenda: boolean } {
+  const used = new Set(Object.values(ed.scripts).filter((s) => !s.demo && s.status !== 'invalid' && s.status !== 'rejected').map((s) => s.problemId));
+  const fresh = Object.values(ed.problems)
+    .filter((p) => p.status === 'new' && p.origin !== 'demo' && !used.has(p.id))
+    .sort((a, b) => b.score - a.score);
+  const agenda = fresh.find((p) => p.direction === 'agenda');
+  const pains = fresh.filter((p) => p.direction !== 'agenda').slice(0, agenda ? CYCLE_SIZE - 1 : CYCLE_SIZE);
+  const items: PlanItem[] = [...pains, ...(agenda ? [agenda] : [])].map((p) => ({ problemId: p.id, angle: 'main' as const }));
+  return { items, agenda: !!agenda };
+}
+
+/** Сценарии цикла всегда в экспертном формате GENNADY 3.0, независимо от EDITORIAL_FORMAT. */
+export const expertEnv = (env: Env): Env => ({ ...env, EDITORIAL_FORMAT: 'expert' });
+
 export function batchCostEstimate(env: Env, items: number): number {
   const input = (env.EDITORIAL_FORMAT === 'expert' ? EXPERT_SCRIPT_INSTRUCTIONS : SCRIPT_INSTRUCTIONS) + 'x'.repeat(900 * items + 400);
   return estimateOpenAiRub(env, input, Math.min(env.OPENAI_SCRIPT_MAX_OUTPUT_TOKENS, 3500 * items), modelFor(env, 'scripts'));

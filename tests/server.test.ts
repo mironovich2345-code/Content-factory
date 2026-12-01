@@ -86,7 +86,7 @@ describe('HTTP: healthcheck и защита', () => {
     const r = await fetch(`${base}/healthz`);
     expect(r.status).toBe(200);
     const body = await r.text();
-    expect(JSON.parse(body)).toMatchObject({ status: 'ok', stage: 'CF-01' });
+    expect(JSON.parse(body)).toMatchObject({ status: 'ok', stage: 'CF-04' });
     expect(body).not.toContain(ADMIN);
     expect(r.headers.get('cache-control')).toBe('no-store');
   });

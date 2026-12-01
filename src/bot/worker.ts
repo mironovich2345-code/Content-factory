@@ -19,6 +19,7 @@ import { batchText, type LiveStage } from './batch.js';
 import { humanError, qt } from './ui.js';
 import type { Recognizer } from '../qc/asr.js';
 import { runQc } from '../qc/qc.js';
+import { applyLook } from '../video/engine/lookFit.js';
 import { autoReworkPlan } from '../qc/rework.js';
 import { summarize, type QcSummary } from '../qc/summary.js';
 import type { VisionReviewer } from '../qc/vision.js';
@@ -313,8 +314,10 @@ export class RenderWorker {
     let outcome!: RenderOutcome;
     let produced: ProduceResult | undefined;
     // GENNADY 3.1: образ Геннадия — только выбранный владельцем; до выбора классический (раскадровка не меняется)
-    const look = this.d.store.snapshot().look?.id;
-    const episode = !j.episode.look && look && look !== 'classic' ? { ...j.episode, look } : j.episode;
+    const fit = applyLook(j.episode, this.d.store.snapshot().look?.id ?? this.d.env.GENNADY_LOOK);
+    const episode = fit.episode;
+    if (fit.adjusted.length) this.log(`${j.jobId} образ ${fit.look}: кадр подогнан в сценах ${fit.adjusted.join(', ')}`);
+    if (fit.fallback) this.log(`${j.jobId} классический образ: ${fit.fallback}`);
     // отдельно от каталога сегментов: рендер удаляет свой каталог после склейки
     const audioWorkDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-audio`);
     try {
@@ -427,7 +430,7 @@ export class RenderWorker {
     const refRoot = this.d.referenceRoot ?? REFERENCE_ROOT;
     const ref = referenceFor(j.templateId, refRoot);
     // эталон — немой ролик с исходными таймингами; ролик со звуком с ним не сравнивается
-    if (!produced && ref && ref.scriptHash === j.hash && ref.platform === platform) {
+    if (!produced && !episode.look && ref && ref.scriptHash === j.hash && ref.platform === platform) {
       try {
         const c = await compareWithReference(out, path.join(refRoot, j.templateId!), path.join(this.d.store.dir, 'compare', j.jobId), j.hash);
         info.compare = { ok: c.ok, summary: c.summary };

@@ -169,6 +169,15 @@ export const EnvSchema = z.object({
   PUBLISHING_ENABLED: boolFlag,
   INSTAGRAM_PUBLISH_ENABLED: boolFlag,
   YOUTUBE_UPLOAD_ENABLED: boolFlag,
+  /** CF-04: расписание публикации пакета — интервал между роликами, мин; площадки; видимость YouTube. */
+  PUBLISH_INTERVAL_MIN: num(15),
+  PUBLISH_PLATFORMS: str('youtube,instagram'),
+  YOUTUBE_PRIVACY: z.enum(['public', 'unlisted', 'private']).default('public'),
+  YOUTUBE_CATEGORY_ID: str('27'),
+  /** Ожидание обработки Reels в Instagram перед публикацией, с. */
+  INSTAGRAM_PROCESS_TIMEOUT_SEC: num(600),
+  /** Период проверки очереди публикаций и статистики, с. */
+  PUBLISH_TICK_SEC: num(30),
   TELEGRAM_SEND_ENABLED: boolFlag,
   /** Тайм-аут загрузки видео в Telegram (sendVideo / sendDocument), мс. */
   TELEGRAM_UPLOAD_TIMEOUT_MS: num(600_000),
@@ -213,6 +222,8 @@ export const EnvSchema = z.object({
    * GENNADY 3.1: доля направления «Повестка» (высказывания предпринимателей, новости ИИ, резонансные рабочие ситуации)
    * в пуле тем и утреннем пакете. 0 — направление выключено (дополнительные поисковые запросы не выполняются).
    */
+  /** CF-04: образ Геннадия по умолчанию для новых роликов (решение владельца — вариант А, chibi). /look меняет его. */
+  GENNADY_LOOK: z.enum(['classic', 'chibi', 'expressive', 'caricature']).default('chibi'),
   EDITORIAL_AGENDA_SHARE: z.coerce.number().min(0).max(1).default(0.25),
   LIBRARY_TARGET: num(28),
   /** Сценариев в одном запросе OpenAI (каждый запрос — не дороже лимита на операцию). */

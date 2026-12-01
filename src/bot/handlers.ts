@@ -22,6 +22,7 @@ import type { EditorialController } from '../editorial/controller.js';
 import { volumeUsage } from '../editorial/volume.js';
 import { DELIVERY_LABEL, latestDelivery } from './delivery.js';
 import { qcCaption, qcDetails, type QcSummary } from '../qc/summary.js';
+import type { PublishDesk } from '../publish/queue.js';
 import type { QcReport } from '../qc/types.js';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -34,7 +35,7 @@ import { existsSync, readFileSync } from 'node:fs';
  *  - каждое обновление обрабатывается один раз (update_id сохраняется на Volume до побочных эффектов);
  *  - кнопки содержат id мультфильма, версию и одноразовый токен состояния: после любого перехода токен меняется,
  *    поэтому повторное нажатие и кнопки старых сообщений не запускают действие повторно;
- *  - публикации нет: даже утверждённое видео не отправляется на площадки (CF-05, по отдельному согласованию).
+ *  - публикация (CF-04): только утверждённый владельцем файл (sha256), только после кнопки «📤 Опубликовать».
  */
 
 export const MENU = {
@@ -69,6 +70,8 @@ export interface BotDeps {
   editorial?: EditorialController;
   /** Очередь доставки готовых видео (CF-03.2.2). */
   delivery?: { enqueue(projectId: string, requestedBy: 'auto' | 'owner', method?: 'video' | 'document'): Promise<{ created: boolean; reason?: string }> };
+  /** CF-04: публикация утверждённых видео и статистика. */
+  publish?: PublishDesk;
   log?: (line: string) => void;
   now?: () => Date;
 }
@@ -122,6 +125,11 @@ export class BotApp {
     if (text === '/start' || text === '/menu') {
       await this.d.store.tx((s) => void delete s.pending);
       await this.d.messenger.send(chat, this.welcome(), menuKeyboard());
+      return;
+    }
+    if (text === '/publish') {
+      if (this.d.publish) await this.d.publish.propose();
+      else await this.d.messenger.send(chat, '📤 Публикация не подключена.');
       return;
     }
     if (text === '/look') {
@@ -192,6 +200,9 @@ export class BotApp {
       switch (action) {
         case 'scr':
           return await this.onScreen(q, args[0] ?? '');
+        case 'pb':
+          if (!this.d.publish) return await this.d.messenger.answerCallback(q.id, 'Публикация не подключена');
+          return await this.d.publish.onCallback(q, args);
         case 'lk':
           return await this.onLook(q, chat, args);
         case 'dt': {
@@ -383,9 +394,11 @@ export class BotApp {
     if (action === 'va') {
       await this.d.messenger.answerCallback(q.id, 'Видео утверждено');
       await this.d.messenger.clearButtons(chat, msgId);
-      await this.d.messenger.send(chat, `🏁 Видео ${qt(p.title)} утверждено. Публикация пока выключена — без вашего отдельного решения ничего не публикуется.`, {
-        inline_keyboard: [[await this.d.store.detailsButton(`Утверждённое видео: sha256 <code>${p.approvedVideoSha256}</code>\nПубликация — этап CF-05, по отдельному согласованию (видео по sha256 + площадка + текст). Сейчас этап ${CURRENT_STAGE}, автопубликации нет.`)]],
+      await this.d.messenger.send(chat, `🏁 Видео ${qt(p.title)} утверждено.${this.d.publish ? ' Публикация — после вашего подтверждения.' : ' Публикация не подключена.'}`, {
+        inline_keyboard: [[await this.d.store.detailsButton(`Утверждённое видео: sha256 <code>${p.approvedVideoSha256}</code>\nПубликуется ровно этот файл (проверка sha256 перед отправкой). Этап ${CURRENT_STAGE}: публикация только после кнопки «📤 Опубликовать» и при включённых флагах площадок.`)]],
       });
+      // CF-04: когда все ролики пакета решены — предложение публикации (с расписанием и готовностью площадок)
+      await this.d.publish?.onVideoApproved(p.id);
       return;
     }
     await this.d.messenger.answerCallback(q.id);
@@ -517,7 +530,7 @@ export class BotApp {
    * Выбор меняет образ только в НОВЫХ роликах; готовые не перерисовываются. До выбора — классический образ.
    */
   async sendLooks(chat: number): Promise<void> {
-    const cur = this.d.store.snapshot().look?.id ?? 'classic';
+    const cur = this.d.store.snapshot().look?.id ?? this.env.GENNADY_LOOK;
     const caption = `🐱 Образ Геннадия: три варианта.\nСейчас: ${LOOK_VARIANTS[cur].short}. Выбор — только для новых роликов.`;
     const kb: InlineKeyboard = [
       (['chibi', 'expressive', 'caricature'] as const).map((id) => ({ text: `${cur === id ? '✅ ' : ''}${LOOK_VARIANTS[id].letter}`, callback_data: `lk|set|${id}` })),
@@ -545,9 +558,9 @@ export class BotApp {
     }
     const look = id as LookId;
     const prev = await this.d.store.tx((s) => {
-      const was = s.look?.id ?? 'classic';
-      if (look === 'classic') delete s.look;
-      else s.look = { id: look, at: this.d.store.nowIso() };
+      const was = s.look?.id ?? this.env.GENNADY_LOOK;
+      // выбор хранится явно (и классический тоже): он важнее образа по умолчанию из настроек
+      s.look = { id: look, at: this.d.store.nowIso() };
       return was;
     });
     this.d.store.event('look.set', { from: prev, to: look });

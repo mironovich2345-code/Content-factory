@@ -95,7 +95,18 @@ export class InstagramAdapter {
       } catch (e) {
         details.push(`content_publishing_limit: ${(e as Error).message}`);
       }
-      details.push(`публикация: ${this.env.INSTAGRAM_PUBLISH_ENABLED && this.env.PUBLISHING_ENABLED ? 'флаги включены, но этап CF-01 блокирует' : 'выключена'}`);
+      // CF-04: права токена на публикацию и статистику (без них Reels не опубликовать и insights не получить)
+      try {
+        const perms = await this.get<{ data?: { permission: string; status: string }[] }>('me/permissions', 'instagram.permissions');
+        const granted = new Set((perms.data ?? []).filter((x) => x.status === 'granted').map((x) => x.permission));
+        for (const need of ['instagram_content_publish', 'instagram_manage_insights', 'instagram_basic']) {
+          details.push(`${need}: ${granted.has(need) ? 'есть' : 'НЕТ'}`);
+          if (!granted.has(need) && status === 'OK') status = 'WARN';
+        }
+      } catch (e) {
+        details.push(`права токена не прочитаны: ${(e as Error).message.slice(0, 120)}`);
+      }
+      details.push(`публикация: ${this.env.INSTAGRAM_PUBLISH_ENABLED && this.env.PUBLISHING_ENABLED ? 'флаги включены' : 'выключена флагами (PUBLISHING_ENABLED, INSTAGRAM_PUBLISH_ENABLED)'}`);
       return result(name, status, 'real', 'профиль прочитан', details);
     } catch (e) {
       return errorResult(name, 'instagram', e);

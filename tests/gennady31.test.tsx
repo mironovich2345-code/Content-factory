@@ -233,7 +233,8 @@ describe('GENNADY 3.1: направление «Повестка» — пров�
 describe('GENNADY 3.1: согласование образа в Telegram', () => {
   const OWNER = 777000111;
   function setup() {
-    const env = testEnv({ TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', BOT_ENABLED: 'true' });
+    // образ по умолчанию CF-04 — А (GENNADY_LOOK=chibi); здесь проверяется сам выбор, начиная с классического
+    const env = testEnv({ TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', BOT_ENABLED: 'true', GENNADY_LOOK: 'classic' });
     const tg = new MockTelegram();
     const store = new BotStore(env.CF_DATA_DIR);
     const messenger = new Messenger(env, tg);
@@ -275,6 +276,7 @@ describe('GENNADY 3.1: согласование образа в Telegram', () =>
     await s.app.handleUpdate(s.u.click('lk|sheets', b.id));
     expect(s.tg.calls.filter((c) => c.method === 'sendPhoto')).toHaveLength(5);
     await s.app.handleUpdate(s.u.click('lk|set|classic', b.id));
-    expect(s.store.snapshot().look).toBeUndefined();
+    expect(s.store.snapshot().look?.id).toBe('classic');
+    expect(testEnv({}).GENNADY_LOOK).toBe('chibi');
   });
 });

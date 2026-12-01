@@ -87,6 +87,11 @@ export class YouTubeAdapter {
     return res.data;
   }
 
+  /** Access token владельца (обновляется по refresh token). Для загрузки и статистики (CF-04). */
+  accessToken(): Promise<string> {
+    return this.provider()();
+  }
+
   /** channels.list?mine=true — 1 единица квоты. */
   async getAuthorizedChannels(): Promise<ChannelInfo[]> {
     const data = await this.get<{ items?: Array<{ id: string; snippet?: { title?: string; customUrl?: string } }> }>(
@@ -184,7 +189,16 @@ export class YouTubeAdapter {
     if (pre.stop) return pre.stop;
     try {
       const ch = await this.verifyChannel();
-      pre.details.push(`канал подтверждён: ${ch.title ?? '?'} (${ch.id})`, 'загрузка видео: запрещена на CF-01');
+      pre.details.push(`канал подтверждён: ${ch.title ?? '?'} (${ch.id})`, `загрузка видео: ${this.env.YOUTUBE_UPLOAD_ENABLED && this.env.PUBLISHING_ENABLED ? 'флаги включены' : 'выключена флагами (PUBLISHING_ENABLED, YOUTUBE_UPLOAD_ENABLED)'}`);
+      // CF-04: права токена (scope) — загрузка, чтение, аналитика
+      try {
+        const at = await this.provider()();
+        const info = await httpJson<{ scope?: string }>({ url: `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(at)}`, timeoutMs: this.env.HTTP_TIMEOUT_MS, label: 'youtube.tokeninfo' });
+        const scopes = new Set((info.data.scope ?? '').split(' '));
+        for (const s of ['youtube.upload', 'youtube.readonly', 'yt-analytics.readonly']) pre.details.push(`${s}: ${scopes.has(`https://www.googleapis.com/auth/${s}`) ? 'есть' : 'НЕТ'}`);
+      } catch (e) {
+        pre.details.push(`права токена не прочитаны: ${(e as Error).message.slice(0, 120)}`);
+      }
       return result(name, pre.warn ? 'WARN' : 'OK', 'real', 'токен обновлён, канал совпадает с целевым', pre.details);
     } catch (e) {
       return errorResult(name, 'youtube', e, pre.details);

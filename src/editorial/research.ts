@@ -127,6 +127,11 @@ export function researchQueries(env: Env): string[] {
   return [...RESEARCH_QUERIES, ...(env.EDITORIAL_AGENDA_SHARE > 0 ? AGENDA_QUERIES : [])];
 }
 
+/** CF-04: укороченный поиск для цикла на 4 ролика — 6 запросов о болях сотрудников и 3 об инфоповодах. */
+export function cycleQueries(env: Env): string[] {
+  return [...RESEARCH_QUERIES.slice(0, 6), ...(env.EDITORIAL_AGENDA_SHARE > 0 ? AGENDA_QUERIES.slice(0, 3) : [])];
+}
+
 export function researchCostEstimate(env: Env, queries = researchQueries(env).length): { tavilyRub: number; openaiRub: number; totalRub: number } {
   const tavilyRub = estimateTavilyRub(env, queries);
   // вход: ~5 результатов × 700 символов на запрос + инструкции

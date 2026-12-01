@@ -13,8 +13,8 @@ import { humanError, short as cut } from '../bot/ui.js';
 import { applyOwnerEdit, checkDescriptions, type PublishPlatform } from './descriptions.js';
 import { currentVersion, digestDetails, digestText, scriptFullText, selectForDigest } from './digest.js';
 import { fakeProblems, fakeStoryboard } from './fixtures.js';
-import { batchCostEstimate, generateBatch, libraryCostEstimate, planLibrary, type PlanItem, productionForecastRub, revalidate, validateExpert, validateScript } from './library.js';
-import { mergeProblems, researchCostEstimate, researchQueries, runResearch } from './research.js';
+import { batchCostEstimate, CYCLE_SIZE, expertEnv, generateBatch, libraryCostEstimate, planCycle, planLibrary, type PlanItem, productionForecastRub, revalidate, validateExpert, validateScript } from './library.js';
+import { cycleQueries, mergeProblems, researchCostEstimate, researchQueries, runResearch } from './research.js';
 import { isDue, isoWeek, validHhmm, zoned } from './schedule.js';
 import { type DigestPackage, type EditorialState, emptyEditorial, isDemoOrigin, type JobBudget, type LibraryScript, type PaidProposal, type PendingEditorialInput } from './types.js';
 import { cleanupTemp, volumeUsage } from './volume.js';
@@ -128,6 +128,7 @@ export class EditorialController {
     const kb: InlineKeyboard = [
       [{ text: `🔎 Исследование ≈ ${rub(r.totalRub)}`, callback_data: 'eR' }, { text: plan.length ? `📚 Сценарии ≈ ${rub(lib.totalRub)}` : '📚 Сценарии готовы', callback_data: 'eL' }],
       [{ text: '☀️ Пакет на сегодня', callback_data: 'eT' }],
+      [{ text: `🎬 Цикл на 4 ролика ≈ ${rub(researchCostEstimate(this.env, cycleQueries(this.env).length).totalRub + libraryCostEstimate(expertEnv(this.env), CYCLE_SIZE).totalRub)}`, callback_data: 'eC' }],
     ];
     if (!scripts.some((s) => s.demo)) kb.push([{ text: '🧪 Заполнить демо-данными (бесплатно)', callback_data: 'eM' }]);
     else kb.push([{ text: '🧹 Удалить демо-данные', callback_data: 'eX' }]);
@@ -170,6 +171,10 @@ export class EditorialController {
       case 'eL':
         await answer();
         await this.propose('library', {});
+        return true;
+      case 'eC':
+        await answer();
+        await this.propose('cycle', {});
         return true;
       case 'eT':
         await answer();
@@ -251,6 +256,17 @@ export class EditorialController {
       const r = researchCostEstimate(this.env);
       estimate = r.totalRub;
       what = `🔎 <b>Недельное исследование</b>: ${this.envQueries()} поисковых запросов Tavily (за неделю) + анализ OpenAI, отбор ${this.env.RESEARCH_POOL_SIZE} проблем.\nTavily ${rub(r.tavilyRub)} · OpenAI ${rub(r.openaiRub)}`;
+    } else if (kind === 'cycle') {
+      // исследование (поиск свежих тем + «Повестка») и генерация ровно 4 экспертных сценариев, без недельной библиотеки
+      const r = researchCostEstimate(this.env, cycleQueries(this.env).length);
+      const lib = libraryCostEstimate(expertEnv(this.env), CYCLE_SIZE);
+      estimate = r.totalRub + lib.totalRub;
+      params = { ...params, count: CYCLE_SIZE };
+      what = [
+        `🎬 <b>Цикл на 4 ролика</b>: короткое исследование — ${cycleQueries(this.env).length} поисковых запросов Tavily + анализ OpenAI, затем 4 экспертных сценария GENNADY 3.0 (3 практические темы + 1 актуальный инфоповод) с описаниями YouTube/Instagram.`,
+        `Исследование ≈ ${rub(r.totalRub)} (Tavily ${rub(r.tavilyRub)}, OpenAI ${rub(r.openaiRub)}) · сценарии ≈ ${rub(lib.totalRub)} (${lib.batches} запрос(ов), запас на исправление).`,
+        'Дальше по вашим кнопкам: утверждение тем → оценка озвучки → производство и автопроверка → утверждение видео → публикация.',
+      ].join('\n');
     } else if (kind === 'library') {
       const plan = planLibrary(e, isoWeek(this.today().date), this.env.LIBRARY_TARGET, this.env.RESEARCH_POOL_SIZE);
       if (!plan.length) {
@@ -286,7 +302,7 @@ export class EditorialController {
       return prop;
     });
     // коротко: что, сколько и обязательные предупреждения; состав оценки — в «Подробнее»
-    const title = kind === 'research' ? '🔎 Исследование недели' : kind === 'library' ? `📚 Сценарии на неделю (${params.count} шт.)` : kind === 'variants' ? '🎭 Четыре варианта темы' : '✏️ Новая версия сценария';
+    const title = kind === 'cycle' ? '🎬 Цикл на 4 ролика (темы + сценарии)' : kind === 'research' ? '🔎 Исследование недели' : kind === 'library' ? `📚 Сценарии на неделю (${params.count} шт.)` : kind === 'variants' ? '🎭 Четыре варианта темы' : '✏️ Новая версия сценария';
     const over = estimate > this.env.BUDGET_DAILY_RUB ? `\n⚠️ Больше дневного лимита ${this.env.BUDGET_DAILY_RUB} ₽ — растянется на несколько дней.` : '';
     await this.send(
       `${title}: ≈ <b>${rub(estimate)}</b>.${over}${block ? `\n⛔ Сейчас нельзя: ${esc(cut(block, 90))}` : ''}`,
@@ -417,7 +433,7 @@ export class EditorialController {
         for (const jid of jobs) st.jobs[jid]!.params = { ...st.jobs[jid]!.params, batch };
         return { p: structuredClone(p), job: jobs.join(', '), production: true, batch };
       }
-      const kind = p.kind === 'research' ? 'research' : 'library';
+      const kind = p.kind === 'research' || p.kind === 'cycle' ? 'research' : 'library';
       const { job } = this.d.store.enqueue(st, { kind, projectId: 'editorial', version: 1, scriptHash: p.id, paid: true, approvedBudgetRub: p.estimateRub });
       job.params = { proposalId: p.id };
       return { p: structuredClone(p), job: job.id };
@@ -474,7 +490,8 @@ export class EditorialController {
         const prop = this.snap().proposals[String(job.params?.proposalId ?? '')];
         try {
           if (!prop) throw new Error('предложение бюджета не найдено');
-          if (prop.kind === 'research') await this.doResearch(job.id, prop);
+          if (prop.kind === 'cycle') await this.doCycle(job.id, prop);
+          else if (prop.kind === 'research') await this.doResearch(job.id, prop);
           else await this.doLibrary(job.id, prop);
         } catch (e) {
           const msg = redact((e as Error).message).slice(0, 300);
@@ -524,14 +541,14 @@ export class EditorialController {
     return `Бюджет задания: потрачено ${rub(b.spentRub)} из ${rub(b.approvedRub)}${b.reservedRub ? `, в резерве ${rub(b.reservedRub)}` : ''}${b.uncertainRub ? `, неопределённо ${rub(b.uncertainRub)}` : ''}; запросов ${b.requests}${b.tavilyCredits ? `; Tavily: ${b.tavilyCredits} кредитов (по ответам поиска; расчётная стоимость по PAYG, бесплатная квота не вычитается)` : ''}`;
   }
 
-  private async doResearch(jobId: string, prop: PaidProposal): Promise<void> {
+  private async doResearch(jobId: string, prop: PaidProposal, opts: { quiet?: boolean } = {}): Promise<void> {
     if (!this.d.search || !this.d.generate) throw new Error('Tavily/OpenAI не настроены');
     const t = this.today();
     const week = isoWeek(t.date);
     // дедупликация — только с реальными проблемами (демо-данные не участвуют)
     const known = Object.values(this.snap().problems).filter((p) => !isDemoOrigin(p));
     const m = this.metered(prop);
-    const run = await runResearch({ env: this.env, search: m.search, generate: m.generate, log: this.log }, known, t.date);
+    const run = await runResearch({ env: this.env, search: m.search, generate: m.generate, log: this.log, ...(prop.kind === 'cycle' ? { queries: cycleQueries(this.env) } : {}) }, known, t.date);
     const merged = await this.d.store.tx((st) => {
       const x = ed(st);
       const m = mergeProblems(x, run.problems, { week, origin: 'research', now: this.d.store.nowIso() }, this.env.RESEARCH_POOL_SIZE, this.env.EDITORIAL_AGENDA_SHARE);
@@ -543,6 +560,10 @@ export class EditorialController {
       return m;
     });
     const real = Object.values(this.snap().problems).filter((p) => p.status === 'new' && !isDemoOrigin(p));
+    if (opts.quiet) {
+      await this.send(`🔎 Тем найдено: ${merged.added} (инфоповодов с проверенным источником: ${run.agenda ?? 0}). Пишу 4 сценария…`);
+      return;
+    }
     const top = real.sort((a, b) => b.score - a.score).slice(0, 5);
     const full = real.length >= this.env.RESEARCH_POOL_SIZE;
     await this.send(`🔎 Исследование готово: новых тем ${merged.added}, в пуле ${real.length} из ${this.env.RESEARCH_POOL_SIZE}${full ? '' : ' (неполный)'}. ${this.spentShort(prop)}`, [
@@ -564,13 +585,38 @@ export class EditorialController {
     await this.propose('library', {});
   }
 
+  /** CF-04: исследование → 4 экспертных сценария → пакет на утверждение. Повторный запуск задачи не повторяет поиск. */
+  private async doCycle(jobId: string, prop: PaidProposal): Promise<void> {
+    if (!this.snap().proposals[prop.id]?.params.researchDone) {
+      await this.doResearch(jobId, prop, { quiet: true });
+      await this.d.store.tx((st) => {
+        ed(st).proposals[prop.id]!.params.researchDone = 1;
+        const j = st.jobs[jobId]!;
+        j.status = 'running';
+      });
+    }
+    await this.doLibrary(jobId, prop);
+  }
+
   private async doLibrary(jobId: string, prop: PaidProposal): Promise<void> {
     if (!this.d.generate) throw new Error('OpenAI не настроен');
     const week = isoWeek(this.today().date);
     const variants = prop.kind === 'variants';
     const rewrite = prop.kind === 'rewrite';
+    const cycle = prop.kind === 'cycle';
+    const genEnv = cycle ? expertEnv(this.env) : this.env;
     let items: PlanItem[];
-    if (rewrite || variants) {
+    let cycleAgenda = true;
+    if (cycle) {
+      const c = planCycle(this.snap());
+      items = c.items;
+      cycleAgenda = c.agenda;
+      if (!items.length) {
+        await this.finishJob(jobId, 'done', 'нет новых подтверждённых тем');
+        await this.send('🎬 Нет новых подтверждённых тем — сценарии не создавались. Деньги на генерацию не тратились.');
+        return;
+      }
+    } else if (rewrite || variants) {
       const s = this.snap().scripts[String(prop.params.scriptId)];
       if (!s) throw new Error('сценарий не найден');
       items = rewrite ? [{ problemId: s.problemId, angle: s.angle, feedback: String(prop.params.feedback ?? '') }] : Array.from({ length: 4 }, () => ({ problemId: s.problemId, angle: 'variant' as const }));
@@ -584,7 +630,7 @@ export class EditorialController {
     const progress = await this.send(`📚 Пишу сценарии: 0 из ${items.length}…`).catch(() => undefined);
     for (let i = 0; i < items.length; i += batch) {
       const chunk = items.slice(i, i + batch);
-      const est = batchCostEstimate(this.env, chunk.length);
+      const est = batchCostEstimate(genEnv, chunk.length);
       // остаток согласованной суммы (на Volume: переживает перенос на завтра и перезапуск), без допусков сверх неё
       const left = remainingRub(this.snap().proposals[prop.id]!.budget!);
       if (est > left + 1e-9) {
@@ -610,7 +656,7 @@ export class EditorialController {
       const ids = await this.d.store.tx((st) => chunk.map(() => `ls${++ed(st).seq}`));
       let r: Awaited<ReturnType<typeof generateBatch>>;
       try {
-        r = await generateBatch({ env: this.env, generate: m.generate }, this.snap(), chunk, (k) => ids[k]!, { exceptScriptId: rewrite ? String(prop.params.scriptId) : undefined });
+        r = await generateBatch({ env: genEnv, generate: m.generate }, this.snap(), chunk, (k) => ids[k]!, { exceptScriptId: rewrite ? String(prop.params.scriptId) : undefined });
       } catch (e) {
         if (e instanceof BudgetCeilingError) {
           await this.finishJob(jobId, 'done', e.message);
@@ -628,7 +674,7 @@ export class EditorialController {
             const s = x.scripts[String(prop.params.scriptId)]!;
             if (!res.storyboard) return;
             const v = s.versions.length + 1;
-            const val = revalidate(this.env, res, s.id, v);
+            const val = revalidate(genEnv, res, s.id, v);
             s.versions.push({ ...val.version!, source: 'openai', feedback: String(prop.params.feedback ?? ''), createdAt: this.d.store.nowIso() });
             s.current = v;
             s.forecastRub = productionForecastRub(this.env, res.storyboard, val.version!.episode);
@@ -643,7 +689,7 @@ export class EditorialController {
             this.log(`сценарий для ${res.item.problemId} отклонён проверкой: ${res.errors.slice(0, 3).join('; ')}`);
             return;
           }
-          const val = revalidate(this.env, res, id, 1);
+          const val = revalidate(genEnv, res, id, 1);
           x.scripts[id] = {
             id,
             problemId: res.item.problemId,
@@ -670,6 +716,12 @@ export class EditorialController {
       }
     }
     await this.finishJob(jobId, 'done');
+    if (cycle) {
+      const ready = createdIds.filter((id) => this.snap().scripts[id]?.status === 'ready');
+      if (progress) await this.d.messenger.edit(this.d.ownerChatId, progress.message_id, `🎬 Сценарии цикла: ${made} из ${items.length}${cycleAgenda ? '' : ' (инфоповода с проверяемым источником нет — 4-я практическая тема)'}. ${this.spentShort(prop)}`).catch(() => {});
+      if (ready.length) await this.makePackage(ready, 'mixed');
+      return;
+    }
     if (variants) {
       await this.makePackage(createdIds.filter((id) => this.snap().scripts[id]?.status === 'ready'), 'variants');
       return;

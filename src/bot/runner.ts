@@ -1,3 +1,7 @@
+import { InstagramPublisher, type PlatformPublisher, YouTubePublisher } from '../publish/platforms.js';
+import { PublishDesk } from '../publish/queue.js';
+import { YouTubeAdapter } from '../adapters/youtube/youtube.js';
+import type { Platform } from '../core/publishing.js';
 import { qcProviders } from '../qc/providers.js';
 import type { Env } from '../config/env.js';
 import { isValidBotTokenFormat } from '../adapters/telegram.js';
@@ -41,6 +45,19 @@ export const remotionRender =
     if (envelope) plan.inputProps = { ...plan.inputProps, envelope };
     return renderEpisodeIsolated({ ...plan, onEvent, cancel: signal });
   };
+
+/** Площадки публикации: подключаются, только если есть ключи (без них — «не готово» в предложении публикации). */
+function makePublishers(env: Env, ledger: Ledger, log: (l: string) => void): Partial<Record<Platform, PlatformPublisher>> {
+  const out: Partial<Record<Platform, PlatformPublisher>> = {};
+  if (env.INSTAGRAM_ACCESS_TOKEN) out.instagram = new InstagramPublisher(env, fetch, ledger);
+  try {
+    const yt = new YouTubeAdapter(env, ledger);
+    if (yt.storedToken()) out.youtube = new YouTubePublisher(env, () => yt.accessToken(), fetch, ledger);
+  } catch (e) {
+    log(`[publish] YouTube не подключён: ${redact((e as Error).message).slice(0, 120)}`);
+  }
+  return out;
+}
 
 /** Редакция с реальными адаптерами Tavily и OpenAI (каждый вызов — через BudgetGuard). */
 async function makeEditorial(env: Env, base: Omit<EditorialDeps, 'env' | 'search' | 'generate'>, adapters?: Pick<EditorialDeps, 'search' | 'generate'>): Promise<EditorialController> {
@@ -86,7 +103,8 @@ export async function startBot(
   const messenger = new Messenger(env, transport);
   const ownerChatId = Number(env.TELEGRAM_OWNER_ID!.split(',')[0]!.trim());
   const editorial = await makeEditorial(env, { store, messenger, ledger, ownerChatId, log: (l) => log(`[editorial] ${l}`), onRenderQueued: () => void worker.wake() }, opts.editorialAdapters);
-  const appDeps = { env, store, messenger, ledger, editorial, log: (l: string) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() };
+  const publish = new PublishDesk({ env, store, messenger, ownerChatId, publishers: makePublishers(env, ledger, log), log: (l) => log(`[publish] ${l}`) });
+  const appDeps = { env, store, messenger, ledger, editorial, publish, log: (l: string) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() };
   const app = new BotApp(appDeps);
   // Очередь доставки отдельно от очереди производства: Telegram не задерживает рендер
   const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId, log: (l) => log(`[delivery] ${l}`) });
@@ -139,6 +157,10 @@ export async function startBot(
   // Периодическая повторная доставка готовых, но не отправленных видео (без перерендера).
   const redeliver = setInterval(() => void worker.wake(), 5 * 60_000);
   // Расписание редакции: утренний пакет, отложенные пакеты, недельное предложение, очередь платных задач редакции.
+  // CF-04: публикация утверждённых пакетов и статистика (в этом же процессе, без новых серверов)
+  const publishTick = setInterval(() => void publish.tick().catch((e: unknown) => log(`[publish] ${redact((e as Error).message)}`)), env.PUBLISH_TICK_SEC * 1000);
+  const recovered = await publish.recover();
+  if (recovered.length) log(`[publish] прерванные публикации отмечены «неизвестно» (без автоповтора): ${recovered.join(', ')}`);
   const editorialTick = setInterval(() => void editorial.tick().catch((e: unknown) => log(`[editorial] ${redact((e as Error).message)}`)), 30_000);
   void editorial.tick().catch(() => {});
 
@@ -178,6 +200,7 @@ export async function startBot(
       clearInterval(deliveryTick);
       delivery.stop();
       clearInterval(editorialTick);
+      clearInterval(publishTick);
       worker.stop();
       await Promise.race([loop, sleep(1000)]);
     },

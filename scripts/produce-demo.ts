@@ -5,6 +5,8 @@ import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
 import { Ledger } from '../src/core/ledger.js';
 import { SpeechKitAdapter } from '../src/adapters/speechkit/speechkit.js';
 import { loadEpisode } from '../src/bot/catalog.js';
+import { applyLook } from '../src/video/engine/lookFit.js';
+import type { LookId } from '../src/video/characters/specs.js';
 import { renderPlanFor } from '../src/bot/renderPlan.js';
 import { probeVideo } from '../src/bot/compare.js';
 import { FakeTtsTransport } from '../src/production/fakeTts.js';
@@ -38,7 +40,8 @@ console.log(`[прогноз] запросов SpeechKit: ${forecast.requests}, 
 const started = Date.now();
 const r = await produceVoiced({
   env,
-  episode: loadEpisode(id),
+  // CF-04: образ Геннадия как в производстве (DEMO_LOOK, по умолчанию — GENNADY_LOOK из окружения) с подгонкой кадра
+  episode: applyLook(loadEpisode(id), (process.env.DEMO_LOOK as LookId | undefined) ?? env.GENNADY_LOOK).episode,
   projectId: `demo-${id}`,
   out: path.join(out, `${id}-voiced.mp4`),
   workDir: path.join(out, 'work', id),
