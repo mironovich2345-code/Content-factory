@@ -1,4 +1,6 @@
 import type { EpisodeT } from '../video/engine/schema.js';
+import type { EditorialState, PendingEditorialInput } from '../editorial/types.js';
+import type { Delivery } from './delivery.js';
 
 /**
  * Модель данных бота (CF-03.1). Всё хранится одним JSON-файлом на Volume (<CF_DATA_DIR>/bot/state.json),
@@ -38,7 +40,7 @@ export const TRANSITIONS: Record<ProjectStatus, readonly ProjectStatus[]> = {
   script_approved: ['voicing', 'rendering', 'needs_attention', 'rejected'],
   voicing: ['voiced', 'needs_attention'],
   voiced: ['rendering', 'needs_attention'],
-  rendering: ['rendered', 'script_approved', 'needs_attention'],
+  rendering: ['rendered', 'script_approved', 'needs_attention', 'rejected'],
   rendered: ['video_approved', 'script_approved', 'rejected'],
   video_approved: [],
   rejected: [],
@@ -127,11 +129,16 @@ export interface Project {
   history: { at: string; from: ProjectStatus | null; to: ProjectStatus; note?: string }[];
   /** Токен кнопок: меняется при каждом переходе, поэтому кнопки старых сообщений перестают работать. */
   token: string;
+  /** Мультфильм из демо-сценария — не публикуется. */
+  demo?: boolean;
+  /** Сценарий изменён после утверждения: эта версия устарела, производство и публикация запрещены. */
+  supersededAt?: string;
+  supersededNote?: string;
   createdAt: string;
   updatedAt: string;
 }
 
-export type JobKind = 'render' | 'voice' | 'script';
+export type JobKind = 'render' | 'voice' | 'script' | 'research' | 'library';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'needs_attention' | 'cancelled';
 
 export interface Job {
@@ -155,6 +162,10 @@ export interface Job {
   diagnosis?: RenderDiagnosis;
   /** Сколько раз задача была прервана перезапуском контейнера и возвращена в очередь. */
   restarts?: number;
+  /** Не запускать раньше (например, продолжение генерации библиотеки на следующий день из-за дневного лимита). */
+  notBefore?: string;
+  /** Параметры задачи редакции (id предложения бюджета и т. п.). */
+  params?: Record<string, string | number>;
   /** Сообщение с прогрессом (редактируется, а не отправляется заново). */
   progress?: { chatId: number; messageId: number; pct: number; at: number };
 }
@@ -179,7 +190,11 @@ export interface BotState {
   processedUpdates: number[];
   /** Ключи созданий проекта из меню: повторное нажатие не создаёт второй проект. */
   createKeys: Record<string, string>;
-  pending?: PendingInput;
+  pending?: PendingInput | PendingEditorialInput;
+  /** Редакция CF-03.2 (пул проблем, библиотека, пакеты, расписания). */
+  editorial?: EditorialState;
+  /** Очередь доставки готовых видео (CF-03.2.2), отдельная от очереди производства. */
+  deliveries?: Record<string, Delivery>;
 }
 
 /**

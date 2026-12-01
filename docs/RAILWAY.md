@@ -202,7 +202,11 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 | `TELEGRAM_BOT_TOKEN` | — | да | |
 | `TELEGRAM_OWNER_ID` | — | | allowlist владельца |
 | `OPENAI_API_KEY` | — | да | |
-| `OPENAI_MODEL`, `OPENAI_PRICE_*`, `OPENAI_MAX_OUTPUT_TOKENS` | —, —, `2000` | | без тарифов генерация блокируется |
+| `OPENAI_MODEL` | `gpt-6-luna` (по умолчанию в коде) | | основная модель; gpt-5-mini запрещена (отключение 11.12.2026) |
+| `OPENAI_MODEL_RESEARCH` / `_SCRIPTS` / `_QC` | = `OPENAI_MODEL` | | модели задач; автоматического переключения нет |
+| `OPENAI_PRICES` | — | | тарифы других моделей `model=in/out;…`; тариф gpt-6-luna встроен ($0,10 / $0,50) |
+| `OPENAI_REASONING_EFFORT` | — | | reasoning.effort; пусто — не передаётся |
+| `OPENAI_PRICE_*`, `OPENAI_MAX_OUTPUT_TOKENS` | —, `2000` | | устаревшие тарифы (только для `OPENAI_MODEL`); без тарифа генерация блокируется |
 | `TAVILY_API_KEY` | — | да | |
 | `TAVILY_PRICE_USD_PER_CREDIT`, `USD_RUB_RATE` | — | | |
 | `PAID_OPERATIONS_ALLOWED` | `false` | | общий выключатель платных операций |
@@ -210,11 +214,20 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 | `PUBLISHING_ENABLED`, `INSTAGRAM_PUBLISH_ENABLED`, `YOUTUBE_UPLOAD_ENABLED`, `TELEGRAM_SEND_ENABLED` | `false` | | на CF-01 публикация запрещена кодом в любом случае |
 | `BOT_ENABLED` | `false` | | запуск бота (long polling) вместе с сервером, CF-03.1 |
 | `BOT_POLL_TIMEOUT_SEC` | `25` | | таймаут long polling |
+| `TELEGRAM_UPLOAD_TIMEOUT_MS` | `600000` | | тайм-аут загрузки видео в Telegram; доставка — отдельная очередь |
 | `RENDER_CONCURRENCY` | `1` | | потоки рендера; на 1 vCPU — только 1 |
 | `RENDER_FRAME_TIMEOUT_MS` | `120000` | | тайм-аут отрисовки одного кадра |
 | `RENDER_JOB_TIMEOUT_MIN` | `60` | | ограничение общего времени задачи рендера |
 | `RENDER_GL` | `default` | | режим GL Chromium; `swangle` в 3,9 раза медленнее на 1 vCPU |
 | `RENDER_SEGMENT_FRAMES` | `300` | | кадров в сегменте (каждый — отдельный процесс) |
+| `EDITORIAL_SCHEDULE_ENABLED` | `true` | | расписания редакции CF-03.2 |
+| `EDITORIAL_TIMEZONE` / `MORNING_DIGEST_TIME` / `DIGEST_SIZE` | `Europe/Moscow` / `09:00` / `4` | | утреннее согласование |
+| `WEEKLY_RESEARCH_DAY` / `WEEKLY_RESEARCH_TIME` | `1` / `10:00` | | предложение недельного исследования (запуск — кнопкой) |
+| `RESEARCH_POOL_SIZE` / `LIBRARY_TARGET` / `LIBRARY_BATCH` | `25` / `28` / `2` | | пул проблем, сценариев в неделю, сценариев в запросе |
+| `OPENAI_SCRIPT_MAX_OUTPUT_TOKENS` / `OPENAI_RESEARCH_MAX_OUTPUT_TOKENS` | `7000` / `8000` | | верхняя граница оценки и ответа |
+| `DESCRIPTION_CTA_MATERIAL_CONFIRMED` | `false` | | CTA «пакет материалов» в описаниях — только после проверки ChatPlace |
+| `PACKAGE_PREVIEW_RENDER` | `true` | | бесплатный предварительный рендер после утверждения |
+| `VOLUME_WARN_PERCENT` | `80` | | предупреждение о заполнении Volume |
 | `REMOTION_BUNDLE_DIR` | `/app/remotion-bundle` | | готовая сборка Remotion в образе; не менять |
 | `CHATPLACE_CONFIRMED_PLATFORMS` | пусто | | площадки с подтверждённым ChatPlace; пусто — нейтральный финал |
 | `ADMIN_TOKEN` | — | да | доступ к `/admin/*` (≥ 32 символов) |

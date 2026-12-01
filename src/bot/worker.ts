@@ -11,7 +11,7 @@ import { compareWithReference, probeVideo, REFERENCE_ROOT, referenceFor, sha256F
 import type { BotApp } from './handlers.js';
 import { BotStore } from './store.js';
 import { esc, type Messenger } from './telegram.js';
-import { MAX_RENDER_ATTEMPTS, type Project, type RenderDiagnosis, type VideoInfo } from './types.js';
+import { MAX_RENDER_ATTEMPTS, type RenderDiagnosis, type VideoInfo } from './types.js';
 
 /**
  * Воркер очереди рендера (CF-03.1.1). Одна задача одновременно; сам рендер — в отдельном дочернем процессе
@@ -39,8 +39,8 @@ export interface WorkerDeps {
   progressIntervalMs?: number;
   /** Интервал диагностических строк в журнале, мс. */
   diagIntervalMs?: number;
-  /** Паузы между попытками отправки готового видео, мс. */
-  deliveryBackoffMs?: number[];
+  /** Очередь доставки: рендер только ставит видео в очередь и сразу берётся за следующую задачу. */
+  delivery?: { enqueue(projectId: string, requestedBy: 'auto' | 'owner'): Promise<{ created: boolean; reason?: string }> };
   log?: (l: string) => void;
 }
 
@@ -49,7 +49,6 @@ const fmtDur = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 const mbOf = (b?: number) => (b === undefined ? undefined : Math.round(b / 1048576));
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Понятная владельцу причина ошибки рендера. */
 export function explainFailure(e: unknown, frameTimeoutMs: number): { kind: string; reason: string } {
@@ -171,7 +170,6 @@ export class RenderWorker {
       if (picked.skip) continue;
       await this.process(picked);
     }
-    if (!this.stopped) await this.deliverPending();
   }
 
   private async process(j: { jobId: string; projectId: string; title: string; version: number; hash: string; episode: EpisodeT; templateId?: string; attempt: number; restarts: number }): Promise<void> {
@@ -197,14 +195,16 @@ export class RenderWorker {
       lastText = text;
       editing = editing.then(() => this.d.messenger.edit(chat, msgId!, text).catch((e: unknown) => this.log(`прогресс не обновлён: ${redact((e as Error).message)}`)));
     };
-    try {
-      const m = await this.d.messenger.send(chat, view.text(head));
-      msgId = m.message_id;
-      lastEdit = Date.now();
-      await this.d.store.tx((s) => void (s.jobs[j.jobId]!.progress = { chatId: chat, messageId: m.message_id, pct: 0, at: Date.now() }));
-    } catch (e) {
-      this.log(`сообщение о прогрессе не отправлено: ${redact((e as Error).message)} — рендер продолжается`);
-    }
+    // Сообщение о прогрессе отправляется параллельно: медленный Telegram не задерживает старт рендера.
+    const progressSent = this.d.messenger
+      .send(chat, view.text(head))
+      .then(async (m) => {
+        msgId = m.message_id;
+        lastEdit = Date.now();
+        await this.d.store.tx((s) => void (s.jobs[j.jobId]!.progress = { chatId: chat, messageId: m.message_id, pct: 0, at: Date.now() }));
+        push(true); // показать текущий этап, если рендер уже продвинулся
+      })
+      .catch((e: unknown) => this.log(`сообщение о прогрессе не отправлено: ${redact((e as Error).message)} — рендер продолжается`));
 
     // диагностика в журнал
     const loopDelay = monitorEventLoopDelay({ resolution: 20 });
@@ -313,32 +313,40 @@ export class RenderWorker {
         info.compare = { ok: false, summary: `сверка не выполнена: ${redact((e as Error).message).slice(0, 120)}` };
       }
     }
-    await this.d.store.tx((s) => {
+    const current = await this.d.store.tx((s) => {
       const job = s.jobs[j.jobId]!;
-      job.status = 'done';
-      job.finishedAt = this.d.store.nowIso();
-      delete job.diagnosis;
       const p = s.projects[j.projectId]!;
+      job.finishedAt = this.d.store.nowIso();
+      // пока шёл рендер, сценарий могли изменить: устаревшая версия не выдаётся
+      if (p.status !== 'rendering' || p.supersededAt) {
+        job.status = 'cancelled';
+        job.error = 'версия сценария устарела во время рендера';
+        return false;
+      }
+      job.status = 'done';
+      delete job.diagnosis;
       p.video = info;
       this.d.store.transition(p, 'rendered', `видео ${info.sha256.slice(0, 12)}`);
+      return true;
     });
+    if (!current) {
+      this.log(`${j.jobId}: версия устарела во время рендера — видео не отправляется`);
+      if (msgId !== undefined) await this.d.messenger.edit(chat, msgId, `⚪ Рендер «${esc(j.title)}» v${j.version} завершён, но сценарий уже изменён — эта версия не выдаётся.`).catch(() => {});
+      return;
+    }
     this.log(
       `${j.jobId} готово: ${(outcome.ms / 1000).toFixed(0)} с, ${info.frames} кадров, sha256 ${info.sha256.slice(0, 12)}, пик памяти рендера ${info.stats!.peakGroupRssMb} МБ, ` +
         `контейнера ${info.stats!.peakContainerMb} МБ (с кешем ${info.stats!.peakContainerWithCacheMb} МБ), сегментов ${outcome.segments}, OOM ${outcome.oomKills ?? '—'}`,
     );
 
-    view.set('send');
-    push(true);
-    await editing;
-    const sent = await this.deliver(j.projectId);
-    if (sent) {
-      view.done.add('send');
-      view.stage = 'send';
-      if (msgId !== undefined) {
-        const fin = `✅ <b>Рендер «${esc(j.title)}»</b> v${j.version} завершён за ${fmtDur(outcome.ms)}${info.compare ? `\nЭталон: ${info.compare.ok ? '✅' : '⚠️'} ${esc(info.compare.summary)}` : ''}`;
-        await this.d.messenger.edit(chat, msgId, fin).catch(() => {});
-      }
-    }
+    // Доставка — отдельная очередь: ошибка или медленный Telegram не останавливают следующие рендеры.
+    const q = await this.d.delivery?.enqueue(j.projectId, 'auto');
+    void progressSent.then(async () => {
+      await editing;
+      if (msgId === undefined) return;
+      const fin = `✅ <b>Рендер «${esc(j.title)}»</b> v${j.version} завершён за ${fmtDur(outcome.ms)}${info.compare ? `\nЭталон: ${info.compare.ok ? '✅' : '⚠️'} ${esc(info.compare.summary)}` : ''}\n📦 Видео готово${q?.created ? ' — поставлено в очередь отправки' : ''}.`;
+      await this.d.messenger.edit(chat, msgId, fin).catch(() => {});
+    });
   }
 
   private async fail(
@@ -391,63 +399,5 @@ export class RenderWorker {
     ].join('\n');
     if (msgId !== undefined) await this.d.messenger.edit(this.d.ownerChatId, msgId, view.text(head, '❌ Остановлено, подробности ниже.')).catch(() => {});
     await this.d.messenger.send(this.d.ownerChatId, text, { inline_keyboard: this.d.app.projectButtons(p) }).catch((err: unknown) => this.log(`сообщение об ошибке не отправлено: ${redact((err as Error).message)}`));
-  }
-
-  /**
-   * Отправка готового видео владельцу с повторами при сетевых ошибках. Рендер не повторяется:
-   * файл уже лежит на Volume. Возвращает true, если видео доставлено.
-   */
-  async deliver(projectId: string): Promise<boolean> {
-    const backoff = this.d.deliveryBackoffMs ?? [5_000, 20_000, 60_000];
-    for (let i = 0; i <= backoff.length; i++) {
-      const p = this.d.store.snapshot().projects[projectId];
-      if (!p?.video || p.video.delivered) return !!p?.video?.delivered;
-      try {
-        const fileId = await this.d.app.sendVideo(this.d.ownerChatId, p, 'video');
-        await this.d.store.tx((s) => {
-          const v = s.projects[projectId]!.video!;
-          v.delivered = true;
-          v.deliveryAttempts = (v.deliveryAttempts ?? 0) + 1;
-          if (fileId) v.telegramFileId = fileId;
-        });
-        return true;
-      } catch (e) {
-        await this.d.store.tx((s) => {
-          const v = s.projects[projectId]!.video!;
-          v.deliveryAttempts = (v.deliveryAttempts ?? 0) + 1;
-        });
-        this.log(`видео ${projectId} не отправлено (попытка ${i + 1}): ${redact((e as Error).message)}`);
-        if (i < backoff.length && !this.stopped) await sleep(backoff[i]!);
-      }
-    }
-    await this.d.messenger
-      .send(this.d.ownerChatId, `📦 Видео «${esc(this.d.store.snapshot().projects[projectId]!.title)}» готово и сохранено, но Telegram не принял файл. Повторю отправку автоматически; можно запросить кнопкой ниже.`, {
-        inline_keyboard: this.d.app.projectButtons(this.d.store.snapshot().projects[projectId]!),
-      })
-      .catch(() => {});
-    return false;
-  }
-
-  /** Повторная доставка готовых, но не отправленных видео (при старте и периодически). Без перерендера. */
-  async deliverPending(maxAttempts = 12): Promise<void> {
-    const pending = Object.values(this.d.store.snapshot().projects).filter(
-      (p: Project) => p.status === 'rendered' && p.video && p.video.delivered === false && (p.video.deliveryAttempts ?? 0) < maxAttempts,
-    );
-    for (const p of pending) {
-      if (this.stopped) return;
-      try {
-        const fileId = await this.d.app.sendVideo(this.d.ownerChatId, p, 'video');
-        await this.d.store.tx((s) => {
-          const v = s.projects[p.id]!.video!;
-          v.delivered = true;
-          v.deliveryAttempts = (v.deliveryAttempts ?? 0) + 1;
-          if (fileId) v.telegramFileId = fileId;
-        });
-        this.log(`видео ${p.id} доставлено повторно (без перерендера)`);
-      } catch (e) {
-        await this.d.store.tx((s) => void (s.projects[p.id]!.video!.deliveryAttempts = (s.projects[p.id]!.video!.deliveryAttempts ?? 0) + 1));
-        this.log(`повторная доставка ${p.id} не удалась: ${redact((e as Error).message)}`);
-      }
-    }
   }
 }

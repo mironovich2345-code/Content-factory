@@ -10,7 +10,10 @@ import { CONCEPTS, isReadyScript, loadEpisode, READY_SCRIPTS } from './catalog.j
 import { dialogues, estimateCost, projectLine, scriptBody, scriptHeader } from './format.js';
 import { BotStore, currentVersion, TransitionError } from './store.js';
 import { esc, type InlineKeyboard, Messenger, type ReplyKeyboard, splitMessage, type TgCallbackQuery, type TgMessage, type TgUpdate } from './telegram.js';
-import { type BotState, type Project, type ProjectStatus, STATUS_LABEL } from './types.js';
+import { type BotState, type PendingInput, type Project, type ProjectStatus, STATUS_LABEL } from './types.js';
+import type { EditorialController } from '../editorial/controller.js';
+import { volumeUsage } from '../editorial/volume.js';
+import { DELIVERY_LABEL, latestDelivery } from './delivery.js';
 
 /**
  * Обработчики бота @gena_content_factory_bot (CF-03.1).
@@ -52,6 +55,10 @@ export interface BotDeps {
   ledger: Ledger;
   /** Разбудить воркер рендера после постановки задачи. */
   onJobQueued?: () => void;
+  /** Редакция CF-03.2: утренние пакеты, исследование, библиотека сценариев. */
+  editorial?: EditorialController;
+  /** Очередь доставки готовых видео (CF-03.2.2). */
+  delivery?: { enqueue(projectId: string, requestedBy: 'auto' | 'owner', method?: 'video' | 'document'): Promise<{ created: boolean; reason?: string }> };
   log?: (line: string) => void;
   now?: () => Date;
 }
@@ -125,7 +132,8 @@ export class BotApp {
     }
     const pending = this.d.store.snapshot().pending;
     if (pending) {
-      await this.acceptFeedback(chat, text);
+      if (pending.kind === 'script_rework' || pending.kind === 'description_edit') await this.d.editorial?.acceptText(chat, text);
+      else await this.acceptFeedback(chat, text);
       return;
     }
     await this.d.messenger.send(chat, 'Выберите действие в меню ниже. Замечания к сценарию или видео принимаются после кнопки «Доработать» / «Замечания».', menuKeyboard());
@@ -133,8 +141,9 @@ export class BotApp {
 
   private async acceptFeedback(chat: number, text: string): Promise<void> {
     const res = await this.d.store.tx((s) => {
-      const pend = s.pending;
-      if (!pend) return { ok: false as const, msg: 'Замечания сейчас не ожидаются.' };
+      const raw = s.pending;
+      if (!raw || raw.kind === 'script_rework' || raw.kind === 'description_edit') return { ok: false as const, msg: 'Замечания сейчас не ожидаются.' };
+      const pend = raw as PendingInput;
       delete s.pending;
       const p = s.projects[pend.projectId];
       if (!p || p.token !== pend.token) return { ok: false as const, msg: 'Мультфильм изменился, пока вы писали. Откройте его заново в «Мои мультфильмы».' };
@@ -186,6 +195,7 @@ export class BotApp {
     const msgId = q.message!.message_id;
     const [action = '', ...args] = (q.data ?? '').split('|');
     try {
+      if (this.d.editorial && (await this.d.editorial.onCallback(q, action, args))) return;
       switch (action) {
         case 'scr':
           return await this.onScreen(q, args[0] ?? '');
@@ -206,6 +216,7 @@ export class BotApp {
         case 'vf':
         case 'vd':
         case 'vs':
+        case 'vg':
           return await this.onVideoAction(q, chat, msgId, action, args);
         case 'rr':
           return await this.onRetry(q, chat, msgId, args);
@@ -342,9 +353,14 @@ export class BotApp {
       await this.d.messenger.answerCallback(q.id, 'Видео не найдено или заменено другим файлом');
       return;
     }
-    if (action === 'vd' || action === 'vs') {
-      await this.d.messenger.answerCallback(q.id, action === 'vd' ? 'Отправляю файл' : undefined);
-      await this.sendVideo(chat, snap, action === 'vd' ? 'document' : 'video');
+    if (action === 'vd' || action === 'vs' || action === 'vg') {
+      // повторная отправка уже готового MP4 через очередь доставки — рендер не запускается, обработчик не ждёт Telegram
+      if (!this.d.delivery) {
+        await this.d.messenger.answerCallback(q.id, 'Очередь доставки не запущена');
+        return;
+      }
+      const r = await this.d.delivery.enqueue(pid, 'owner', action === 'vd' ? 'document' : undefined);
+      await this.d.messenger.answerCallback(q.id, r.created ? (action === 'vd' ? 'Файл поставлен в очередь отправки' : 'Видео поставлено в очередь отправки') : `Не поставлено: ${r.reason ?? 'уже в очереди'}`);
       return;
     }
     const res = await this.d.store.tx((s) => {
@@ -439,6 +455,10 @@ export class BotApp {
       `Статус: ${STATUS_LABEL[p.status]}`,
       `Версия: v${v.v} · <code>${v.hash.slice(0, 12)}</code>${p.approvedVersion ? ` · утверждена v${p.approvedVersion}` : ''}`,
       p.video ? `Видео: <code>${p.video.sha256.slice(0, 12)}</code>, ${(p.video.bytes / 1048576).toFixed(1)} МБ, ${p.video.durationSec.toFixed(1)} с` : '',
+      p.video ? `Доставка: ${(() => {
+        const dl = latestDelivery(this.d.store.snapshot(), p);
+        return dl ? `${DELIVERY_LABEL[dl.status]}${dl.status === 'failed' || dl.status === 'unknown' ? ` (${esc((dl.lastError ?? '').slice(0, 100))})` : ''}` : p.video.delivered ? DELIVERY_LABEL.delivered : 'не отправлялось';
+      })()}` : '',
       p.video?.compare ? `Сверка с эталоном: ${p.video.compare.ok ? '✅' : '⚠️'} ${esc(p.video.compare.summary)}` : '',
       p.approvedVideoSha256 ? `Утверждено видео: <code>${p.approvedVideoSha256.slice(0, 12)}</code>` : '',
       ...this.lastDiagnosis(p.id),
@@ -502,13 +522,18 @@ export class BotApp {
             { text: '📝 Замечания', callback_data: `vf|${p.id}|${sha}|${t}` },
           ],
           [
-            { text: '▶️ Прислать видео', callback_data: `vs|${p.id}|${sha}` },
+            { text: '📥 Получить готовое видео', callback_data: `vg|${p.id}|${sha}` },
             { text: '⬇️ Скачать файлом', callback_data: `vd|${p.id}|${sha}` },
           ],
         ];
       }
-      case 'video_approved':
-        return [[{ text: '⬇️ Скачать файлом', callback_data: `vd|${p.id}|${p.video!.sha256.slice(0, 12)}` }]];
+      case 'video_approved': {
+        const sha = p.video!.sha256.slice(0, 12);
+        return [[
+          { text: '📥 Получить готовое видео', callback_data: `vg|${p.id}|${sha}` },
+          { text: '⬇️ Скачать файлом', callback_data: `vd|${p.id}|${sha}` },
+        ]];
+      }
       case 'needs_attention':
         return [[{ text: '🔁 Повторить рендер (бесплатно)', callback_data: `rr|${p.id}|${t}` }]];
       default:
@@ -544,6 +569,7 @@ export class BotApp {
           keyboard: READY_SCRIPTS.filter((r) => isReadyScript(r.id)).map((r) => [{ text: `▶️ ${r.title}`, callback_data: `new|${r.id}` }]),
         };
       case 'ideas':
+        if (this.d.editorial) return this.d.editorial.ideasScreen();
         return {
           text: [
             '💡 <b>Идеи — утверждённые концепции</b> (в порядке выпуска)',
@@ -564,6 +590,7 @@ export class BotApp {
         };
       }
       case 'plan': {
+        if (this.d.editorial) return this.d.editorial.planScreen();
         const projects = Object.values(this.d.store.snapshot().projects);
         const rows = CONCEPTS.map((c) => {
           const mine = projects.filter((p) => p.templateId === c.episodeId && c.episodeId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
@@ -633,6 +660,13 @@ export class BotApp {
       `Данные: ${esc(env.CF_DATA_DIR)} · Volume: ${env.IS_RAILWAY ? (env.DATA_ON_VOLUME ? 'да' : '<b>НЕТ</b>') : 'локально'}`,
       `Голос (CF-03.3): ${esc(env.YANDEX_TTS_MODEL)} / ${esc(env.YANDEX_TTS_VOICE)} / ${esc(env.YANDEX_TTS_ROLE)}`,
       '',
+      `Редакция: утренний пакет ${esc(env.MORNING_DIGEST_TIME)} (${esc(env.EDITORIAL_TIMEZONE)}), ${env.DIGEST_SIZE} сценария; предложение исследования — день ${env.WEEKLY_RESEARCH_DAY} в ${esc(env.WEEKLY_RESEARCH_TIME)}; расписания ${flag(env.EDITORIAL_SCHEDULE_ENABLED)}`,
+      `CTA в описаниях: материал подтверждён ${flag(env.DESCRIPTION_CTA_MATERIAL_CONFIRMED)}; предварительный рендер после утверждения ${flag(env.PACKAGE_PREVIEW_RENDER)}`,
+      (() => {
+        const v = volumeUsage(env.CF_DATA_DIR);
+        return v ? `Volume: занято ${v.usedPercent} %, свободно ${v.freeMb} МБ из ${v.totalMb} МБ (временные файлы чистятся ежедневно; видео не удаляются)` : 'Volume: размер недоступен';
+      })(),
+      '',
       'Сверка рендера с эталоном выполняется автоматически для сценария «Задач +200%» и показывается в подписи к видео.',
     ].join('\n');
   }
@@ -643,6 +677,8 @@ export class BotApp {
  * отказ; с утверждением — всё равно проверка общей политики публикации (сейчас всегда отказ).
  */
 export function assertCanPublish(env: Env, p: Project, platform: 'youtube' | 'instagram'): void {
+  if (p.demo) throw new CfError('демонстрационный мультфильм не публикуется', 'PUBLISH_DEMO');
+  if (p.supersededAt) throw new CfError(`версия устарела: ${p.supersededNote ?? 'сценарий изменён'}`, 'PUBLISH_SUPERSEDED');
   if (p.status !== 'video_approved' || !p.approvedVideoSha256 || p.approvedVideoSha256 !== p.video?.sha256) {
     throw new CfError('видео не утверждено владельцем (нужно утверждение конкретного sha256)', 'PUBLISH_NOT_APPROVED');
   }

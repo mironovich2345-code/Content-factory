@@ -1,11 +1,16 @@
 import type { Env } from '../config/env.js';
 import { isValidBotTokenFormat } from '../adapters/telegram.js';
 import { Ledger } from '../core/ledger.js';
+import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
+import { OpenAiAdapter } from '../adapters/openai.js';
+import { TavilyAdapter } from '../adapters/tavily.js';
+import { EditorialController, type EditorialDeps } from '../editorial/controller.js';
 import { redact } from '../core/redact.js';
 import { BotApp } from './handlers.js';
 import { BotStore } from './store.js';
 import { esc, HttpTelegramTransport, Messenger, type TgTransport, type TgUpdate } from './telegram.js';
 import { type RenderFn, RenderWorker } from './worker.js';
+import { DeliveryWorker, recoverDeliveries } from './delivery.js';
 
 /**
  * Запуск бота в процессе сервера (long polling). Webhook и настройки бота не меняются:
@@ -32,6 +37,19 @@ export const remotionRender =
     return renderEpisodeIsolated({ ...plan, onEvent, cancel: signal });
   };
 
+/** Редакция с реальными адаптерами Tavily и OpenAI (каждый вызов — через BudgetGuard). */
+async function makeEditorial(env: Env, base: Omit<EditorialDeps, 'env' | 'search' | 'generate'>, adapters?: Pick<EditorialDeps, 'search' | 'generate'>): Promise<EditorialController> {
+  const guard = new BudgetGuard(limitsFromEnv(env), base.ledger);
+  const tavily = new TavilyAdapter(env, base.ledger, guard);
+  const openai = new OpenAiAdapter(env, base.ledger, guard);
+  return new EditorialController({
+    env,
+    ...base,
+    search: adapters?.search ?? ((o) => tavily.search(o)),
+    generate: adapters?.generate ?? ((o) => openai.generate(o)),
+  });
+}
+
 export interface RunningBot {
   stop(): Promise<void>;
   store: BotStore;
@@ -40,7 +58,10 @@ export interface RunningBot {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function startBot(env: Env, opts: { log: (l: string) => void; transport?: TgTransport; render?: RenderFn }): Promise<RunningBot | undefined> {
+export async function startBot(
+  env: Env,
+  opts: { log: (l: string) => void; transport?: TgTransport; render?: RenderFn; editorialAdapters?: Pick<EditorialDeps, 'search' | 'generate'> },
+): Promise<RunningBot | undefined> {
   const { log } = opts;
   const blockers = botStartBlockers(env);
   if (blockers.length) {
@@ -57,8 +78,14 @@ export async function startBot(env: Env, opts: { log: (l: string) => void; trans
   const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
   const messenger = new Messenger(env, transport);
   const ownerChatId = Number(env.TELEGRAM_OWNER_ID!.split(',')[0]!.trim());
-  const app = new BotApp({ env, store, messenger, ledger, log: (l) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() });
-  const worker = new RenderWorker({ env, store, messenger, app, render: opts.render ?? remotionRender(env), ownerChatId, log: (l) => log(`[render] ${l}`) });
+  const editorial = await makeEditorial(env, { store, messenger, ledger, ownerChatId, log: (l) => log(`[editorial] ${l}`), onRenderQueued: () => void worker.wake() }, opts.editorialAdapters);
+  const appDeps = { env, store, messenger, ledger, editorial, log: (l: string) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() };
+  const app = new BotApp(appDeps);
+  // Очередь доставки отдельно от очереди производства: Telegram не задерживает рендер
+  const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId, log: (l) => log(`[delivery] ${l}`) });
+  // BotApp хранит ссылку на deps — очередь доставки подключается после создания воркера
+  (appDeps as { delivery?: DeliveryWorker }).delivery = delivery;
+  const worker = new RenderWorker({ env, store, messenger, app, delivery, render: opts.render ?? remotionRender(env), ownerChatId, log: (l) => log(`[render] ${l}`) });
 
   const rec = await store.tx((s) => store.recover(s));
   if (rec.requeued.length || rec.attention.length) {
@@ -75,8 +102,23 @@ export async function startBot(env: Env, opts: { log: (l: string) => void; trans
       .catch(() => {});
   }
   void worker.wake();
+  // Доставка: отправки, прерванные перезапуском, и видео, не доставленные до появления очереди (например, p6), —
+  // «неизвестно»: автоматического повтора нет (защита от дублей), владелец получает кнопку «Получить готовое видео».
+  const unknown = await store.tx((s) => recoverDeliveries(s, new Date().toISOString(), () => ++s.seq));
+  for (const dl of unknown) {
+    const p = store.snapshot().projects[dl.projectId];
+    if (!p) continue;
+    await messenger
+      .send(ownerChatId, `📦 Видео «${esc(p.title)}» (<code>${p.id}</code>) готово и сохранено, но доставка не подтверждена. Если его нет в чате — нажмите «Получить готовое видео» (рендер не повторяется).`, { inline_keyboard: app.projectButtons(p) })
+      .catch(() => {});
+  }
+  void delivery.wake();
+  const deliveryTick = setInterval(() => void delivery.wake(), 30_000);
   // Периодическая повторная доставка готовых, но не отправленных видео (без перерендера).
   const redeliver = setInterval(() => void worker.wake(), 5 * 60_000);
+  // Расписание редакции: утренний пакет, отложенные пакеты, недельное предложение, очередь платных задач редакции.
+  const editorialTick = setInterval(() => void editorial.tick().catch((e: unknown) => log(`[editorial] ${redact((e as Error).message)}`)), 30_000);
+  void editorial.tick().catch(() => {});
 
   let stopped = false;
   const loop = (async () => {
@@ -111,6 +153,9 @@ export async function startBot(env: Env, opts: { log: (l: string) => void; trans
     async stop() {
       stopped = true;
       clearInterval(redeliver);
+      clearInterval(deliveryTick);
+      delivery.stop();
+      clearInterval(editorialTick);
       worker.stop();
       await Promise.race([loop, sleep(1000)]);
     },

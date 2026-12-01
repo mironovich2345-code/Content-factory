@@ -18,6 +18,11 @@ export interface TavilySearchOptions {
   query: string;
   depth?: 'basic' | 'advanced';
   maxResults?: number;
+  /** Период публикаций (Tavily time_range). */
+  timeRange?: 'day' | 'week' | 'month' | 'year';
+  topic?: 'general' | 'news';
+  /** Фактическое потребление: кредиты по ответу Tavily и расчётная стоимость по PAYG. */
+  onUsage?: (u: { credits: number; costRub: number }) => void;
   allowPaid: boolean;
   allowDuplicate?: boolean;
   videoId?: string;
@@ -28,6 +33,7 @@ export interface TavilyResult {
   url: string;
   content: string;
   score?: number;
+  published_date?: string;
 }
 
 export class TavilyAdapter {
@@ -49,7 +55,13 @@ export class TavilyAdapter {
     const depth = opts.depth ?? 'basic';
     const credits = depth === 'advanced' ? 2 : 1;
     const estimate = estimateTavilyRub(this.env, credits);
-    const body = { query: opts.query, search_depth: depth, max_results: Math.min(opts.maxResults ?? 5, 10) };
+    const body = {
+      query: opts.query,
+      search_depth: depth,
+      max_results: Math.min(opts.maxResults ?? 5, 10),
+      ...(opts.timeRange ? { time_range: opts.timeRange } : {}),
+      ...(opts.topic ? { topic: opts.topic } : {}),
+    };
     const reservation = await this.guard.reserve({
       provider: 'tavily',
       operation: `search.${depth}`,
@@ -75,8 +87,23 @@ export class TavilyAdapter {
       throw e;
     }
     const usedCredits = res.data.usage?.credits ?? credits;
-    reservation.settle(estimateTavilyRub(this.env, usedCredits), { credits: usedCredits });
+    // Бесплатная квота не вычитается: без подтверждённого остатка каждый кредит считается по PAYG (верхняя граница).
+    const costRub = estimateTavilyRub(this.env, usedCredits);
+    reservation.settle(costRub, { credits: usedCredits });
+    opts.onUsage?.({ credits: usedCredits, costRub });
     return res.data.results ?? [];
+  }
+
+  /** Использование кредитов (GET /usage, бесплатно). Поля ответа не фиксированы документацией в коде — возвращаем как есть. */
+  async usage(): Promise<Record<string, unknown>> {
+    const res = await httpJson<Record<string, unknown>>({
+      url: 'https://api.tavily.com/usage',
+      headers: { Authorization: `Bearer ${this.key()}` },
+      timeoutMs: this.env.HTTP_TIMEOUT_MS,
+      label: 'tavily.usage',
+    });
+    this.ledger.record({ provider: 'tavily', operation: 'usage', status: 'ok', paid: false, estimatedCostRub: 0 });
+    return res.data;
   }
 
   async check(): Promise<CheckResult> {
