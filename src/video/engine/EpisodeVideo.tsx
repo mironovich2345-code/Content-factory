@@ -1,5 +1,5 @@
 import type React from 'react';
-import { AbsoluteFill, Audio, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Audio, Freeze, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Character } from '../characters/Character.js';
 import { CHARACTERS } from '../characters/specs.js';
 import { Location } from '../locations/Locations.js';
@@ -12,6 +12,8 @@ import { type Platform, resolveCta } from './cta.js';
 import { type CaptionStyle, layoutCaption, layoutCounter } from './layout.js';
 import { type ActorState, easeInOut, sampleActor, sampleCamera, sceneStarts } from './sample.js';
 import type { EpisodeT, PropItemT, SceneT } from './schema.js';
+import { ScreenInserts, screenAt } from './Screens.js';
+import { facesAt, overlaps } from './faces.js';
 
 export interface EpisodeProps {
   episode: EpisodeT;
@@ -114,14 +116,14 @@ function ActorView({ s, uid }: { s: ActorState; uid: string }) {
   }
   const headTop = s.spec.species === 'rabbit' ? 1260 : 1110;
   return (
-    <g transform={`translate(${s.x} ${s.y})`}>
+    <g transform={`translate(${s.x} ${s.y}) rotate(${s.rotate})`}>
       {opacity > 0.01 && (
         <g opacity={opacity} transform={`scale(${s.scale * s.facing * sx * (0.85 + 0.15 * vanish)} ${s.scale * sy * (0.85 + 0.15 * vanish)})`}>
           <Character spec={s.spec} face={s.face} pose={s.pose} hands={s.hands} motion={s.motion} uid={uid} />
         </g>
       )}
       {opacity > 0.5 && s.mark && (
-        <g transform={`translate(${70 * s.scale} ${-headTop * s.scale * sy}) scale(${s.scale})`}>
+        <g transform={`translate(${70 * s.scale} ${-headTop * s.scale * sy}) rotate(${-s.rotate}) scale(${s.scale})`}>
           <Mark kind={s.mark.kind} age={s.mark.age} />
         </g>
       )}
@@ -175,9 +177,12 @@ function PropView({ p, t, fps }: { p: PropItemT; t: number; fps: number }) {
     if (k >= 1) return null;
   }
   const alert = p.params.alert || (p.params.alertAt !== undefined && t >= p.params.alertAt);
+  // вибрация: предмет вздрагивает 0,5 с (телефон на тумбочке, будильник)
+  let buzz = 0;
+  for (const v of p.params.vibrate ?? []) if (t >= v && t < v + 0.5) buzz = Math.sin((t - v) * 95) * 7 * (1 - (t - v) / 0.5);
   return (
-    <g opacity={opacity} transform={`translate(${p.x + dx} ${p.y + dy}) rotate(${p.rotate}) scale(${p.scale * scale})`}>
-      <Prop type={p.type} text={p.params.text} values={p.params.values} alert={alert} progress={propProgress(p, t)} t={t} />
+    <g opacity={opacity} transform={`translate(${p.x + dx + buzz} ${p.y + dy}) rotate(${p.rotate + buzz * 0.6}) scale(${p.scale * scale})`}>
+      <Prop type={p.type} text={p.params.text} values={p.params.values} alert={alert} progress={propProgress(p, t)} t={t} lit={p.params.lit} />
     </g>
   );
 }
@@ -248,28 +253,53 @@ export function formatNumber(n: number): string {
   return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }
 
-/** Переносы субтитров: не более 3 строк по ~26 символов (Montserrat 800, 54 px, ширина 940 px). */
-export const SUBTITLE = { fontSize: 54, maxChars: 26, maxLines: 3, y: 1300, yTop: 250 } as const;
+/**
+ * Субтитры GENNADY VISUAL 2.0: компактная контрастная плашка (не «игровое окно диалога»), до 3 строк по ~32 символа.
+ * Снизу — над интерфейсом Shorts/Reels (нижний край ≤ SAFE.bottom); сверху — для сцен, где низ кадра занят.
+ */
+export const SUBTITLE = { fontSize: 44, maxChars: 32, maxLines: 3, bottom: 1520, yTop: 240 } as const;
 
 export function subtitleLines(text: string): string[] {
   return wrapText(text, SUBTITLE.maxChars);
 }
 
-function Subtitle({ speaker, text, age, d, top }: { speaker: string; text: string; age: number; d: number; top: boolean }) {
-  const k = Math.min(easeInOut(age / 0.15), easeInOut((d - age) / 0.15));
+/** Габариты плашки субтитра (для проверок безопасной зоны). */
+export function subtitleBox(text: string, top: boolean): { x: number; y: number; w: number; h: number } {
   const lines = subtitleLines(text);
   const fs = SUBTITLE.fontSize;
-  const h = lines.length * fs * 1.2 + 60;
-  const Y = top ? SUBTITLE.yTop : SUBTITLE.y;
+  const w = Math.min(960, Math.max(...lines.map((l) => [...l].length)) * fs * 0.62 + 64);
+  const h = 44 + lines.length * fs * 1.18 + 14;
+  const y = top ? SUBTITLE.yTop : SUBTITLE.bottom - h;
+  return { x: 540 - w / 2, y, w, h };
+}
+
+/**
+ * Позиция субтитра на всю реплику (без прыжков посреди фразы): предпочтительная (scene.subtitlePosition),
+ * а если она закрывает лицо в кадре — противоположная. covers = лицо закрыто при любом положении (ошибка проверки).
+ */
+export function subtitlePlacement(ep: EpisodeT, scene: SceneT, line: SceneT['lines'][number]): { top: boolean; covers: boolean } {
+  const pref = scene.subtitlePosition === 'top';
+  const times = [line.t + 0.05, line.t + line.d / 2, line.t + line.d - 0.05];
+  if (times.some((tt) => screenAt(scene, tt))) return { top: false, covers: false };
+  const hits = (top: boolean) => times.some((tt) => facesAt(ep, scene, tt).some((c) => overlaps(c, subtitleBox(line.text, top))));
+  if (!hits(pref)) return { top: pref, covers: false };
+  if (!hits(!pref)) return { top: !pref, covers: false };
+  return { top: pref, covers: true };
+}
+
+function Subtitle({ speaker, text, age, d, top }: { speaker: string; text: string; age: number; d: number; top: boolean }) {
+  const k = Math.min(easeInOut(age / 0.12), easeInOut((d - age) / 0.12));
+  const lines = subtitleLines(text);
+  const fs = SUBTITLE.fontSize;
+  const b = subtitleBox(text, top);
   return (
-    <g opacity={k}>
-      <rect x={70} y={Y} width={940} height={h} rx={18} fill={P.creamLight} stroke={P.ink} strokeWidth={STROKE.main} />
-      <rect x={100} y={Y - 30} width={Math.max(160, [...speaker].length * 22 + 48)} height={54} rx={10} fill={P.red} stroke={P.ink} strokeWidth={STROKE.thin} />
-      <text x={124} y={Y + 6} fontSize={30} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.creamLight}>
+    <g opacity={k} transform={`translate(0 ${(1 - k) * 12})`}>
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={16} fill={P.ink} opacity={0.84} />
+      <text x={540} y={b.y + 34} textAnchor="middle" fontSize={24} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.redSoft} letterSpacing={2}>
         {speaker.toUpperCase()}
       </text>
       {lines.map((l, i) => (
-        <text key={i} x={540} y={Y + 30 + fs + i * fs * 1.2} textAnchor="middle" fontSize={fs} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.ink}>
+        <text key={i} x={540} y={b.y + 44 + fs + i * fs * 1.18 - 6} textAnchor="middle" fontSize={fs} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.creamLight}>
           {l}
         </text>
       ))}
@@ -277,9 +307,32 @@ function Subtitle({ speaker, text, age, d, top }: { speaker: string; text: strin
   );
 }
 
+// ---------------------------------------------------------------- свет
+
+const LIGHT = { day: [0, 0], evening: [0.32, 0.12], night: [0.6, 0.26], morning: [0.14, 0.04] } as const;
+
+function Glows({ scene, t, uid }: { scene: SceneT; t: number; uid: string }) {
+  return (
+    <>
+      <defs>
+        <radialGradient id={`glow-${uid}`}>
+          <stop offset="0%" stopColor={P.creamLight} stopOpacity={0.9} />
+          <stop offset="55%" stopColor={P.creamLight} stopOpacity={0.35} />
+          <stop offset="100%" stopColor={P.creamLight} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      {scene.glows.map((g, i) => {
+        if (t < g.t || (g.d !== undefined && t > g.t + g.d)) return null;
+        const k = Math.min(1, (t - g.t) / 0.15) * (g.d !== undefined ? Math.min(1, (g.t + g.d - t) / 0.2) : 1);
+        return <circle key={i} cx={g.x} cy={g.y} r={g.r} fill={`url(#glow-${uid})`} opacity={g.strength * k} />;
+      })}
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- сцена
 
-export function SceneView({ ep, scene, startSec, envelope }: { ep: EpisodeT; scene: SceneT; startSec: number; envelope?: number[] }) {
+export function SceneView({ ep, scene, startSec, envelope, noSubtitles }: { ep: EpisodeT; scene: SceneT; startSec: number; envelope?: number[]; noSubtitles?: boolean }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = frame / fps;
@@ -310,6 +363,7 @@ export function SceneView({ ep, scene, startSec, envelope }: { ep: EpisodeT; sce
       <g transform={`translate(540 960) scale(${enterScale}) translate(-540 -960)`}>
         <g transform={`translate(${540 + shakeX} ${960 + shakeY}) rotate(${cam.rotate}) scale(${cam.zoom}) translate(${-cam.x} ${-cam.y})`}>
           <Location id={scene.location} t={t} />
+          {LIGHT[scene.lighting][0] > 0 && <rect x={-400} y={-400} width={1880} height={2800} fill={P.ink} opacity={LIGHT[scene.lighting][0]} />}
           {back.map((p) => (
             <PropView key={p.id} p={p} t={t} fps={fps} />
           ))}
@@ -319,6 +373,8 @@ export function SceneView({ ep, scene, startSec, envelope }: { ep: EpisodeT; sce
           {front.map((p) => (
             <PropView key={p.id} p={p} t={t} fps={fps} />
           ))}
+          {LIGHT[scene.lighting][1] > 0 && <rect x={-400} y={-400} width={1880} height={2800} fill={P.ink} opacity={LIGHT[scene.lighting][1]} />}
+          <Glows scene={scene} t={t} uid={scene.id} />
           {scene.effects.map((e, i) => (
             <StageEffect key={i} e={e} t={t} />
           ))}
@@ -343,7 +399,10 @@ export function SceneView({ ep, scene, startSec, envelope }: { ep: EpisodeT; sce
         .map((e, i) => (
           <rect key={`f${i}`} x={0} y={0} width={1080} height={1920} fill={P.creamLight} opacity={0.85 * (1 - (t - e.t) / e.d)} />
         ))}
-      {ep.subtitles.enabled && activeLine && <Subtitle speaker={castName(activeLine.actor)} text={activeLine.text} age={t - activeLine.t} d={activeLine.d} top={scene.subtitlePosition === 'top'} />}
+      <ScreenInserts scene={scene} t={t} />
+      {ep.subtitles.enabled && !noSubtitles && activeLine && (
+        <Subtitle speaker={castName(activeLine.actor)} text={activeLine.text} age={t - activeLine.t} d={activeLine.d} top={subtitlePlacement(ep, scene, activeLine).top} />
+      )}
     </svg>
   );
 
@@ -409,6 +468,53 @@ function CtaCard({ ep, platform, chatplaceConfirmed }: { ep: EpisodeT; platform:
   );
 }
 
+/**
+ * Финал GENNADY VISUAL 2.0: последний кадр истории замирает, поверх — компактная плашка с кодовым словом.
+ * Каждый финал выглядит по-своему (это кадр самой истории), а не одинаковая карточка на сетке.
+ */
+function CtaOverlay({ ep, platform, chatplaceConfirmed, startSec }: { ep: EpisodeT; platform: Platform; chatplaceConfirmed?: Platform[]; startSec: number }) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const last = ep.scenes[ep.scenes.length - 1]!;
+  const cta = resolveCta(ep, platform, { chatplaceConfirmed });
+  const pop = spring({ frame, fps, config: { damping: 11, stiffness: 120 } });
+  const funnel = cta.mechanism === 'chatplace';
+  const lines = wrapText(cta.text, 26).slice(0, 3);
+  const h = 70 + lines.length * 62 + (funnel && cta.keyword ? 150 : 0);
+  const y0 = SAFE_BOTTOM - h - 40;
+  const k = Math.min(1, frame / 8);
+  return (
+    <AbsoluteFill>
+      <Freeze frame={Math.max(0, Math.round(last.duration * fps) - 1)}>
+        <SceneView ep={ep} scene={last} startSec={startSec} noSubtitles />
+      </Freeze>
+      <AbsoluteFill>
+        <svg viewBox="0 0 1080 1920" width="100%" height="100%">
+          <rect x={0} y={0} width={1080} height={1920} fill={P.ink} opacity={0.25 * k} />
+          <g opacity={k} transform={`translate(0 ${(1 - k) * 40})`}>
+            <rect x={80} y={y0} width={920} height={h} rx={26} fill={P.creamLight} stroke={P.ink} strokeWidth={STROKE.main} />
+            {lines.map((l, i) => (
+              <text key={i} x={540} y={y0 + 84 + i * 62} textAnchor="middle" fontSize={layoutCounter(l, 540, 50, 34).fs} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.ink}>
+                {l}
+              </text>
+            ))}
+            {funnel && cta.keyword && (
+              <g transform={`translate(540 ${y0 + h - 90}) scale(${pop})`}>
+                <rect x={-150} y={-60} width={300} height={120} rx={20} fill={P.red} stroke={P.ink} strokeWidth={STROKE.main} />
+                <text x={0} y={34} textAnchor="middle" fontSize={92} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.creamLight}>
+                  {cta.keyword}
+                </text>
+              </g>
+            )}
+          </g>
+        </svg>
+      </AbsoluteFill>
+    </AbsoluteFill>
+  );
+}
+
+const SAFE_BOTTOM = 1540;
+
 // ---------------------------------------------------------------- эпизод
 
 export function EpisodeVideo({ episode, platform, envelope, chatplaceConfirmed }: EpisodeProps) {
@@ -431,7 +537,11 @@ export function EpisodeVideo({ episode, platform, envelope, chatplaceConfirmed }
       })}
       {cta.show && (
         <Sequence from={Math.round(total * fps)} durationInFrames={Math.round(episode.cta.duration * fps)} name="cta">
-          <CtaCard ep={episode} platform={platform} chatplaceConfirmed={chatplaceConfirmed} />
+          {episode.cta.layout === 'overlay' ? (
+            <CtaOverlay ep={episode} platform={platform} chatplaceConfirmed={chatplaceConfirmed} startSec={starts[starts.length - 1]!} />
+          ) : (
+            <CtaCard ep={episode} platform={platform} chatplaceConfirmed={chatplaceConfirmed} />
+          )}
         </Sequence>
       )}
       {episode.audio && <Audio src={staticFile(episode.audio.src)} />}

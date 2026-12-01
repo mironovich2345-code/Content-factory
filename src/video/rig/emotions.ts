@@ -14,6 +14,11 @@ export const EMOTIONS = [
   'thoughtful',
   'scared',
   'outraged',
+  'suspicious',
+  'embarrassed',
+  'nervousLaugh',
+  'despair',
+  'asleep',
 ] as const;
 export type Emotion = (typeof EMOTIONS)[number];
 
@@ -28,6 +33,11 @@ export const EMOTION_LABEL_RU: Record<Emotion, string> = {
   thoughtful: 'задумчивый',
   scared: 'испуганный',
   outraged: 'возмущённый',
+  suspicious: 'недоверчивый',
+  embarrassed: 'смущённый',
+  nervousLaugh: 'нервный смех',
+  despair: 'отчаяние',
+  asleep: 'спит',
 };
 
 export interface FaceParams {
@@ -97,6 +107,12 @@ export const EMOTION_PARAMS: Record<Emotion, FaceParams> = {
   thoughtful: { ...base, browTiltL: -6, browLiftL: -10, browTiltR: 8, browLiftR: 2, lidL: 0.3, lidR: 0.3, smile: -0.05, smirk: -0.4, mouthWidth: 0.7, lookX: 0.55, lookY: -0.55 },
   scared: { ...base, browTiltL: -24, browTiltR: -24, browLiftL: -28, browLiftR: -28, lidL: 0, lidR: 0, pupil: 0.42, smile: -0.6, mouthOpen: 0.45, mouthWidth: 0.9, sweat: 1, eyeScale: 1.32 },
   outraged: { ...base, browTiltL: 32, browTiltR: 32, browLiftL: 12, browLiftR: 12, lidL: 0.1, lidR: 0.1, pupil: 0.7, smile: -0.9, mouthOpen: 0.6, mouthWidth: 1.15, flush: 1, eyeScale: 1.12 },
+  // GENNADY VISUAL 2.0
+  suspicious: { ...base, browTiltL: 18, browLiftL: 6, browTiltR: 4, browLiftR: -6, lidL: 0.6, lidR: 0.5, lowerLid: 0.35, smile: -0.25, smirk: -0.5, mouthWidth: 0.7, lookX: 0.6, pupil: 0.85 },
+  embarrassed: { ...base, browTiltL: -12, browTiltR: -12, browLiftL: -6, browLiftR: -6, lidL: 0.35, lidR: 0.35, smile: 0.25, smirk: 0.3, mouthWidth: 0.75, lookX: -0.5, lookY: 0.45, flush: 0.55, sweat: 0.5 },
+  nervousLaugh: { ...base, browTiltL: -18, browTiltR: -18, browLiftL: -16, browLiftR: -16, lidL: 0.1, lidR: 0.1, lowerLid: 0.2, smile: 0.85, mouthWidth: 1.2, mouthOpen: 0.35, pupil: 0.6, sweat: 1, eyeScale: 1.1 },
+  asleep: { ...base, browTiltL: -4, browTiltR: -4, browLiftL: 6, browLiftR: 6, lidL: 1, lidR: 1, smile: 0.1, mouthWidth: 0.6, mouthOpen: 0.12 },
+  despair: { ...base, browTiltL: -28, browTiltR: -28, browLiftL: -14, browLiftR: -14, lidL: 0.5, lidR: 0.5, smile: -0.8, mouthWidth: 0.85, mouthOpen: 0.15, lookY: 0.6, bags: 1, pupil: 0.9 },
 };
 
 export function mixFace(a: FaceParams, b: FaceParams, k: number): FaceParams {

@@ -165,6 +165,10 @@ function Eye({ cx, cy, L, f, lid, uid, side }: { cx: number; cy: number; L: Face
     const h = Math.max(4, L.eyeRY * 2 * (1 - Math.min(1, lid)) * (1 - f.lowerLid * 0.6));
     return <rect x={cx - L.eyeRX * f.pupil * 0.9 + f.lookX * 8} y={cy - h / 2 + f.lookY * 6} width={L.eyeRX * 1.8 * f.pupil} height={h} rx={Math.min(10, h / 2)} fill={P.creamLight} />;
   }
+  if (lid >= 0.92) {
+    // закрытый глаз (сон, моргание): дуга ресниц без пустого контура глазницы
+    return <path d={`M ${cx - L.eyeRX} ${cy} Q ${cx} ${cy + L.eyeRY * 0.55} ${cx + L.eyeRX} ${cy}`} fill="none" {...line} strokeWidth={STROKE.thin + 2} />;
+  }
   return (
     <g>
       <defs>
