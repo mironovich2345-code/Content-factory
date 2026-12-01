@@ -15,6 +15,8 @@ import type { BotApp } from './handlers.js';
 import { BotStore } from './store.js';
 import { esc, type Messenger } from './telegram.js';
 import { MAX_RENDER_ATTEMPTS, type RenderDiagnosis, type VideoInfo } from './types.js';
+import { batchText, type LiveStage } from './batch.js';
+import { humanError, qt } from './ui.js';
 
 /**
  * Воркер очереди рендера (CF-03.1.1). Одна задача одновременно; сам рендер — в отдельном дочернем процессе
@@ -107,6 +109,27 @@ class ProgressView {
     return ` · осталось ≈ ${Math.ceil((per * (this.total - this.rendered)) / 60000)} мин`;
   }
 
+  /** Короткая подпись текущего этапа для живого прогресса (CF-03.3.4). */
+  live(): string {
+    switch (this.stage) {
+      case 'voice': {
+        const m = /(\d+)\/(\d+)/.exec(this.detail.voice ?? '');
+        return m ? `озвучка ${m[1]}/${m[2]}` : 'озвучка';
+      }
+      case 'frames':
+        return this.total ? `кадры ${Math.floor((this.rendered / this.total) * 100)} %${this.eta().replace(' · осталось', ', осталось')}` : 'кадры';
+      case 'encoding':
+        return 'кодирование';
+      case 'mix':
+        return 'звук и монтаж';
+      case 'verify':
+      case 'send':
+        return 'проверка';
+      default:
+        return 'подготовка';
+    }
+  }
+
   text(head: string, failed?: string): string {
     const lines = [head];
     for (const s of this.stages) {
@@ -194,23 +217,42 @@ export class RenderWorker {
     let lastEdit = 0;
     let lastText = '';
     let editing: Promise<void> = Promise.resolve();
+    // живой прогресс: одно сообщение на запуск (пакет или один ролик), см. batch.ts
+    const batchId = await this.d.store.tx((s) => {
+      const job = s.jobs[j.jobId]!;
+      const id = typeof job.params?.batch === 'string' ? job.params.batch : `j${j.jobId}`;
+      const batches = (s.batches ??= {});
+      if (!batches[id]) batches[id] = { id, jobIds: [j.jobId], approvedRub: job.approvedBudgetRub ?? 0, startedAt: this.d.store.nowIso() };
+      if (!batches[id].jobIds.includes(j.jobId)) batches[id].jobIds.push(j.jobId);
+      return id;
+    });
+    const liveText = (failed = false) => {
+      const st = this.d.store.snapshot();
+      const live: LiveStage | undefined = failed ? undefined : { jobId: j.jobId, stage: view.live() };
+      return batchText(st, st.batches![batchId]!, live);
+    };
+    void head;
     const push = (force = false) => {
       if (msgId === undefined) return;
       const now = Date.now();
       if (!force && now - lastEdit < interval) return;
-      const text = view.text(head);
+      const text = liveText();
       if (text === lastText) return;
       lastEdit = now;
       lastText = text;
       editing = editing.then(() => this.d.messenger.edit(chat, msgId!, text).catch((e: unknown) => this.log(`прогресс не обновлён: ${redact((e as Error).message)}`)));
     };
     // Сообщение о прогрессе отправляется параллельно: медленный Telegram не задерживает старт рендера.
-    const progressSent = this.d.messenger
-      .send(chat, view.text(head))
+    // Если запуск уже создал сообщение (пакет), оно используется — новое не отправляется.
+    const existing = this.d.store.snapshot().batches?.[batchId]?.messageId;
+    const progressSent = (existing !== undefined ? Promise.resolve({ message_id: existing }) : this.d.messenger.send(chat, liveText()))
       .then(async (m) => {
         msgId = m.message_id;
         lastEdit = Date.now();
-        await this.d.store.tx((s) => void (s.jobs[j.jobId]!.progress = { chatId: chat, messageId: m.message_id, pct: 0, at: Date.now() }));
+        await this.d.store.tx((s) => {
+          s.jobs[j.jobId]!.progress = { chatId: chat, messageId: m.message_id, pct: 0, at: Date.now() };
+          s.batches![batchId]!.messageId = m.message_id;
+        });
         push(true); // показать текущий этап, если рендер уже продвинулся
       })
       .catch((e: unknown) => this.log(`сообщение о прогрессе не отправлено: ${redact((e as Error).message)} — рендер продолжается`));
@@ -394,7 +436,7 @@ export class RenderWorker {
     });
     if (!current) {
       this.log(`${j.jobId}: версия устарела во время рендера — видео не отправляется`);
-      if (msgId !== undefined) await this.d.messenger.edit(chat, msgId, `⚪ Рендер «${esc(j.title)}» v${j.version} завершён, но сценарий уже изменён — эта версия не выдаётся.`).catch(() => {});
+      if (msgId !== undefined) await this.d.messenger.edit(chat, msgId, `⚪ ${qt(j.title)} не выдан: сценарий изменился во время сборки.`).catch(() => {});
       return;
     }
     this.log(
@@ -408,8 +450,9 @@ export class RenderWorker {
     void progressSent.then(async () => {
       await editing;
       if (msgId === undefined) return;
-      const fin = `✅ <b>${produced ? 'Мультфильм' : 'Рендер'} «${esc(j.title)}»</b> v${j.version} готов за ${fmtDur(Date.now() - view.started)}${produced ? `\n🎙 Озвучка: ${produced.lines.length} реплик, из кеша ${produced.cachedLines}; себестоимость ${produced.costRub.toFixed(2).replace('.', ',')} ₽` : ''}${info.compare ? `\nЭталон: ${info.compare.ok ? '✅' : '⚠️'} ${esc(info.compare.summary)}` : ''}\n📦 Видео готово${q?.created ? ' — поставлено в очередь отправки' : ''}.`;
-      await this.d.messenger.edit(chat, msgId, fin).catch(() => {});
+      // итог — в том же сообщении: «готов за … · цена» (отдельного уведомления нет; видео приходит следом)
+      await this.d.messenger.edit(chat, msgId, liveText()).catch(() => {});
+      void q;
     });
   }
 
@@ -452,16 +495,23 @@ export class RenderWorker {
     });
     if (retry) return;
     const p = this.d.store.snapshot().projects[j.projectId]!;
-    const text = [
+    // человеческим языком и коротко; этап, кадр, память и исходный текст ошибки — в «Подробнее»
+    const text = `⚠️ ${qt(j.title)} не собран: ${humanError(kind, `${reason} ${raw}`)}`;
+    const details = [
       `⚠️ <b>Рендер «${esc(j.title)}» не удался</b>`,
-      '',
       `Этап: ${esc(diagnosis.stage)}${diagnosis.totalFrames ? ` · кадр ${diagnosis.frame} из ${diagnosis.totalFrames}` : ''}`,
       `Причина: ${esc(reason)}`,
+      `Текст ошибки: <code>${esc(raw.slice(0, 300))}</code>`,
       `Время до ошибки: ${fmtDur(diagnosis.elapsedSec * 1000)}${diagnosis.peakGroupRssMb ? ` · пик памяти рендера ${diagnosis.peakGroupRssMb} МБ` : ''}${diagnosis.peakContainerMb ? `, контейнера ${diagnosis.peakContainerMb} МБ` : ''}`,
       '',
-      'Автоматический повтор не выполняется. Сценарий, утверждение и история сохранены. После исправления нажмите «Повторить рендер» — дубликат мультфильма не создаётся.',
+      'Автоматический повтор не выполняется. Сценарий, утверждение и история сохранены; повтор не создаёт дубликат и не оплачивает уже озвученные реплики.',
     ].join('\n');
-    if (msgId !== undefined) await this.d.messenger.edit(this.d.ownerChatId, msgId, view.text(head, '❌ Остановлено, подробности ниже.')).catch(() => {});
-    await this.d.messenger.send(this.d.ownerChatId, text, { inline_keyboard: this.d.app.projectButtons(p) }).catch((err: unknown) => this.log(`сообщение об ошибке не отправлено: ${redact((err as Error).message)}`));
+    if (msgId !== undefined) {
+      const st = this.d.store.snapshot();
+      const b = Object.values(st.batches ?? {}).find((x) => x.jobIds.includes(j.jobId));
+      await this.d.messenger.edit(this.d.ownerChatId, msgId, b ? batchText(st, b) : view.text(head, '❌ Остановлено.')).catch(() => {});
+    }
+    const kb = [...this.d.app.projectButtons(p), [await this.d.store.detailsButton(details)]];
+    await this.d.messenger.send(this.d.ownerChatId, text, { inline_keyboard: kb }).catch((err: unknown) => this.log(`сообщение об ошибке не отправлено: ${redact((err as Error).message)}`));
   }
 }

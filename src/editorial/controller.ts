@@ -8,8 +8,10 @@ import type { BotStore } from '../bot/store.js';
 import { newToken } from '../bot/store.js';
 import { esc, type InlineKeyboard, type Messenger, splitMessage, type TgCallbackQuery } from '../bot/telegram.js';
 import type { BotState } from '../bot/types.js';
+import { batchText } from '../bot/batch.js';
+import { humanError, short as cut } from '../bot/ui.js';
 import { applyOwnerEdit, checkDescriptions, type PublishPlatform } from './descriptions.js';
-import { currentVersion, digestText, scriptFullText, selectForDigest } from './digest.js';
+import { currentVersion, digestDetails, digestText, scriptFullText, selectForDigest } from './digest.js';
 import { fakeProblems, fakeStoryboard } from './fixtures.js';
 import { batchCostEstimate, generateBatch, libraryCostEstimate, planLibrary, type PlanItem, productionForecastRub, revalidate, validateExpert, validateScript } from './library.js';
 import { mergeProblems, RESEARCH_QUERIES, researchCostEstimate, runResearch } from './research.js';
@@ -45,7 +47,7 @@ export interface EditorialDeps {
   now?: () => Date;
 }
 
-type Reply = { text: string; keyboard?: InlineKeyboard };
+type Reply = { text: string; keyboard?: InlineKeyboard; details?: string };
 const rub = (v: number) => (Number.isFinite(v) ? `${v.toFixed(2).replace('.', ',')} ₽` : 'не рассчитано');
 const ed = (s: BotState): EditorialState => (s.editorial ??= emptyEditorial());
 
@@ -81,6 +83,11 @@ export class EditorialController {
 
   // ======================================================== экраны
 
+  /** Кнопка «Подробнее» (CF-03.3.4): технические детали сохраняются и показываются только по нажатию. */
+  private details(text: string) {
+    return this.d.store.detailsButton(text);
+  }
+
   ideasScreen(): Reply {
     const e = this.snap();
     const allActive = Object.values(e.problems).filter((p) => p.status === 'new' || p.status === 'scripted').sort((a, b) => b.score - a.score);
@@ -93,7 +100,7 @@ export class EditorialController {
     const r = researchCostEstimate(this.env);
     const plan = planLibrary(e, week, this.env.LIBRARY_TARGET, this.env.RESEARCH_POOL_SIZE);
     const lib = libraryCostEstimate(this.env, plan.length);
-    const text = [
+    const details = [
       '💡 <b>Идеи: пул проблем и библиотека сценариев</b>',
       '',
       `Пул: <b>${active.length} из ${this.env.RESEARCH_POOL_SIZE}</b> подтверждённых проблем${active.length < this.env.RESEARCH_POOL_SIZE ? ' (неполный)' : ''} · неделя ${week}${lastRun ? ` · исследование ${lastRun.finishedAt?.slice(0, 10) ?? lastRun.status}` : ' · исследований ещё не было'}`,
@@ -109,13 +116,20 @@ export class EditorialController {
     ]
       .filter((x) => x !== '')
       .join('\n');
+    const text = [
+      `💡 Тем в пуле: ${active.length} из ${this.env.RESEARCH_POOL_SIZE} · готовых сценариев: ${ready} · на неделю нужно ещё ${plan.length}.`,
+      demoCount ? '🧪 Есть демо-данные (в расписание не попадают).' : '',
+      'Цена — в кнопках; запуск только после подтверждения.',
+    ]
+      .filter(Boolean)
+      .join('\n');
     const kb: InlineKeyboard = [
-      [{ text: '🔎 Исследование недели', callback_data: 'eR' }, { text: '📚 Сценарии на неделю', callback_data: 'eL' }],
+      [{ text: `🔎 Исследование ≈ ${rub(r.totalRub)}`, callback_data: 'eR' }, { text: plan.length ? `📚 Сценарии ≈ ${rub(lib.totalRub)}` : '📚 Сценарии готовы', callback_data: 'eL' }],
       [{ text: '☀️ Пакет на сегодня', callback_data: 'eT' }],
     ];
     if (!scripts.some((s) => s.demo)) kb.push([{ text: '🧪 Заполнить демо-данными (бесплатно)', callback_data: 'eM' }]);
     else kb.push([{ text: '🧹 Удалить демо-данные', callback_data: 'eX' }]);
-    return { text, keyboard: kb };
+    return { text, keyboard: kb, details };
   }
 
   planScreen(): Reply {
@@ -123,8 +137,10 @@ export class EditorialController {
     const scripts = Object.values(e.scripts).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const label: Record<LibraryScript['status'], string> = { ready: '📝 готов', invalid: '⛔ не прошёл проверку', in_package: '📦 в пакете', approved: '✅ утверждён', rejected: '🗑 отклонён', postponed: '⏸ отложен' };
     const pk = Object.values(e.packages).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
+    const counts = (st: LibraryScript['status']) => scripts.filter((x) => x.status === st).length;
     return {
-      text: [
+      text: `🗓 Утреннее согласование в ${this.env.MORNING_DIGEST_TIME}, ${this.env.DIGEST_SIZE} темы.\nСценариев: ${scripts.length} · готовы ${counts('ready')} · утверждены ${counts('approved')}.`,
+      details: [
         '🗓 <b>Контент-план</b>',
         '',
         `Утреннее согласование: ${this.env.MORNING_DIGEST_TIME} (${this.env.EDITORIAL_TIMEZONE}), ${this.env.DIGEST_SIZE} сценария в пакете.`,
@@ -135,7 +151,7 @@ export class EditorialController {
         '',
         'Производство (озвучка, синхронизация) — CF-03.3, проверка качества — CF-03.4, публикация по расписанию — CF-05.',
       ].join('\n'),
-      keyboard: scripts.slice(0, 6).map((s) => [{ text: `📄 ${currentVersion(s).storyboard.title.slice(0, 40)}`, callback_data: `eS|${s.id}` }]),
+      keyboard: scripts.slice(0, 6).map((s) => [{ text: `📖 ${currentVersion(s).storyboard.title.slice(0, 40)}`, callback_data: `eS|${s.id}` }]),
     };
   }
 
@@ -175,6 +191,15 @@ export class EditorialController {
       case 'eD':
         await this.onProposal(q, action === 'eP', args[0] ?? '', args[1] ?? '');
         return true;
+      case 'pi': {
+        // «📖 n» в пакете: полный сценарий темы + варианты и описания
+        await answer();
+        const pkg = this.snap().packages[args[0] ?? ''];
+        const idx = Number(args[1]);
+        const s = pkg ? this.snap().scripts[pkg.scriptIds[idx] ?? ''] : undefined;
+        if (pkg && s) await this.sendLong(scriptFullText(this.env, this.snap(), s), [...this.scriptButtons(s), ...(pkg.approvals[s.id] ? [] : [[{ text: '🎭 Четыре варианта темы', callback_data: `pv|${pkg.id}|${idx}|${pkg.token}` }]])]);
+        return true;
+      }
       case 'pa':
       case 'pf':
       case 'ps':
@@ -196,9 +221,9 @@ export class EditorialController {
           st.pending = { kind: 'description_edit', scriptId: sid, version: s.current, platform, token: newToken(), at: this.d.store.nowIso() } satisfies PendingEditorialInput;
         });
         await answer();
-        await this.send(
-          `✏️ Описание ${platform === 'youtube' ? 'YouTube Shorts' : 'Instagram Reels'} для «${esc(currentVersion(s).storyboard.title)}».\nОтправьте текст. Можно по полям:\n<code>Заголовок: …\nОписание: …\nВывод: …\nХештеги: #офис #карьера #ИИ</code>\nТекст без меток заменит описание. /cancel — отмена.`,
-        );
+        await this.send(`✏️ Пришлите новое описание ${platform === 'youtube' ? 'YouTube' : 'Instagram'} одним сообщением. /cancel — отмена.`, [
+          [await this.details('Можно по полям:\n<code>Заголовок: …\nОписание: …\nВывод: …\nХештеги: #офис #карьера #ИИ</code>\nТекст без меток заменит описание целиком.')],
+        ]);
         return true;
       }
       default:
@@ -227,7 +252,7 @@ export class EditorialController {
     } else if (kind === 'library') {
       const plan = planLibrary(e, isoWeek(this.today().date), this.env.LIBRARY_TARGET, this.env.RESEARCH_POOL_SIZE);
       if (!plan.length) {
-        await this.send(Object.keys(e.problems).length ? '📚 Библиотека на неделю уже собрана.' : '📚 Пул проблем пуст — сначала недельное исследование (или демо-данные).');
+        await this.send(Object.keys(e.problems).length ? '📚 Сценарии на неделю уже готовы.' : '📚 Сначала нужно исследование недели (или демо-данные).');
         return undefined;
       }
       const lib = libraryCostEstimate(this.env, plan.length);
@@ -237,7 +262,7 @@ export class EditorialController {
     } else {
       const target = this.snap().scripts[String(params.scriptId)];
       if (target?.demo) {
-        await this.send('🧪 Это демо-сценарий: доработка и варианты через OpenAI доступны только для реальных сценариев библиотеки.');
+        await this.send('🧪 Демо-сценарий нельзя дорабатывать через OpenAI — только реальные.');
         return undefined;
       }
       const n = kind === 'variants' ? 4 : 1;
@@ -245,7 +270,9 @@ export class EditorialController {
       what = kind === 'variants' ? '🎭 <b>Четыре варианта одной темы</b> (разные сюжеты)' : '✏️ <b>Новая версия сценария</b> по вашим замечаниям';
     }
     if (!Number.isFinite(estimate)) {
-      await this.send(`${what}\n\n⛔ Стоимость не рассчитана: не заданы тарифы (OPENAI_PRICE_INPUT_USD_PER_1M, OPENAI_PRICE_OUTPUT_USD_PER_1M, TAVILY_PRICE_USD_PER_CREDIT, USD_RUB_RATE). Неизвестная цена не считается нулевой — запуск заблокирован.${note}`);
+      await this.send('⛔ Цена неизвестна — запуск заблокирован. Неизвестная цена не считается нулевой.', [
+        [await this.details(`${what}\n\nНе заданы тарифы: OPENAI_PRICE_INPUT_USD_PER_1M, OPENAI_PRICE_OUTPUT_USD_PER_1M, TAVILY_PRICE_USD_PER_CREDIT, USD_RUB_RATE.${note}`)],
+      ]);
       return undefined;
     }
     const block = this.guard().precheckTotal(Math.min(estimate, this.env.BUDGET_DAILY_RUB), true);
@@ -256,10 +283,15 @@ export class EditorialController {
       x.proposals[prop.id] = prop;
       return prop;
     });
-    const over = estimate > this.env.BUDGET_DAILY_RUB ? `\n⚠️ Оценка больше дневного лимита ${this.env.BUDGET_DAILY_RUB} ₽ — генерация растянется на несколько дней (продолжение — автоматически в рамках согласованной суммы).` : '';
+    // коротко: что, сколько и обязательные предупреждения; состав оценки — в «Подробнее»
+    const title = kind === 'research' ? '🔎 Исследование недели' : kind === 'library' ? `📚 Сценарии на неделю (${params.count} шт.)` : kind === 'variants' ? '🎭 Четыре варианта темы' : '✏️ Новая версия сценария';
+    const over = estimate > this.env.BUDGET_DAILY_RUB ? `\n⚠️ Больше дневного лимита ${this.env.BUDGET_DAILY_RUB} ₽ — растянется на несколько дней.` : '';
     await this.send(
-      `${what}\n\nОценка: <b>≈ ${rub(estimate)}</b>${over}${block ? `\n⛔ Сейчас запуск невозможен: ${esc(block)}` : ''}${note}`,
-      block ? [] : [[{ text: `▶️ Запустить за ≈ ${rub(estimate)}`, callback_data: `eP|${p.id}|${p.token}` }, { text: 'Отмена', callback_data: `eD|${p.id}|${p.token}` }]],
+      `${title}: ≈ <b>${rub(estimate)}</b>.${over}${block ? `\n⛔ Сейчас нельзя: ${esc(cut(block, 90))}` : ''}`,
+      [
+        ...(block ? [] : [[{ text: `▶️ Запустить за ≈ ${rub(estimate)}`, callback_data: `eP|${p.id}|${p.token}` }, { text: 'Отмена', callback_data: `eD|${p.id}|${p.token}` }]]),
+        [await this.details(`${what}\n\nОценка: ≈ ${rub(estimate)}${block ? `\nПричина блокировки: ${esc(block)}` : ''}${note}`)],
+      ],
     );
     return p;
   }
@@ -298,19 +330,35 @@ export class EditorialController {
       x.proposals[pr.id] = pr;
       return pr;
     });
+    const spent = this.spent();
+    const one = projectIds.length === 1 ? st.projects[projectIds[0]!] : undefined;
+    // подтверждение расходов: что, сколько, лимит и уже потраченное; состав — в «Подробнее»
     await this.send(
       [
-        `🎙 <b>Производство ${projectIds.length} мультфильм${projectIds.length === 1 ? 'а' : 'ов'} со звуком</b>`,
-        ...rows,
-        '',
-        `Озвучка SpeechKit (Василий, LiveTTS): ${lines} реплик, из кеша ${cached} — <b>≈ ${rub(total)}</b>`,
-        'Рендер, эффекты, музыка и сведение — на нашем сервере, 0 ₽ API. Немой предварительный ролик не создаётся.',
-        `Лимиты: ${this.env.BUDGET_PER_OPERATION_RUB} ₽ / запрос, ${this.env.BUDGET_DAILY_RUB} ₽ / день, ${this.env.BUDGET_MONTHLY_RUB} ₽ / месяц.`,
-        block ? `⛔ Сейчас запуск невозможен: ${esc(block)}` : '',
+        `🎙 Озвучка ${one ? `«${esc(cut(one.title, 40))}»` : `${projectIds.length} роликов`}: ≈ <b>${rub(total)}</b>.`,
+        `Лимит дня ${this.env.BUDGET_DAILY_RUB} ₽, сегодня потрачено ${rub(spent.today)}.`,
+        block ? `⛔ Сейчас нельзя: ${esc(cut(block, 90))}` : '',
       ]
         .filter(Boolean)
         .join('\n'),
-      block ? [] : [[{ text: total > 0 ? `▶️ Запустить за ≈ ${rub(total)}` : '▶️ Запустить (озвучка из кеша, 0 ₽)', callback_data: `eP|${prop.id}|${prop.token}` }, { text: 'Отмена', callback_data: `eD|${prop.id}|${prop.token}` }]],
+      [
+        ...(block ? [] : [[{ text: total > 0 ? `▶️ Запустить за ≈ ${rub(total)}` : '▶️ Запустить (0 ₽, из кеша)', callback_data: `eP|${prop.id}|${prop.token}` }, { text: 'Отмена', callback_data: `eD|${prop.id}|${prop.token}` }]]),
+        [
+          await this.details(
+            [
+              `🎙 <b>Производство ${projectIds.length} мультфильм${projectIds.length === 1 ? 'а' : 'ов'} со звуком</b>`,
+              ...rows,
+              '',
+              `Озвучка SpeechKit (Василий, LiveTTS): ${lines} реплик, из кеша ${cached} — ≈ ${rub(total)}`,
+              'Рендер, эффекты, музыка и сведение — на нашем сервере, 0 ₽ API. Немой предварительный ролик не создаётся.',
+              `Лимиты: ${this.env.BUDGET_PER_OPERATION_RUB} ₽ / запрос, ${this.env.BUDGET_DAILY_RUB} ₽ / день, ${this.env.BUDGET_MONTHLY_RUB} ₽ / месяц.`,
+              block ? `Причина блокировки: ${esc(block)}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          ),
+        ],
+      ],
     );
     return prop;
   }
@@ -324,18 +372,8 @@ export class EditorialController {
     if (!pkg || pkg.summarySentAt) return;
     const projects = Object.values(st.projects).filter((x) => x.packageId === pkg.id && !x.supersededAt);
     if (!projects.length || projects.some((x) => x.status !== 'rendered' && x.status !== 'video_approved' && x.status !== 'rejected')) return;
-    const ready = projects.filter((x) => x.video);
-    const cost = ready.reduce((a, x) => a + (x.video?.audio?.costRub ?? 0), 0);
-    const startedAt = Object.values(st.editorial?.proposals ?? {}).find((pr) => pr.kind === 'production' && String(pr.params.projects ?? '').split(',').includes(projectId))?.params.startedAt;
-    const minutes = startedAt ? (Date.now() - Date.parse(String(startedAt))) / 60000 : undefined;
+    // итог пакета показывает живое сообщение прогресса (CF-03.3.4) — отдельного уведомления нет, чтобы не дублировать
     await this.d.store.tx((s) => void (ed(s).packages[pkg.id]!.summarySentAt = this.d.store.nowIso()));
-    await this.send(
-      [
-        `🏁 <b>Пакет ${pkg.date.split('-').reverse().join('.')} готов</b>: ${ready.length} из ${projects.length} мультфильмов со звуком.`,
-        ...ready.map((x) => `• ${esc(x.title)} — ${x.video!.durationSec.toFixed(1)} с, ${rub(x.video?.audio?.costRub ?? 0)}`),
-        `Себестоимость пакета: <b>${rub(cost)}</b>${minutes !== undefined ? ` · время производства ${minutes.toFixed(0)} мин` : ''}.`,
-      ].join('\n'),
-    );
   }
 
   private envQueries(): number {
@@ -364,7 +402,11 @@ export class EditorialController {
           jobs.push(job.id);
         }
         p.params.startedAt = this.d.store.nowIso();
-        return { p: structuredClone(p), job: jobs.join(', '), production: true };
+        // один живой прогресс на весь запуск: воркер правит это сообщение по мере готовности роликов
+        const batch = `b${p.id}`;
+        (st.batches ??= {})[batch] = { id: batch, jobIds: jobs, approvedRub: p.estimateRub, startedAt: this.d.store.nowIso() };
+        for (const jid of jobs) st.jobs[jid]!.params = { ...st.jobs[jid]!.params, batch };
+        return { p: structuredClone(p), job: jobs.join(', '), production: true, batch };
       }
       const kind = p.kind === 'research' ? 'research' : 'library';
       const { job } = this.d.store.enqueue(st, { kind, projectId: 'editorial', version: 1, scriptHash: p.id, paid: true, approvedBudgetRub: p.estimateRub });
@@ -378,12 +420,19 @@ export class EditorialController {
     await this.d.messenger.answerCallback(q.id, approve ? 'Запущено' : 'Отменено');
     await this.d.messenger.clearButtons(q.message!.chat.id, q.message!.message_id);
     if (approve && 'production' in res) {
-      await this.send(`▶️ Производство запущено: ${res.job ? `задачи <code>${res.job}</code>` : 'нет мультфильмов, ожидающих производства'}. Согласовано ≈ ${rub(res.p.estimateRub)}. Прогресс каждого мультфильма — отдельным сообщением; доставка не задерживает следующие.`);
+      if (!res.job) {
+        await this.send('Нет мультфильмов, ожидающих производства.');
+        return;
+      }
+      const st = this.d.store.snapshot();
+      const bid = res.batch as string;
+      const m = await this.send(batchText(st, st.batches![bid]!));
+      await this.d.store.tx((s) => void (s.batches![bid]!.messageId = m.message_id));
       this.d.onRenderQueued?.();
       return;
     }
     if (approve) {
-      await this.send(`▶️ Согласовано ≈ ${rub(res.p.estimateRub)}. Задача <code>${'job' in res ? res.job : ''}</code> в очереди; расходы — в «💰 Расходы».`);
+      await this.send(`▶️ Запущено, согласовано ≈ ${rub(res.p.estimateRub)}. Итог пришлю сюда.`);
       void this.runJobs();
     }
   }
@@ -427,7 +476,9 @@ export class EditorialController {
             j.error = msg;
             j.finishedAt = this.d.store.nowIso();
           });
-          await this.send(`⚠️ Задача редакции <code>${job.id}</code> остановлена: ${esc(msg)}\nАвтоматического повтора нет — повторный запуск только новой кнопкой с оценкой.`).catch(() => {});
+          await this.send(`⚠️ ${job.kind === 'research' ? 'Исследование' : 'Генерация сценариев'} остановлена: ${humanError('error', msg)}`, [
+            [await this.details(`Задача <code>${job.id}</code>: ${esc(msg)}\nАвтоматического повтора нет — повторный запуск только новой кнопкой с оценкой.`)],
+          ]).catch(() => {});
         }
       }
   }
@@ -451,6 +502,12 @@ export class EditorialController {
         return meter.run(est, () => this.d.generate!(o));
       },
     };
+  }
+
+  /** Короткая строка расходов задания: «Потрачено 0,42 ₽ из ≈ 0,90 ₽.» */
+  private spentShort(prop: PaidProposal): string {
+    const b = this.snap().proposals[prop.id]?.budget;
+    return b ? `Потрачено ${rub(b.spentRub)} из ≈ ${rub(b.approvedRub)}.` : '';
   }
 
   private budgetLine(b: JobBudget | undefined): string {
@@ -479,17 +536,21 @@ export class EditorialController {
     const real = Object.values(this.snap().problems).filter((p) => p.status === 'new' && !isDemoOrigin(p));
     const top = real.sort((a, b) => b.score - a.score).slice(0, 5);
     const full = real.length >= this.env.RESEARCH_POOL_SIZE;
-    await this.send(
+    await this.send(`🔎 Исследование готово: новых тем ${merged.added}, в пуле ${real.length} из ${this.env.RESEARCH_POOL_SIZE}${full ? '' : ' (неполный)'}. ${this.spentShort(prop)}`, [
       [
+        await this.details(
+          [
         `🔎 <b>Исследование ${week} готово</b>: найдено материалов ${run.found}, новых проблем ${merged.added}, объединено дубликатов ${merged.merged}, отклонено без подтверждённых свежих источников ${run.rejected}.`,
         `Пул: <b>${real.length} из ${this.env.RESEARCH_POOL_SIZE}</b> подтверждённых проблем${full ? '' : ' — пул НЕПОЛНЫЙ'}.`,
         this.budgetLine(this.snap().proposals[prop.id]?.budget),
         ...top.map((p, i) => `${i + 1}. ${esc(p.title)} — ${p.score}/100`),
         run.errors.length ? `\nЗамечания: ${esc(run.errors.slice(0, 3).join('; '))}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    );
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        ),
+      ],
+    ]);
     await this.propose('library', {});
   }
 
@@ -510,7 +571,7 @@ export class EditorialController {
     let bad = 0;
     let stop = false;
     const createdIds: string[] = [];
-    const progress = await this.send(`📚 Генерация: 0 / ${items.length}…`).catch(() => undefined);
+    const progress = await this.send(`📚 Пишу сценарии: 0 из ${items.length}…`).catch(() => undefined);
     for (let i = 0; i < items.length; i += batch) {
       const chunk = items.slice(i, i + batch);
       const est = batchCostEstimate(this.env, chunk.length);
@@ -591,7 +652,7 @@ export class EditorialController {
       });
       made += r.results.filter((x) => x.storyboard).length;
       bad += r.results.filter((x) => !x.storyboard).length;
-      if (progress) await this.d.messenger.edit(this.d.ownerChatId, progress.message_id, `📚 Генерация: ${Math.min(i + batch, items.length)} / ${items.length} (готово ${made}, не прошли проверку ${bad})`).catch(() => {});
+      if (progress) await this.d.messenger.edit(this.d.ownerChatId, progress.message_id, `📚 Пишу сценарии: ${Math.min(i + batch, items.length)} из ${items.length} (готово ${made}${bad ? `, отклонено ${bad}` : ''})`).catch(() => {});
       if (stop) {
         await this.finishJob(jobId, 'done', 'исправление не выполнено: остаток согласованной суммы');
         await this.send(`📚 Остановлено на ${made} сценариях: на запрос исправления не хватило согласованной суммы.\n${this.budgetLine(this.snap().proposals[prop.id]?.budget)}`);
@@ -605,11 +666,13 @@ export class EditorialController {
     }
     if (rewrite) {
       const s = this.snap().scripts[String(prop.params.scriptId)]!;
-      await this.sendLong(`✏️ Новая версия v${s.current}:\n\n${scriptFullText(this.env, this.snap(), s)}`, this.scriptButtons(s));
+      await this.send(`✏️ Новая версия «${esc(cut(currentVersion(s).storyboard.title, 40))}» готова — нужно утвердить заново. ${this.spentShort(prop)}`, [[{ text: '📖 Сценарий', callback_data: `eS|${s.id}` }]]);
       await this.refreshPackagesFor(s.id);
       return;
     }
-    await this.send(`📚 <b>Библиотека пополнена</b>: готово ${made}, не прошли проверку ${bad} (после одного исправления). Всего готовых к пакету: ${Object.values(this.snap().scripts).filter((s) => s.status === 'ready' && !s.demo).length}.\n${this.budgetLine(this.snap().proposals[prop.id]?.budget)}`);
+    // прогресс генерации уже показал итог в том же сообщении; финальное — с ценой
+    if (progress) await this.d.messenger.edit(this.d.ownerChatId, progress.message_id, `📚 Сценарии готовы: ${made}${bad ? `, отклонено проверкой ${bad}` : ''}. ${this.spentShort(prop)}`).catch(() => {});
+    else await this.send(`📚 Сценарии готовы: ${made}${bad ? `, отклонено ${bad}` : ''}. ${this.spentShort(prop)}`);
   }
 
   private async finishJob(jobId: string, status: 'done' | 'failed', note?: string) {
@@ -635,7 +698,7 @@ export class EditorialController {
       if (demo.length) return this.makePackage(demo, 'demo');
     }
     if (!ids.length) {
-      await this.send('☀️ Утренний пакет: в библиотеке нет готовых сценариев.\nЗапустите недельное исследование и генерацию сценариев в «💡 Предложить идеи».', [[{ text: '💡 Открыть идеи', callback_data: 'scr|ideas' }]]);
+      await this.send('☀️ Готовых сценариев на сегодня нет. Запустите исследование и сценарии в «Идеях».', [[{ text: '💡 Открыть идеи', callback_data: 'scr|ideas' }]]);
       return undefined;
     }
     return this.makePackage(ids, 'mixed');
@@ -651,7 +714,7 @@ export class EditorialController {
       for (const id of ids) if (x.scripts[id]) x.scripts[id]!.status = 'in_package';
       return p;
     });
-    const m = await this.send(digestText(this.env, this.snap(), pkg, this.spent()), this.packageButtons(pkg));
+    const m = await this.send(digestText(this.env, this.snap(), pkg, this.spent()), await this.packageKeyboard(pkg));
     await this.d.store.tx((st) => void (ed(st).packages[pkg.id]!.messageId = m.message_id));
     return pkg;
   }
@@ -661,20 +724,29 @@ export class EditorialController {
     return { today: s.today, month: s.month };
   }
 
+  /**
+   * Кнопки пакета: «Утвердить все» и по каждой теме — утвердить, сценарий, доработать, заменить.
+   * Варианты темы и описания — в сообщении «📖 Сценарий» этой темы.
+   */
   packageButtons(p: DigestPackage): InlineKeyboard {
     const t = p.token;
-    const kb: InlineKeyboard = [[{ text: '✅ Утвердить все', callback_data: `pa|${p.id}|${t}` }, { text: '📖 Полные сценарии', callback_data: `pf|${p.id}` }]];
-    p.scriptIds.forEach((_, i) => {
+    const kb: InlineKeyboard = [[{ text: '✅ Утвердить все', callback_data: `pa|${p.id}|${t}` }]];
+    p.scriptIds.forEach((id, i) => {
       const n = i + 1;
+      const done = !!p.approvals[id];
       kb.push([
-        { text: `✅ ${n}`, callback_data: `ps|${p.id}|${i}|${t}` },
+        { text: done ? `✔️ ${n}` : `✅ ${n}`, callback_data: `ps|${p.id}|${i}|${t}` },
+        { text: `📖 ${n}`, callback_data: `pi|${p.id}|${i}` },
         { text: `✏️ ${n}`, callback_data: `pr|${p.id}|${i}|${t}` },
         { text: `🔁 ${n}`, callback_data: `px|${p.id}|${i}|${t}` },
-        { text: `🎭 ${n}`, callback_data: `pv|${p.id}|${i}|${t}` },
       ]);
     });
     kb.push([{ text: `⏸ Отложить на ${this.env.DIGEST_POSTPONE_HOURS} ч`, callback_data: `pp|${p.id}|${t}` }]);
     return kb;
+  }
+
+  private async packageKeyboard(p: DigestPackage): Promise<InlineKeyboard> {
+    return [...this.packageButtons(p), [await this.details(digestDetails(this.env, this.snap(), p, this.spent()))]];
   }
 
   private async onPackage(q: TgCallbackQuery, action: string, args: string[]): Promise<void> {
@@ -741,17 +813,9 @@ export class EditorialController {
       });
       await this.d.messenger.answerCallback(q.id, res.done.length ? `Утверждено: ${res.done.length}` : 'Уже утверждено');
       await this.refreshPackage(pid);
-      if (res.done.length || res.skipped.length) {
-        await this.send(
-          [
-            res.done.length ? `✅ Утверждено: ${res.done.map(esc).join('; ')}.` : '',
-            res.skipped.length ? `⛔ Не утверждены (не прошли проверку): ${res.skipped.map(esc).join('; ')}.` : '',
-            res.done.length && this.env.PACKAGE_PREVIEW_RENDER ? 'Запущен немой предварительный рендер (включён PACKAGE_PREVIEW_RENDER).' : '',
-          ]
-            .filter(Boolean)
-            .join('\n'),
-        );
-      }
+      // утверждённые отмечены в самом пакете (и во всплывающем ответе) — отдельное сообщение только о проблемах
+      if (res.skipped.length) await this.send(`⛔ Не утверждено — сценарий не прошёл проверку: ${res.skipped.map((t) => `«${esc(cut(t, 30))}»`).join(', ')}.`);
+      if (res.done.length && this.env.PACKAGE_PREVIEW_RENDER) await this.send('▶️ Запущен немой предварительный рендер.');
       if (res.done.length && this.env.PACKAGE_PREVIEW_RENDER) this.d.onRenderQueued?.();
       if (res.created.length && this.env.VOICE_PRODUCTION_ENABLED && !this.env.PACKAGE_PREVIEW_RENDER) await this.proposeProduction(res.created);
       return;
@@ -762,7 +826,7 @@ export class EditorialController {
         st.pending = { kind: 'script_rework', scriptId: s.id, version: s.current, token: newToken(), at: this.d.store.nowIso() } satisfies PendingEditorialInput;
       });
       await this.d.messenger.answerCallback(q.id);
-      await this.send(`✏️ Напишите, что доработать в «${esc(currentVersion(s).storyboard.title)}». Новая версия потребует нового утверждения. /cancel — отмена.`);
+      await this.send(`✏️ Напишите, что поправить в «${esc(cut(currentVersion(s).storyboard.title, 40))}». /cancel — отмена.`);
       return;
     }
     if (action === 'px') {
@@ -797,14 +861,14 @@ export class EditorialController {
       });
       await this.d.messenger.answerCallback(q.id, 'Отложено');
       await this.d.messenger.clearButtons(q.message!.chat.id, q.message!.message_id);
-      await this.send(`⏸ Пакет отложен на ${this.env.DIGEST_POSTPONE_HOURS} ч — пришлю снова.`);
+      await this.send(`⏸ Отложено — пришлю снова через ${this.env.DIGEST_POSTPONE_HOURS} ч.`);
     }
   }
 
   private async refreshPackage(pid: string): Promise<void> {
     const p = this.snap().packages[pid];
     if (!p?.messageId) return;
-    await this.d.messenger.edit(this.d.ownerChatId, p.messageId, digestText(this.env, this.snap(), p, this.spent()), { inline_keyboard: p.status === 'approved' ? [] : this.packageButtons(p) }).catch(() => {});
+    await this.d.messenger.edit(this.d.ownerChatId, p.messageId, digestText(this.env, this.snap(), p, this.spent()), { inline_keyboard: p.status === 'approved' ? [] : await this.packageKeyboard(p) }).catch(() => {});
   }
 
   private async refreshPackagesFor(scriptId: string): Promise<void> {
@@ -870,7 +934,8 @@ export class EditorialController {
     await this.refreshPackagesFor(s.id);
     await this.d.messenger.send(
       chat,
-      `${chk.ok ? '✅' : '⚠️'} Описание ${platform === 'youtube' ? 'YouTube' : 'Instagram'} сохранено как версия v${v} сценария <code>${s.id}</code>.${chk.ok ? '' : `\nПроверка: ${esc(chk.errors.join('; '))}`}\nВерсия изменилась — нужно новое утверждение.`,
+      `${chk.ok ? '✅' : '⚠️'} Описание ${platform === 'youtube' ? 'YouTube' : 'Instagram'} сохранено (v${v}) — нужно утвердить заново.${chk.ok ? '' : ' Есть замечания проверки.'}`,
+      chk.ok ? undefined : { inline_keyboard: [[await this.details(`Проверка: ${esc(chk.errors.join('; '))}`)]] },
     );
   }
 
@@ -895,7 +960,7 @@ export class EditorialController {
     });
     await this.send(
       n
-        ? `🧪 Демо-данные: ${this.env.RESEARCH_POOL_SIZE} проблем и ${n} сценариев (бесплатно, без OpenAI и Tavily). Они отделены от реальных: не входят в пул, утреннее расписание, платную генерацию и публикацию. Нажмите «☀️ Пакет на сегодня» — придёт пакет с пометкой ДЕМО.`
+        ? `🧪 Демо-данные добавлены: ${n} сценариев, бесплатно. В расписание и публикацию не попадают.`
         : 'Демо-данные уже есть.',
       [[{ text: '☀️ Пакет на сегодня', callback_data: 'eT' }]],
     );
@@ -915,7 +980,7 @@ export class EditorialController {
       for (const p of Object.values(x.packages)) if (p.mode === 'demo') p.status = 'closed';
       return removed;
     });
-    await this.send(`🧹 Демо-данные удалены: сценариев ${n}. Реальная библиотека не изменена.`);
+    await this.send(`🧹 Демо-данные удалены (${n}). Реальные сценарии не тронуты.`);
   }
 
   // ======================================================== расписание
@@ -936,7 +1001,7 @@ export class EditorialController {
             x.token = newToken();
           });
           const fresh = this.snap().packages[p.id]!;
-          const m = await this.send(digestText(env, this.snap(), fresh, this.spent()), this.packageButtons(fresh));
+          const m = await this.send(digestText(env, this.snap(), fresh, this.spent()), await this.packageKeyboard(fresh));
           await this.d.store.tx((st) => void (ed(st).packages[p.id]!.messageId = m.message_id));
         }
       }
@@ -951,7 +1016,7 @@ export class EditorialController {
       const c = cleanupTemp(env.CF_DATA_DIR);
       if (c.removed.length) this.log(`очистка временных файлов: удалено ${c.removed.length}`);
       const v = volumeUsage(env.CF_DATA_DIR);
-      if (v && v.usedPercent >= env.VOLUME_WARN_PERCENT) await this.send(`💾 Volume заполнен на ${v.usedPercent} % (свободно ${v.freeMb} МБ из ${v.totalMb}). Готовые видео автоматически не удаляются — нужна политика хранения.`).catch(() => {});
+      if (v && v.usedPercent >= env.VOLUME_WARN_PERCENT) await this.send(`💾 Диск заполнен на ${v.usedPercent} % (свободно ${v.freeMb} МБ). Видео сами не удаляются — решите, что хранить.`).catch(() => {});
     }
     await this.runJobs();
   }

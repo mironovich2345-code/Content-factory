@@ -1,3 +1,4 @@
+import { humanError, qt } from './ui.js';
 import type { Env } from '../config/env.js';
 import { redact } from '../core/redact.js';
 import type { BotApp } from './handlers.js';
@@ -298,10 +299,13 @@ export class DeliveryWorker {
     });
     if (outcome === 'retry') return;
     const proj = this.d.store.snapshot().projects[d.projectId];
+    // коротко и по делу: что с видео и что нажать; технические подробности — в «Подробнее»
     const text =
       outcome === 'unknown'
-        ? `❔ Видео «${esc(p.title)}» готово и сохранено, но результат отправки неизвестен (${esc(up?.diag.errorName === 'AbortError' ? 'истёк тайм-аут ожидания ответа' : msg.slice(0, 120))}).\nВозможно, оно уже пришло выше. Если нет — нажмите «Получить готовое видео»: рендер не повторяется.`
-        : `⚠️ Ошибка доставки видео «${esc(p.title)}»: ${esc(msg.slice(0, 160))}.\nФайл сохранён — нажмите «Получить готовое видео», рендер не повторяется.`;
-    await this.d.messenger.send(this.d.ownerChatId, text, proj ? { inline_keyboard: this.d.app.projectButtons(proj) } : undefined).catch((err: unknown) => this.log(`уведомление о доставке не отправлено: ${redact((err as Error).message)}`));
+        ? `❔ Не знаю, дошло ли видео ${qt(p.title)}. Если его нет выше — нажмите «📥 Получить видео» (рендер не повторяется).`
+        : `⚠️ Видео ${qt(p.title)} не отправилось: ${humanError('error', msg)} Нажмите «📥 Получить видео».`;
+    const details = `Доставка ${d.id}: ${outcome === 'unknown' ? 'исход неизвестен' : 'ошибка'}${up?.diag.errorName === 'AbortError' ? ' (истёк тайм-аут ожидания ответа Telegram)' : ''}\n<code>${esc(msg)}</code>${diag?.status ? `\nHTTP ${diag.status}` : ''}${diag?.sentBytes !== undefined ? `\nПередано ${fmtMb(diag.sentBytes)} МБ из ${fmtMb(diag.bytes ?? 0)} МБ` : ''}`;
+    const kb = [...(proj ? this.d.app.projectButtons(proj) : []), [await this.d.store.detailsButton(details)]];
+    await this.d.messenger.send(this.d.ownerChatId, text, { inline_keyboard: kb }).catch((err: unknown) => this.log(`уведомление о доставке не отправлено: ${redact((err as Error).message)}`));
   }
 }

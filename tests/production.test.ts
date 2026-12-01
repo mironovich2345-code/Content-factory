@@ -264,9 +264,11 @@ describe('бот: производство пакета со звуком', () =
     await s.app.handleUpdate(s.u.click(all.data, all.msgId));
     // немого предпросмотра нет — только предложение производства с прогнозом
     expect(Object.values(s.store.snapshot().jobs)).toHaveLength(0);
+    // подтверждение расходов — коротко: сумма, лимит дня, кнопка; состав — в «Подробнее»
     const prop = texts(s.tg).at(-1)!;
-    expect(prop).toMatch(/Производство 4 мультфильмов со звуком/);
-    expect(prop).toMatch(/Озвучка SpeechKit.*реплик, из кеша 0 — <b>≈ \d+,\d+ ₽/s);
+    expect(prop).toMatch(/Озвучка 4 роликов: ≈ <b>\d+,\d+ ₽<\/b>.*Лимит дня 50 ₽/s);
+    const det = s.store.snapshot().details![button(s.tg, 'Подробнее').data.split('|')[1]!]!.text;
+    expect(det).toMatch(/Производство 4 мультфильмов со звуком.*Озвучка SpeechKit.*реплик, из кеша 0 — ≈ \d+,\d+ ₽/s);
     const go = button(s.tg, 'Запустить за');
     await s.app.handleUpdate(s.u.click(go.data, go.msgId));
     await s.app.handleUpdate(s.u.click(go.data, go.msgId));
@@ -284,12 +286,16 @@ describe('бот: производство пакета со звуком', () =
       expect(probe(p.video!.file).streams.some((x) => x.codec_type === 'audio')).toBe(true);
     }
     expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(4);
-    expect(String(s.tg.calls.find((c) => c.method === 'sendVideo')!.params.caption)).toMatch(/Себестоимость: \d+,\d+ ₽ \(тестовая озвучка\)/);
-    expect(texts(s.tg).some((t) => /Пакет .* готов.*4 из 4.*Себестоимость пакета/s.test(t))).toBe(true);
-    // прогресс показывает этапы озвучки и звука
-    const edits = s.tg.calls.filter((c) => c.method === 'editMessageText').map((c) => String(c.params.text));
-    expect(edits.some((t) => /Озвучка — \d+\/\d+ реплик/.test(t))).toBe(true);
-    expect(edits.some((t) => /Звук и монтаж — \d+ эффектов, -1\d\.\d LUFS/.test(t))).toBe(true);
+    expect(String(s.tg.calls.find((c) => c.method === 'sendVideo')!.params.caption)).toMatch(/\d+ с · \d+,\d+ ₽ \(тестовая озвучка\)/);
+    // один живой прогресс на весь пакет: этапы озвучки и звука, итог — в том же сообщении (без отдельного «итога пакета»)
+    const editCalls = s.tg.calls.filter((c) => c.method === 'editMessageText' && /Производство|Готово/.test(String(c.params.text)));
+    expect(new Set(editCalls.map((c) => c.params.message_id)).size).toBe(1);
+    const edits = editCalls.map((c) => String(c.params.text));
+    expect(edits.some((t) => /озвучка \d+\/\d+/.test(t))).toBe(true);
+    expect(edits.some((t) => /звук и монтаж/.test(t))).toBe(true);
+    expect(edits.at(-1)).toMatch(/Готово 4 из 4 за .* · \d+,\d+ ₽/);
+    for (const t of edits) expect([...t.replace(/<[^>]+>/g, '')].length).toBeLessThanOrEqual(250);
+    expect(texts(s.tg).some((t) => /Пакет .* готов/.test(t))).toBe(false);
     // промежуточные файлы звука не остаются на Volume
     const work = path.join(s.store.dir, 'work');
     expect(existsSync(work) ? readdirSync(work).filter((x) => x.endsWith('-audio')) : []).toEqual([]);
@@ -319,7 +325,7 @@ describe('бот: производство пакета со звуком', () =
     const spent1 = s.ledger.spentRub({ videoId: pid });
     expect(spent1).toBeCloseTo(2.25, 6);
     fail = false;
-    const rr = button(s.tg, 'Повторить рендер');
+    const rr = button(s.tg, 'Повторить');
     await s.app.handleUpdate(s.u.click(rr.data, rr.msgId));
     await s.worker.drain();
     const p = s.store.snapshot().projects[pid]!;

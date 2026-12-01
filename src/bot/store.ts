@@ -104,6 +104,21 @@ export class BotStore {
     return run;
   }
 
+  /**
+   * Кнопка «ℹ️ Подробнее» (CF-03.3.4): технический текст сохраняется на Volume и показывается только по нажатию.
+   * Хранятся последние 300 записей.
+   */
+  async detailsButton(text: string, label = 'ℹ️ Подробнее'): Promise<{ text: string; callback_data: string }> {
+    const key = randomBytes(5).toString('hex');
+    await this.tx((s) => {
+      const d = (s.details ??= {});
+      d[key] = { text, at: this.nowIso() };
+      const keys = Object.keys(d);
+      if (keys.length > 300) for (const k of keys.sort((x, y) => d[x]!.at.localeCompare(d[y]!.at)).slice(0, keys.length - 300)) delete d[k];
+    });
+    return { text: label, callback_data: `dt|${key}` };
+  }
+
   event(type: string, data: Record<string, unknown>): void {
     appendFileSync(path.join(this.dir, 'events.jsonl'), JSON.stringify({ ts: this.now().toISOString(), type, ...data }) + '\n', 'utf8');
   }

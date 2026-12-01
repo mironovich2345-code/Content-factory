@@ -54,7 +54,30 @@ export function packageBudget(ed: EditorialState, ids: string[]): PackageBudget 
 
 const rub = (v: number) => (Number.isFinite(v) ? `${v.toFixed(2).replace('.', ',')} ₽` : 'не рассчитано');
 
-export function digestText(env: Env, ed: EditorialState, pkg: DigestPackage, spent: { today: number; month: number }): string {
+/**
+ * Утренний пакет (CF-03.3.4): только темы, хуки и цена — до 600 символов. Хронометраж, финалы и бюджет
+ * по статьям — в «Подробнее» (digestDetails), полный сценарий темы — в «📖 n».
+ */
+export function digestText(_env: Env, ed: EditorialState, pkg: DigestPackage, _spent: { today: number; month: number }): string {
+  const b = packageBudget(ed, pkg.scriptIds);
+  const date = pkg.date.split('-').reverse().slice(0, 2).join('.');
+  const head =
+    pkg.mode === 'demo'
+      ? `🧪 ДЕМО-темы (не публикуются) · озвучка ≈ ${rub(b.speechkitRub)}`
+      : pkg.mode === 'variants'
+        ? `🎭 Четыре варианта темы · озвучка ≈ ${rub(b.speechkitRub)}`
+        : `☀️ Темы на ${date} · озвучка ≈ ${rub(b.speechkitRub)}`;
+  const cut = (t: string, n: number) => ([...t].length > n ? `${[...t].slice(0, n - 1).join('').trimEnd()}…` : t);
+  const rows = pkg.scriptIds.map((id, i) => {
+    const v = currentVersion(ed.scripts[id]!);
+    const ok = pkg.approvals[id] === v.hash ? '✅ ' : '';
+    return `${i + 1}. ${ok}<b>${esc(cut(v.storyboard.title, 32))}</b> — ${esc(cut(v.storyboard.hook, 70))}`;
+  });
+  const all = pkg.scriptIds.every((id) => pkg.approvals[id]);
+  return [head, '', ...rows, '', all ? 'Все утверждены.' : 'Утвердите все или по номеру.'].join('\n');
+}
+
+export function digestDetails(env: Env, ed: EditorialState, pkg: DigestPackage, spent: { today: number; month: number }): string {
   const b = packageBudget(ed, pkg.scriptIds);
   const head = pkg.mode === 'demo' ? `🧪 <b>ДЕМО-пакет</b> (демонстрационные сценарии; не попадут в расписание и публикацию) · ${pkg.scriptIds.length} сцен.` : pkg.mode === 'variants' ? '🎭 <b>Четыре варианта одной темы</b>' : `☀️ <b>Пакет на ${pkg.date.split('-').reverse().join('.')}</b> · ${pkg.scriptIds.length} сценар${pkg.scriptIds.length === 1 ? 'ий' : 'ия'}`;
   const rows = pkg.scriptIds.map((id, i) => {
