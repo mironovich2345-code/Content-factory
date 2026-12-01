@@ -91,6 +91,11 @@ export class SpeechKitAdapter {
       });
   }
 
+  /** Имя транспорта синтеза ('python-sdk' или 'fake-tts' в тестах). */
+  get transportName(): string {
+    return this.transport.name;
+  }
+
   cacheKeyFor(req: Pick<SynthesizeRequest, 'text' | 'voice' | 'role' | 'speed'>): string {
     return stableHash({
       v: 2,

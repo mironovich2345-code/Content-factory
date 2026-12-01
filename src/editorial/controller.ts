@@ -16,6 +16,7 @@ import { mergeProblems, RESEARCH_QUERIES, researchCostEstimate, runResearch } fr
 import { isDue, isoWeek, validHhmm, zoned } from './schedule.js';
 import { type DigestPackage, type EditorialState, emptyEditorial, isDemoOrigin, type JobBudget, type LibraryScript, type PaidProposal, type PendingEditorialInput } from './types.js';
 import { cleanupTemp, volumeUsage } from './volume.js';
+import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
 import { BudgetCeilingError, BudgetMeter, newJobBudget, remainingRub } from './meter.js';
 import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
 import { modelFor } from '../adapters/openaiModels.js';
@@ -29,6 +30,8 @@ import { modelFor } from '../adapters/openaiModels.js';
  */
 
 export interface EditorialDeps {
+  /** Озвучка (CF-03.3): прогноз расходов с учётом кеша. */
+  speechkit?: VoicingDeps['speechkit'];
   env: Env;
   store: BotStore;
   messenger: Messenger;
@@ -261,6 +264,80 @@ export class EditorialController {
     return p;
   }
 
+  /**
+   * Согласование производства со звуком: прогноз озвучки по каждому мультфильму (реплики из кеша — бесплатно),
+   * рендер и звуковой монтаж — 0 ₽ API. Кнопка запускает по задаче на мультфильм, каждая со своим потолком.
+   */
+  async proposeProduction(projectIds: string[]): Promise<PaidProposal | undefined> {
+    if (!this.d.speechkit) {
+      await this.send('🎙 Озвучка не настроена — производство со звуком недоступно.');
+      return undefined;
+    }
+    const st = this.d.store.snapshot();
+    const rows: string[] = [];
+    const params: Record<string, string | number> = { projects: projectIds.join(',') };
+    let total = 0;
+    let lines = 0;
+    let cached = 0;
+    for (const pid of projectIds) {
+      const p = st.projects[pid];
+      if (!p) continue;
+      const ver = p.versions.find((v) => v.v === (p.approvedVersion ?? p.currentVersion)) ?? p.versions.at(-1)!;
+      const f = voicingForecast(this.env, ver.episode, this.d.speechkit);
+      params[`f_${pid}`] = Math.round(f.rub * 100) / 100;
+      total += f.rub;
+      lines += f.lines;
+      cached += f.cachedLines;
+      rows.push(`• ${esc(p.title)} — ${f.lines} реплик${f.cachedLines ? `, из кеша ${f.cachedLines}` : ''}: ≈ ${rub(f.rub)}`);
+    }
+    const block = total > 0 ? this.guard().precheckTotal(total, true) : undefined;
+    const prop = await this.d.store.tx((s) => {
+      const x = ed(s);
+      x.seq += 1;
+      const pr: PaidProposal = { id: `bp${x.seq}`, kind: 'production', estimateRub: Math.round(total * 100) / 100, params, token: newToken(), status: 'proposed', createdAt: this.d.store.nowIso() };
+      x.proposals[pr.id] = pr;
+      return pr;
+    });
+    await this.send(
+      [
+        `🎙 <b>Производство ${projectIds.length} мультфильм${projectIds.length === 1 ? 'а' : 'ов'} со звуком</b>`,
+        ...rows,
+        '',
+        `Озвучка SpeechKit (Василий, LiveTTS): ${lines} реплик, из кеша ${cached} — <b>≈ ${rub(total)}</b>`,
+        'Рендер, эффекты, музыка и сведение — на нашем сервере, 0 ₽ API. Немой предварительный ролик не создаётся.',
+        `Лимиты: ${this.env.BUDGET_PER_OPERATION_RUB} ₽ / запрос, ${this.env.BUDGET_DAILY_RUB} ₽ / день, ${this.env.BUDGET_MONTHLY_RUB} ₽ / месяц.`,
+        block ? `⛔ Сейчас запуск невозможен: ${esc(block)}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      block ? [] : [[{ text: total > 0 ? `▶️ Запустить за ≈ ${rub(total)}` : '▶️ Запустить (озвучка из кеша, 0 ₽)', callback_data: `eP|${prop.id}|${prop.token}` }, { text: 'Отмена', callback_data: `eD|${prop.id}|${prop.token}` }]],
+    );
+    return prop;
+  }
+
+  /** Итог пакета: когда все мультфильмы пакета готовы — время производства и фактическая себестоимость. */
+  async onProjectRendered(projectId: string): Promise<void> {
+    const st = this.d.store.snapshot();
+    const p = st.projects[projectId];
+    if (!p?.packageId) return;
+    const pkg = st.editorial?.packages[p.packageId];
+    if (!pkg || pkg.summarySentAt) return;
+    const projects = Object.values(st.projects).filter((x) => x.packageId === pkg.id && !x.supersededAt);
+    if (!projects.length || projects.some((x) => x.status !== 'rendered' && x.status !== 'video_approved' && x.status !== 'rejected')) return;
+    const ready = projects.filter((x) => x.video);
+    const cost = ready.reduce((a, x) => a + (x.video?.audio?.costRub ?? 0), 0);
+    const startedAt = Object.values(st.editorial?.proposals ?? {}).find((pr) => pr.kind === 'production' && String(pr.params.projects ?? '').split(',').includes(projectId))?.params.startedAt;
+    const minutes = startedAt ? (Date.now() - Date.parse(String(startedAt))) / 60000 : undefined;
+    await this.d.store.tx((s) => void (ed(s).packages[pkg.id]!.summarySentAt = this.d.store.nowIso()));
+    await this.send(
+      [
+        `🏁 <b>Пакет ${pkg.date.split('-').reverse().join('.')} готов</b>: ${ready.length} из ${projects.length} мультфильмов со звуком.`,
+        ...ready.map((x) => `• ${esc(x.title)} — ${x.video!.durationSec.toFixed(1)} с, ${rub(x.video?.audio?.costRub ?? 0)}`),
+        `Себестоимость пакета: <b>${rub(cost)}</b>${minutes !== undefined ? ` · время производства ${minutes.toFixed(0)} мин` : ''}.`,
+      ].join('\n'),
+    );
+  }
+
   private envQueries(): number {
     return RESEARCH_QUERIES.length;
   }
@@ -275,6 +352,20 @@ export class EditorialController {
       if (!approve) return { p: structuredClone(p) };
       // потолок задания хранится на Volume; повторное нажатие сюда не попадёт (status уже approved)
       p.budget = newJobBudget(p.estimateRub);
+      if (p.kind === 'production') {
+        // производство со звуком: по задаче на мультфильм, у каждой — свой потолок (прогноз озвучки его реплик)
+        const jobs: string[] = [];
+        for (const pid of String(p.params.projects ?? '').split(',').filter(Boolean)) {
+          const proj = st.projects[pid];
+          if (!proj || proj.status !== 'script_approved' || proj.supersededAt || !proj.approvedHash) continue;
+          const f = Number(p.params[`f_${pid}`] ?? 0);
+          const { job } = this.d.store.enqueue(st, { kind: 'render', projectId: pid, version: proj.approvedVersion ?? 1, scriptHash: proj.approvedHash, paid: f > 0, ...(f > 0 ? { approvedBudgetRub: f } : {}) });
+          job.params = { voiced: 1, proposalId: p.id };
+          jobs.push(job.id);
+        }
+        p.params.startedAt = this.d.store.nowIso();
+        return { p: structuredClone(p), job: jobs.join(', '), production: true };
+      }
       const kind = p.kind === 'research' ? 'research' : 'library';
       const { job } = this.d.store.enqueue(st, { kind, projectId: 'editorial', version: 1, scriptHash: p.id, paid: true, approvedBudgetRub: p.estimateRub });
       job.params = { proposalId: p.id };
@@ -286,6 +377,11 @@ export class EditorialController {
     }
     await this.d.messenger.answerCallback(q.id, approve ? 'Запущено' : 'Отменено');
     await this.d.messenger.clearButtons(q.message!.chat.id, q.message!.message_id);
+    if (approve && 'production' in res) {
+      await this.send(`▶️ Производство запущено: ${res.job ? `задачи <code>${res.job}</code>` : 'нет мультфильмов, ожидающих производства'}. Согласовано ≈ ${rub(res.p.estimateRub)}. Прогресс каждого мультфильма — отдельным сообщением; доставка не задерживает следующие.`);
+      this.d.onRenderQueued?.();
+      return;
+    }
     if (approve) {
       await this.send(`▶️ Согласовано ≈ ${rub(res.p.estimateRub)}. Задача <code>${'job' in res ? res.job : ''}</code> в очереди; расходы — в «💰 Расходы».`);
       void this.runJobs();
@@ -614,6 +710,7 @@ export class EditorialController {
         const p = x.packages[pid]!;
         const done: string[] = [];
         const skipped: string[] = [];
+        const created: string[] = [];
         for (const id of targets) {
           const s = x.scripts[id];
           if (!s) continue;
@@ -633,12 +730,14 @@ export class EditorialController {
           proj.approvedVersion = 1;
           proj.approvedHash = proj.versions[0]!.hash;
           s.projectId = proj.id;
+          proj.packageId = p.id;
           if (this.env.PACKAGE_PREVIEW_RENDER) this.d.store.enqueue(st, { kind: 'render', projectId: proj.id, version: 1, scriptHash: proj.approvedHash, paid: false });
           done.push(v.storyboard.title);
+          created.push(proj.id);
         }
         p.status = p.scriptIds.every((id) => p.approvals[id]) ? 'approved' : Object.keys(p.approvals).length ? 'partial' : p.status;
         p.token = newToken();
-        return { done, skipped };
+        return { done, skipped, created };
       });
       await this.d.messenger.answerCallback(q.id, res.done.length ? `Утверждено: ${res.done.length}` : 'Уже утверждено');
       await this.refreshPackage(pid);
@@ -647,13 +746,14 @@ export class EditorialController {
           [
             res.done.length ? `✅ Утверждено: ${res.done.map(esc).join('; ')}.` : '',
             res.skipped.length ? `⛔ Не утверждены (не прошли проверку): ${res.skipped.map(esc).join('; ')}.` : '',
-            res.done.length ? (this.env.PACKAGE_PREVIEW_RENDER ? 'Запущен бесплатный предварительный рендер (без озвучки — она появится в CF-03.3).' : 'Производство (озвучка и рендер) — CF-03.3.') : '',
+            res.done.length && this.env.PACKAGE_PREVIEW_RENDER ? 'Запущен немой предварительный рендер (включён PACKAGE_PREVIEW_RENDER).' : '',
           ]
             .filter(Boolean)
             .join('\n'),
         );
       }
       if (res.done.length && this.env.PACKAGE_PREVIEW_RENDER) this.d.onRenderQueued?.();
+      if (res.created.length && this.env.VOICE_PRODUCTION_ENABLED && !this.env.PACKAGE_PREVIEW_RENDER) await this.proposeProduction(res.created);
       return;
     }
     if (action === 'pr') {

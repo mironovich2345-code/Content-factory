@@ -86,6 +86,17 @@ export interface VideoInfo {
   deliveryAttempts?: number;
   /** Замеры рендера: пиковая память, сегменты, этапы. */
   stats?: RenderStats;
+  /** Звук (CF-03.3): озвучка, эффекты, громкость, себестоимость. */
+  audio?: {
+    lines: number;
+    cachedLines: number;
+    costRub: number;
+    sfx: number;
+    integratedLufs: number;
+    truePeakDb: number;
+    music: boolean;
+    fakeTts?: boolean;
+  };
 }
 
 export interface RenderStats {
@@ -131,6 +142,8 @@ export interface Project {
   token: string;
   /** Мультфильм из демо-сценария — не публикуется. */
   demo?: boolean;
+  /** Утренний пакет, в котором утверждён сценарий (итог пакета после готовности всех мультфильмов). */
+  packageId?: string;
   /** Сценарий изменён после утверждения: эта версия устарела, производство и публикация запрещены. */
   supersededAt?: string;
   supersededNote?: string;
@@ -162,6 +175,8 @@ export interface Job {
   diagnosis?: RenderDiagnosis;
   /** Сколько раз задача была прервана перезапуском контейнера и возвращена в очередь. */
   restarts?: number;
+  /** Израсходовано задачей из согласованной суммы (озвучка), ₽ — на Volume. */
+  spentRub?: number;
   /** Не запускать раньше (например, продолжение генерации библиотеки на следующий день из-за дневного лимита). */
   notBefore?: string;
   /** Параметры задачи редакции (id предложения бюджета и т. п.). */

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CHARACTER_IDS } from '../characters/specs.js';
+import { SFX_IDS } from './sfxIds.js';
 import { LOCATIONS } from '../locations/Locations.js';
 import { PROP_TYPES } from '../props/Props.js';
 import { EMOTIONS } from '../rig/emotions.js';
@@ -135,6 +136,8 @@ export const Scene = z.object({
   transitionIn: z.enum(['cut', 'fade', 'wipe', 'zoom']).default('cut'),
   /** Позиция субтитров: снизу (над интерфейсом площадки) или сверху (для сцен со столом). */
   subtitlePosition: z.enum(['bottom', 'top']).default('bottom'),
+  /** Звуковые эффекты сцены (CF-03.3). Дополняют автоматическую расстановку по действию. */
+  sfx: z.array(z.object({ id: z.enum(SFX_IDS), t, gainDb: z.number().min(-40).max(6).default(0) })).optional(),
 });
 
 export const CtaPlatformOverride = z.object({

@@ -306,7 +306,8 @@ export class BotApp {
         this.d.store.transition(p, 'script_approved', `утверждена v${ver.v}`);
         p.approvedVersion = ver.v;
         p.approvedHash = ver.hash;
-        // CF-03.1: озвучки нет — сразу бесплатный рендер (процедурный рот). Платные шаги — CF-03.2/03.3.
+        // CF-03.3: со звуком — производство запускается после согласования бюджета озвучки (немой рендер не делается)
+        if (this.env.VOICE_PRODUCTION_ENABLED && this.d.editorial) return { p: structuredClone(p), job: '', created: false, voiced: true };
         const { job, created } = this.d.store.enqueue(s, { kind: 'render', projectId: p.id, version: ver.v, scriptHash: ver.hash, paid: false });
         return { p: structuredClone(p), job: job.id, created };
       }
@@ -322,6 +323,12 @@ export class BotApp {
       return;
     }
     const p = res.p;
+    if (action === 'sa' && 'voiced' in res && res.voiced) {
+      await this.d.messenger.answerCallback(q.id, 'Утверждено');
+      await this.d.messenger.clearButtons(chat, msgId);
+      await this.d.editorial!.proposeProduction([p.id]);
+      return;
+    }
     if (action === 'sa') {
       await this.d.messenger.answerCallback(q.id, 'Утверждено');
       await this.d.messenger.clearButtons(chat, msgId);
@@ -408,8 +415,13 @@ export class BotApp {
       const p = v.p;
       if (!p.approvedHash || p.approvedVersion === undefined) return { error: 'Нет утверждённой версии сценария' };
       this.d.store.transition(p, 'script_approved', 'повтор рендера владельцем');
+      const last = Object.values(s.jobs).filter((j) => j.projectId === p.id && j.kind === 'render').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
       for (const j of Object.values(s.jobs)) if (j.projectId === p.id && j.kind === 'render' && j.status === 'needs_attention') j.status = 'cancelled';
-      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: p.id, version: p.approvedVersion, scriptHash: p.approvedHash, paid: false });
+      // ролик со звуком повторяется со звуком: остаток согласованной суммы, озвученные реплики берутся из кеша бесплатно
+      const voiced = !!last?.params?.voiced;
+      const left = voiced ? Math.max(0, (last!.approvedBudgetRub ?? 0) - (last!.spentRub ?? 0)) : 0;
+      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: p.id, version: p.approvedVersion, scriptHash: p.approvedHash, paid: voiced && left > 0, ...(voiced && left > 0 ? { approvedBudgetRub: left } : {}) });
+      if (voiced) job.params = { voiced: 1 };
       return { p: structuredClone(p), job: job.id };
     });
     if ('error' in res) {
@@ -487,7 +499,9 @@ export class BotApp {
       `🎬 <b>${esc(p.title)}</b> · v${vid.version} · <code>${p.id}</code>`,
       `sha256 <code>${vid.sha256.slice(0, 16)}</code>`,
       `${vid.width ?? 1080}×${vid.height ?? 1920}, ${vid.fps ?? 30} к/с, ${vid.durationSec.toFixed(1)} с, ${(vid.bytes / 1048576).toFixed(1)} МБ`,
-      `Рендер: ${(vid.renderMs / 60000).toFixed(1)} мин, API 0 ₽, без озвучки (CF-03.3)`,
+      vid.audio
+        ? `🎙 Озвучка: ${vid.audio.lines} реплик (из кеша ${vid.audio.cachedLines}), эффектов ${vid.audio.sfx}${vid.audio.music ? ', музыка' : ''}; ${vid.audio.integratedLufs.toFixed(1)} LUFS\n💰 Себестоимость: ${vid.audio.costRub.toFixed(2).replace('.', ',')} ₽${vid.audio.fakeTts ? ' (тестовая озвучка)' : ''}`
+        : `Рендер: ${(vid.renderMs / 60000).toFixed(1)} мин, API 0 ₽, без звука`,
       vid.compare ? `Эталон: ${vid.compare.ok ? '✅' : '⚠️'} ${esc(vid.compare.summary)}` : '',
       as === 'document' ? 'Файл без пересжатия Telegram.' : '',
     ]

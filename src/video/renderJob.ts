@@ -2,19 +2,23 @@
  * Протокол между сервером и дочерним процессом рендера (IPC). Общий для renderProcess.ts и renderRunner.ts.
  */
 
-export type RenderStage = 'prepare' | 'bundle' | 'browser' | 'frames' | 'encoding' | 'verify' | 'send';
+export type RenderStage = 'prepare' | 'voice' | 'bundle' | 'browser' | 'frames' | 'encoding' | 'mix' | 'verify' | 'send';
 
 export const STAGE_LABEL: Record<RenderStage, string> = {
   prepare: 'Подготовка ресурсов',
+  voice: 'Озвучка',
   bundle: 'Сборка Remotion',
   browser: 'Запуск Chromium',
   frames: 'Рендер кадров',
   encoding: 'Кодирование',
+  mix: 'Звук и монтаж',
   verify: 'Проверка видео',
   send: 'Отправка',
 };
 
-export const STAGE_ORDER: readonly RenderStage[] = ['prepare', 'bundle', 'browser', 'frames', 'encoding', 'verify', 'send'];
+export const STAGE_ORDER: readonly RenderStage[] = ['prepare', 'voice', 'bundle', 'browser', 'frames', 'encoding', 'mix', 'verify', 'send'];
+/** Этапы немого рендера (без озвучки и звукового монтажа). */
+export const SILENT_STAGES: readonly RenderStage[] = STAGE_ORDER.filter((s) => s !== 'voice' && s !== 'mix');
 
 /** Допустимые значения RENDER_GL. 'default' — без флагов --use-gl (выбор Chromium). */
 export const GL_MODES = ['default', 'swangle', 'angle', 'swiftshader', 'egl'] as const;
