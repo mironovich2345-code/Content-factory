@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { GenerateOptions } from '../adapters/openai.js';
 import { modelFor } from '../adapters/openaiModels.js';
 import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
@@ -16,7 +17,7 @@ import { redact } from '../core/redact.js';
 import { tzOffset } from '../editorial/controller.js';
 import { expertEnv, expertForecastRub, generateBatch, libraryCostEstimate, type PlanItem, revalidate, batchCostEstimate } from '../editorial/library.js';
 import { BudgetCeilingError, BudgetMeter, newJobBudget, remainingRub } from '../editorial/meter.js';
-import { cycleQueries, mergeProblems, researchCostEstimate, runResearch } from '../editorial/research.js';
+import { mergeProblems, researchCostEstimate, runResearch } from '../editorial/research.js';
 import { zoned } from '../editorial/schedule.js';
 import { emptyEditorial, type EditorialState, type LibraryScript, type Problem } from '../editorial/types.js';
 import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
@@ -28,8 +29,14 @@ import { composeAllCaptions, platformCta } from './cta.js';
 import { analyzeOwn, applyStable, syncStats, valueLabel } from './feedback.js';
 import type { KnowledgeBase } from './kb.js';
 import { allocateSlots, type Candidate, categorize, selectTopics, slotDirective } from './strategy.js';
+import { ANGLES, PILLAR_LABEL_RU } from '../generator/matrixLabels.js';
+import { loadKnowledge, selectCards, cardsDigest } from '../generator/knowledge.js';
+import { newsDue, newsQueries, storeNews, cachedUrls } from '../generator/news.js';
+import { addTopics, isReserve, markUsed, nextAngle, planAngle, releaseAngle, reserveStats, reusable, seedReserve, unusedCount } from '../generator/reserve.js';
+import { generateTopics, refillCostEstimate } from '../generator/refill.js';
+import { scriptQuality, planText } from '../generator/quality.js';
 import type { TrendseeClient } from './trendsee.js';
-import { type AutopilotRun, type Category, CATEGORY_LABEL, type KbTopic, type RunBudget, type RunItem, type RunStage, SLOT_LABEL, STAGE_LABEL_RU, type Slot, type VideoTraits, HOOK_LABEL } from './types.js';
+import { type AngleId, type Pillar, type AutopilotRun, type Category, CATEGORY_LABEL, type KbFile, type KbTopic, type RunBudget, type RunItem, type RunStage, SLOT_LABEL, STAGE_LABEL_RU, type Slot, type VideoTraits, HOOK_LABEL } from './types.js';
 
 /**
  * Автопилот контент-завода (CF-05): один запуск → четыре готовых ролика с описаниями.
@@ -157,9 +164,32 @@ export class AutopilotController {
 
   // ------------------------------------------------------------ прогноз и предложение
 
-  /** Стоимость полного цикла по статьям (включая Trendsee). Неизвестная цена → статья в unknown, запуск блокируется. */
+  /** Каталог материалов AI Career на Volume (по умолчанию $CF_DATA_DIR/knowledge/ai-career). */
+  private knowledgeDir(): string {
+    return this.env.AI_CAREER_DIR ?? path.join(this.env.CF_DATA_DIR, 'knowledge', 'ai-career');
+  }
+
+  private knowledge() {
+    return loadKnowledge(this.knowledgeDir());
+  }
+
+  /** Сколько пачек пополнения и тем нужно, чтобы вернуть резерв к целевому размеру. */
+  private refillPlan(kb: KbFile, count: number): { topics: number; requests: number } {
+    const after = unusedCount(kb) - count;
+    if (after >= this.env.RESERVE_MIN_UNUSED) return { topics: 0, requests: 0 };
+    const topics = Math.max(this.env.RESERVE_REFILL_TARGET - Math.max(0, after), this.env.RESERVE_MIN_UNUSED);
+    return { topics, requests: Math.ceil(topics / this.env.RESERVE_REFILL_BATCH) };
+  }
+
+  /**
+   * Стоимость полного цикла по статьям. Tavily используется периодически (кеш новостей), поэтому исследование входит
+   * в цикл только когда новости пора обновить; пополнение резерва — только когда неиспользованных тем остаётся мало;
+   * сценарии считаются пачками. Trendsee — дополнительный модуль, по умолчанию выключен и в цену не входит.
+   * Неизвестная цена → статья в unknown, запуск блокируется (неизвестное ≠ 0).
+   */
   forecast(count = this.env.AUTOPILOT_VIDEOS): Forecast {
     const env = this.env;
+    const kb = this.d.kb.read();
     const unknown: string[] = [];
     const must = (label: string, v: number): number => {
       if (!Number.isFinite(v)) {
@@ -168,10 +198,18 @@ export class AutopilotController {
       }
       return v;
     };
-    const research = must('исследование (тарифы Tavily/OpenAI)', researchCostEstimate(env, cycleQueries(env).length).totalRub);
-    const tr = this.d.trendsee?.forecastRub() ?? { rub: 0, mode: 'none' as const, note: 'Trendsee не подключён' };
-    const annotate = must('анализ и выбор тем (тариф OpenAI)', estimateOpenAiRub(env, ANNOTATE_INSTRUCTIONS + 'x'.repeat(12 * 600 + 2500), 3000, modelFor(env, 'research')));
-    const scripts = must('сценарии (тариф OpenAI)', libraryCostEstimate(expertEnv(env), count).totalRub);
+    const notes: string[] = [];
+    const due = newsDue(kb, this.now(), env);
+    const nq = newsQueries(env).length;
+    const research = due.due ? must('новости: поиск и анализ (тарифы Tavily/OpenAI)', researchCostEstimate(env, nq).totalRub) : 0;
+    notes.push(`новости: ${due.reason}`);
+    const tr = env.TRENDSEE_ENABLED ? (this.d.trendsee?.forecastRub() ?? { rub: 0, mode: 'none' as const, note: 'Trendsee не подключён' }) : { rub: 0, mode: 'none' as const, note: 'модуль Trendsee выключен (TRENDSEE_ENABLED=false)' };
+    const annotate = due.due ? must('анализ новостных тем (тариф OpenAI)', estimateOpenAiRub(env, ANNOTATE_INSTRUCTIONS + 'x'.repeat(4 * 600 + 1500), 1200, modelFor(env, 'research'))) : 0;
+    const rp = this.refillPlan(kb, count);
+    const refill = rp.requests ? must('пополнение резерва тем (тариф OpenAI)', rp.requests * refillCostEstimate(env, Math.ceil(rp.topics / rp.requests))) : 0;
+    if (rp.requests) notes.push(`резерв: неиспользованных ${unusedCount(kb)}, после цикла останется меньше ${env.RESERVE_MIN_UNUSED} — пополнение на ${rp.topics} тем`);
+    const batchEnv = { ...expertEnv(env), LIBRARY_BATCH: env.AUTOPILOT_SCRIPT_BATCH } as Env;
+    const scripts = must('сценарии (тариф OpenAI)', libraryCostEstimate(batchEnv, count).totalRub);
     const ref = loadEpisode('ai-more-work');
     const voiceOne = this.d.speechkit ? must('озвучка (тариф SpeechKit)', expertForecastRub(env, ref)) : (unknown.push('озвучка не настроена (SpeechKit)'), 0);
     const qcOne = qcForecast(env, 60);
@@ -179,18 +217,19 @@ export class AutopilotController {
     const voice = voiceOne * count;
     const qc = qcOne.rub * count;
     const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub : 0;
-    const meterRub = research + tr.rub + annotate + scripts;
+    const meterRub = research + tr.rub + annotate + refill + scripts;
     const total = meterRub + voice + qc + rework;
     return {
-      budget: { totalRub: round2(total), researchRub: round2(research), trendseeRub: round2(tr.rub), annotateRub: round2(annotate), scriptsRub: round2(scripts), voiceRub: round2(voice), qcRub: round2(qc), reworkReserveRub: round2(rework), meterRub: round2(meterRub) },
+      budget: { totalRub: round2(total), researchRub: round2(research), trendseeRub: round2(tr.rub), annotateRub: round2(annotate), refillRub: round2(refill), scriptsRub: round2(scripts), voiceRub: round2(voice), qcRub: round2(qc), reworkReserveRub: round2(rework), meterRub: round2(meterRub) },
       unknown,
-      trendseeNote: tr.note,
+      trendseeNote: [tr.note, ...notes].filter(Boolean).join('; '),
       lines: [
-        { label: 'Исследование (Tavily + OpenAI)', rub: research },
-        { label: 'Trendsee (анализ конкурентов)', rub: tr.rub },
-        { label: 'Анализ и выбор тем (OpenAI)', rub: annotate },
-        { label: `Сценарии ×${count} (OpenAI)`, rub: scripts },
+        { label: 'Новости (Tavily + OpenAI, по кадансу, с кешем)', rub: research },
+        { label: 'Анализ новостных тем (OpenAI)', rub: annotate },
+        { label: 'Пополнение резерва тем (OpenAI)', rub: refill },
+        { label: `Сценарии ×${count} пачками по ${env.AUTOPILOT_SCRIPT_BATCH} (OpenAI)`, rub: scripts },
         { label: `Озвучка ×${count} (SpeechKit)`, rub: voice },
+        ...(tr.rub ? [{ label: 'Trendsee (дополнительный модуль)', rub: tr.rub }] : []),
         { label: 'ИИ-проверка качества', rub: qc },
         { label: 'Резерв на одну автодоработку', rub: rework },
       ],
@@ -211,7 +250,8 @@ export class AutopilotController {
     const kb: InlineKeyboard = [
       [{ text: Number.isFinite(f.budget.totalRub) && !f.unknown.length ? `▶️ Запустить цикл ≈ ${rubs(f.budget.totalRub)}` : '▶️ Запустить цикл', callback_data: 'ap|run' }, { text: '📊 Состояние', callback_data: 'ap|status' }],
       [{ text: '🎞 Готовые ролики', callback_data: 'ap|ready' }, { text: '🧭 Стратегия', callback_data: 'ap|strategy' }],
-      [{ text: '📈 Аналитика', callback_data: 'ap|stats' }, { text: '💰 Расходы', callback_data: 'ap|costs' }],
+      [{ text: '📚 Резерв тем', callback_data: 'ap|reserve' }, { text: '📈 Аналитика', callback_data: 'ap|stats' }],
+      [{ text: '💰 Расходы', callback_data: 'ap|costs' }],
     ];
     if (run && ACTIVE.includes(run.status)) kb.push([{ text: '⏹ Остановить', callback_data: `ap|stop|${run.id}|${run.token}` }]);
     return { text, keyboard: kb, details: this.helpText() };
@@ -350,6 +390,9 @@ export class AutopilotController {
       case 'strategy':
         await answer();
         return this.showStrategy();
+      case 'reserve':
+        await answer();
+        return this.showReserve();
       case 'stats':
         await answer();
         return this.showStats();
@@ -376,6 +419,7 @@ export class AutopilotController {
       return { cancelled };
     });
     if (!res) return void (await this.d.messenger.answerCallback(q.id, 'Уже остановлен или кнопка устарела'));
+    await this.releasePlanned(id).catch(() => {});
     await this.d.messenger.answerCallback(q.id, 'Остановлено');
     await this.d.messenger.clearButtons(q.message!.chat.id, q.message!.message_id);
     const st = this.snap();
@@ -387,9 +431,9 @@ export class AutopilotController {
       const r = ap(s).runs[id];
       if (!r || r.token !== token || (r.status !== 'interrupted' && r.status !== 'waiting_budget')) return undefined;
       // прерванный платный этап повторно не выполняется (повтор мог бы заплатить дважды): отмечается пропущенным
-      if (r.inFlight && (r.inFlight === 'research' || r.inFlight === 'analyze')) {
+      if (r.inFlight && r.stage === r.inFlight && (r.inFlight === 'research' || r.inFlight === 'analyze' || r.inFlight === 'reserve')) {
         r.done[r.inFlight] = true;
-        r.stage = r.inFlight === 'research' ? 'analyze' : 'select';
+        r.stage = r.inFlight === 'research' ? 'analyze' : r.inFlight === 'analyze' ? 'reserve' : 'select';
         r.limitations.push(`этап «${STAGE_LABEL_RU[r.inFlight]}» прерван перезапуском и пропущен (повтор запроса мог бы оплатиться дважды); использованы ранее сохранённые данные`);
       }
       delete r.inFlight;
@@ -467,11 +511,30 @@ export class AutopilotController {
           x.finishedAt = this.now().toISOString();
           delete x.inFlight;
         });
+        await this.releasePlanned(r.id).catch(() => {});
         await this.live(r.id, false);
         await this.send(`⚠️ Цикл ${r.id} остановлен ошибкой: ${esc(msg.slice(0, 120))}. Готовое сохранено.`).catch(() => {});
       }
     }
+    await this.maybeScheduled().catch((e: unknown) => this.log(`расписание: ${redact(String((e as Error).message))}`));
     await this.feedbackSync().catch((e: unknown) => this.log(`обратная связь: ${redact(String((e as Error).message))}`));
+  }
+
+  /**
+   * Непрерывное производство по расписанию (AUTOPILOT_SCHEDULE_TIME, МСК): раз в сутки владельцу приходит предложение
+   * цикла с ценой — подтверждается одним нажатием. Без подтверждения ничего платного не запускается.
+   */
+  async maybeScheduled(): Promise<boolean> {
+    const at = this.env.AUTOPILOT_SCHEDULE_TIME;
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) return false;
+    const z = zoned(this.now(), this.env.EDITORIAL_TIMEZONE);
+    if (z.hhmm < at) return false;
+    const st = this.snap();
+    if (st.autopilot?.lastScheduledDate === z.date) return false;
+    await this.d.store.tx((s) => void (ap(s).lastScheduledDate = z.date));
+    if (Object.values(st.autopilot?.runs ?? {}).some((r) => ACTIVE.includes(r.status))) return false;
+    await this.propose();
+    return true;
   }
 
   private async setRun(id: string, fn: (r: AutopilotRun) => void): Promise<void> {
@@ -493,6 +556,9 @@ export class AutopilotController {
             break;
           case 'analyze':
             await this.stageAnalyze(r);
+            break;
+          case 'reserve':
+            await this.stageReserve(r);
             break;
           case 'select':
             await this.stageSelect(r);
@@ -589,17 +655,24 @@ export class AutopilotController {
     });
   }
 
-  // ------------------------------------------------------------ этап 1: исследование
+  // ------------------------------------------------------------ этап 1: новости (периодически, с кешем)
 
+  /**
+   * Tavily — не каждый цикл: инфоповоды обновляются раз в NEWS_EVERY_DAYS дней по небольшому набору запросов, результаты
+   * кешируются (kb.news). Пока кеш свеж — поиска нет, цикл идёт на резерве тем. Нет новостей — практический контент.
+   * Trendsee — дополнительный модуль: вызывается только при TRENDSEE_ENABLED=true.
+   */
   private async stageResearch(r: AutopilotRun): Promise<void> {
     const limits: string[] = [];
     const today = zoned(this.now(), this.env.EDITORIAL_TIMEZONE).date;
-    await this.flight(r.id, 'research');
-
-    // Trendsee: недоступность не останавливает цикл, а явно фиксируется в ограничениях
+    const kb0 = this.d.kb.read();
+    const due = newsDue(kb0, this.now(), this.env);
     let snapshotId: string | undefined;
     let trendsee: AutopilotRun['trendsee'];
-    if (this.d.trendsee) {
+    const log: string[] = [];
+
+    if (this.env.TRENDSEE_ENABLED && this.d.trendsee) {
+      await this.flight(r.id, 'research');
       const price = this.d.trendsee.forecastRub();
       let fetched: Awaited<ReturnType<TrendseeClient['fetchVideos']>> | undefined;
       try {
@@ -622,27 +695,49 @@ export class AutopilotController {
           return sid;
         });
         if (facts.limitations.length) limits.push(...facts.limitations.map((l) => `Trendsee: ${l}`));
-      } else limits.push(`Анализ конкурентов недоступен — ${st.reason ?? st.state}. Цикл продолжен по Tavily и первоначальной стратегии.`);
-    } else limits.push('Анализ конкурентов (Trendsee) не подключён — цикл продолжен по Tavily и первоначальной стратегии.');
+      } else limits.push(`Анализ конкурентов недоступен — ${st.reason ?? st.state}.`);
+    }
 
-    // Tavily: проблемы сотрудников и актуальные инфоповоды
-    try {
-      const known = Object.values(this.snap().editorial?.problems ?? {}).filter((p) => p.origin !== 'demo');
-      const m = this.metered(r);
-      const run = await runResearch({ env: this.env, search: m.search, generate: m.generate, log: this.log, queries: cycleQueries(this.env) }, known, today);
-      await this.d.store.tx((s) => {
-        const mg = mergeProblems(ed(s), run.problems, { week: today, origin: 'research', now: this.now().toISOString() }, this.env.RESEARCH_POOL_SIZE, this.env.EDITORIAL_AGENDA_SHARE);
-        this.log(`автопилот ${r.id}: исследование — материалов ${run.found}, новых тем ${mg.added}, объединено ${mg.merged}`);
-      });
-      for (const e of run.errors) limits.push(e);
-      if (!run.found) limits.push('Tavily не дал свежих материалов — использованы ранее сохранённые темы.');
-    } catch (e) {
-      if (e instanceof BudgetCeilingError) limits.push(`исследование остановлено: ${e.message.slice(0, 100)} — использованы ранее сохранённые темы`);
-      else if (e instanceof BudgetError) throw e;
-      else limits.push(`исследование Tavily недоступно: ${redact(String((e as Error).message)).slice(0, 100)} — использованы ранее сохранённые темы`);
+    if (!due.due) {
+      log.push(`новости не обновлялись: ${due.reason}`);
+    } else {
+      await this.flight(r.id, 'research');
+      const found: { url: string; title: string; content: string; published_date?: string }[] = [];
+      try {
+        const known = Object.values(this.snap().editorial?.problems ?? {}).filter((p) => p.origin !== 'demo' && p.origin !== 'reserve');
+        const m = this.metered(r);
+        const run = await runResearch(
+          {
+            env: this.env,
+            search: async (o) => {
+              const res = await m.search(o);
+              found.push(...res);
+              return res;
+            },
+            generate: m.generate,
+            log: this.log,
+            queries: newsQueries(this.env),
+          },
+          known,
+          today,
+        );
+        await this.d.store.tx((s) => {
+          const mg = mergeProblems(ed(s), run.problems, { week: today, origin: 'research', now: this.now().toISOString() }, this.env.RESEARCH_POOL_SIZE, this.env.EDITORIAL_AGENDA_SHARE);
+          this.log(`автопилот ${r.id}: новости — материалов ${run.found}, новых тем ${mg.added}, объединено ${mg.merged}`);
+        });
+        for (const e of run.errors) limits.push(e);
+        if (!run.found) log.push('свежих новостей нет — выпускается практический контент из резерва');
+      } catch (e) {
+        if (e instanceof BudgetCeilingError) limits.push(`новости: ${e.message.slice(0, 100)} — выпускается практический контент из резерва`);
+        else if (e instanceof BudgetError) throw e;
+        else limits.push(`поиск новостей недоступен: ${redact(String((e as Error).message)).slice(0, 100)} — выпускается практический контент из резерва`);
+      }
+      // кеш обновляется даже при пустом результате: повторный поиск — только через NEWS_EVERY_DAYS дней
+      await this.d.kb.update((kb) => void storeNews(kb, found, this.now()));
     }
     await this.advanceTo(r.id, 'research', 'analyze', (x) => {
       x.limitations.push(...limits);
+      x.log.push(...log);
       if (trendsee) x.trendsee = trendsee;
       if (snapshotId) x.snapshotId = snapshotId;
     });
@@ -717,7 +812,79 @@ export class AutopilotController {
       }
     });
     if (droppedHyp) limits.push(`отброшено гипотез с неподтверждёнными числами: ${droppedHyp}`);
-    await this.advanceTo(r.id, 'analyze', 'select', (x) => void x.limitations.push(...limits));
+    await this.advanceTo(r.id, 'analyze', 'reserve', (x) => void x.limitations.push(...limits));
+  }
+
+  // ------------------------------------------------------------ этап 2б: резерв тем
+
+  /** Начальный резерв (50 тем, бесплатно) и пополнение, если неиспользованных тем меньше порога. */
+  private async stageReserve(r: AutopilotRun): Promise<void> {
+    const at = this.now().toISOString();
+    const seeded = await this.d.kb.update((kb) => seedReserve(kb, at, (k) => this.d.kb.nextId(k, 'kt')));
+    const notes: string[] = [];
+    if (seeded.added.length) notes.push(`создан начальный резерв: ${seeded.added.length} тем по матрице`);
+    const note = await this.refillIfNeeded(r);
+    if (note) notes.push(note);
+    await this.advanceTo(r.id, 'reserve', 'select', (x) => void x.log.push(...notes));
+  }
+
+  /**
+   * Пополнение резерва: когда неиспользованных тем меньше RESERVE_MIN_UNUSED, ИИ создаёт пачки тем по квотам столпов
+   * (с учётом весов стратегии) с опорой на материалы AI Career. Платный шаг под потолком цикла; сбой не фатален.
+   */
+  private async refillIfNeeded(r: AutopilotRun, flight = true): Promise<string | undefined> {
+    const kb0 = this.d.kb.read();
+    const unused = unusedCount(kb0);
+    if (unused >= this.env.RESERVE_MIN_UNUSED) return undefined;
+    if (!this.d.generate) return `резерв: неиспользованных ${unused}, но OpenAI не настроен — не пополнен`;
+    const want = Math.max(this.env.RESERVE_REFILL_TARGET - unused, this.env.RESERVE_MIN_UNUSED);
+    const m = this.metered(r);
+    const cards = this.knowledge().cards;
+    let added = 0;
+    const rejected: string[] = [];
+    let spentNote = '';
+    try {
+      for (let left = want, attempt = 0; left > 0 && attempt < Math.ceil(want / this.env.RESERVE_REFILL_BATCH) + 1; attempt++) {
+        const n = Math.min(left, this.env.RESERVE_REFILL_BATCH);
+        const est = refillCostEstimate(this.env, n);
+        const budget = this.snap().editorial?.proposals[r.proposalId!]?.budget;
+        if (!budget || est > remainingRub(budget) + 1e-9) {
+          spentNote = `; остановлено: согласованной суммы не хватает на запрос (${Number.isFinite(est) ? est.toFixed(2) : '?'} ₽)`;
+          break;
+        }
+        if (flight) await this.flight(r.id, 'reserve');
+        const res = await generateTopics({ env: this.env, generate: m.generate }, this.d.kb.read(), cards, n);
+        const at = this.now().toISOString();
+        const out = await this.d.kb.update((kb) => addTopics(kb, res.topics, at, (k) => this.d.kb.nextId(k, 'kt')));
+        added += out.added.length;
+        rejected.push(...out.rejected.map((x) => x.reason));
+        left -= Math.max(out.added.length, 0);
+        if (!out.added.length) break; // ИИ ничего пригодного не дал — повторять бессмысленно
+      }
+    } catch (e) {
+      if (e instanceof BudgetError) throw e;
+      spentNote = `; сбой: ${redact(String((e as Error).message)).slice(0, 80)}`;
+    } finally {
+      if (flight) await this.flight(r.id, undefined);
+    }
+    const dup = rejected.filter((x) => /повтор по смыслу/.test(x)).length;
+    return `резерв пополнен: +${added} тем (отклонено ${rejected.length}${dup ? `, из них смысловых повторов ${dup}` : ''})${spentNote}; неиспользованных ${unusedCount(this.d.kb.read())}`;
+  }
+
+  /** Возвращает в резерв запланированные, но не использованные углы и темы цикла. */
+  private async releasePlanned(runId: string, reason = 'не использована в цикле'): Promise<void> {
+    const at = this.now().toISOString();
+    await this.d.kb.update((kb) => {
+      for (const t of Object.values(kb.topics)) {
+        if (t.runId !== runId || t.status !== 'selected') continue;
+        if (isReserve(t)) {
+          for (const a of t.angles ?? []) if (a.status === 'planned') releaseAngle(kb, t.id, a.id, runId, at, false);
+          if (t.status === 'selected') t.status = 'candidate';
+        } else t.status = 'candidate';
+        t.updatedAt = at;
+        void reason;
+      }
+    });
   }
 
   // ------------------------------------------------------------ этап 3: выбор тем
@@ -726,38 +893,99 @@ export class AutopilotController {
     const kb = this.d.kb.read();
     const st = this.snap();
     const used = new Set(Object.values(st.editorial?.scripts ?? {}).filter((s) => !s.demo && s.status !== 'invalid' && s.status !== 'rejected').map((s) => s.problemId));
+    const toCand = (t: KbTopic, k = 1): Candidate | undefined => {
+      if (isReserve(t)) return nextAngle(t) ? { topic: t, problemScore: t.potential * k } : undefined;
+      const pr = t.problemId ? st.editorial?.problems[t.problemId] : undefined;
+      return pr && pr.status === 'new' && !used.has(pr.id) ? { topic: t, problemScore: pr.score * k } : undefined;
+    };
     const cands: Candidate[] = Object.values(kb.topics)
-      .filter((t) => t.status === 'candidate' && t.problemId && st.editorial?.problems[t.problemId]?.status === 'new' && !used.has(t.problemId))
-      .map((t) => ({ topic: t, problemScore: st.editorial!.problems[t.problemId!]!.score }));
+      .filter((t) => t.status === 'candidate')
+      .map((t) => toCand(t, isReserve(t) ? 1 : 1.25)) // свежие новостные темы — с небольшим приоритетом над резервом
+      .filter((c): c is Candidate => !!c);
+    // мало свежих тем — в оборот возвращаются темы с неиспользованными углами (другой смысл той же проблемы), с небольшой скидкой
+    if (cands.length < r.count * 2) for (const t of reusable(kb, this.now(), this.env.REUSE_COOLDOWN_DAYS)) cands.push({ topic: t, problemScore: t.potential * 0.85 });
     const recent = Object.values(kb.videos).slice(-8).map((v) => v.traits.category);
     const sel = selectTopics(cands, r.count, kb.strategy, recent);
     if (!sel.chosen.length) {
       await this.setRun(r.id, (x) => {
         x.status = 'failed';
-        x.error = 'нет подходящих тем: пул пуст — нужно исследование';
+        x.error = 'нет подходящих тем: резерв пуст и не пополнен';
         x.finishedAt = this.now().toISOString();
         x.limitations.push(...sel.notes);
       });
       await this.live(r.id, false);
-      await this.send('⚠️ Тем для производства нет: исследование не дало подтверждённых проблем. Деньги на сценарии и озвучку не тратились.');
+      await this.send('⚠️ Тем для производства нет: резерв исчерпан, а пополнить его не удалось. Деньги на сценарии и озвучку не тратились.');
       return;
     }
     const { slots, debt } = allocateSlots(kb.strategy, sel.chosen.length);
-    const chosen = sel.chosen.map((c, i) => ({ c, slot: slots[i]! }));
-    await this.d.kb.update((k) => {
-      k.strategy.allocDebt = debt;
-      for (const { c, slot } of chosen) {
-        const t = k.topics[c.topic.id]!;
-        t.status = 'selected';
-        t.slot = slot;
-        t.runId = r.id;
-        t.updatedAt = this.now().toISOString();
-      }
-    });
+    const selected = await this.prepare(r.id, sel.chosen.map((c, i) => ({ c, slot: slots[i]! })), debt);
     await this.advanceTo(r.id, 'select', 'scripts', (x) => {
-      x.selected = chosen.map(({ c, slot }) => ({ topicId: c.topic.id, problemId: c.topic.problemId!, category: c.topic.category, slot, title: c.topic.title }));
+      x.selected = selected;
       x.limitations.push(...sel.notes);
     });
+  }
+
+  /**
+   * Подготовка выбранных тем к сценариям: для тем резерва создаётся «проблема» редакции (на ней строится запрос
+   * сценаристу; скрыта из ручных пулов), следующий неиспользованный угол помечается «запланирован».
+   */
+  private async prepare(runId: string, chosen: { c: Candidate; slot: Slot }[], debt?: Record<Slot, number>): Promise<AutopilotRun['selected']> {
+    const problemIds = await this.d.store.tx((s) => {
+      const out = new Map<string, string>();
+      for (const { c } of chosen) {
+        const t = c.topic;
+        if (!isReserve(t)) {
+          out.set(t.id, t.problemId!);
+          continue;
+        }
+        const have = t.problemId ? ed(s).problems[t.problemId] : undefined;
+        if (have) {
+          out.set(t.id, have.id);
+          continue;
+        }
+        const x = ed(s);
+        x.seq += 1;
+        const id = `pr${x.seq}`;
+        x.problems[id] = {
+          id,
+          title: t.title,
+          description: `${t.situation ?? ''} Практический вывод: ${t.takeaway ?? ''}`.trim(),
+          audience: t.audience,
+          sources: [],
+          evidence: `Гипотетическая рабочая ситуация (не исследование и не новость): ${t.situation ?? ''}`.slice(0, 300),
+          trigger: t.pillar ? PILLAR_LABEL_RU[t.pillar] : 'рабочая ситуация',
+          humorPotential: 3,
+          productLink: t.productLink,
+          score: t.potential,
+          week: zoned(this.now(), this.env.EDITORIAL_TIMEZONE).date,
+          fingerprint: t.title.toLowerCase().slice(0, 60),
+          status: 'used',
+          origin: 'reserve',
+          createdAt: this.now().toISOString(),
+        };
+        out.set(t.id, id);
+      }
+      return out;
+    });
+    const angles = new Map<string, AngleId | undefined>();
+    await this.d.kb.update((k) => {
+      if (debt) k.strategy.allocDebt = debt;
+      const at = this.now().toISOString();
+      for (const { c, slot } of chosen) {
+        const t = k.topics[c.topic.id]!;
+        t.problemId = problemIds.get(t.id);
+        t.slot = slot;
+        t.runId = runId;
+        const ang = isReserve(t) ? nextAngle(t) : undefined;
+        angles.set(t.id, ang?.id);
+        if (isReserve(t) && ang) planAngle(k, t.id, ang.id, runId, at);
+        else {
+          t.status = 'selected';
+          t.updatedAt = at;
+        }
+      }
+    });
+    return chosen.map(({ c, slot }) => ({ topicId: c.topic.id, problemId: problemIds.get(c.topic.id)!, category: c.topic.category, slot, title: c.topic.title, origin: c.topic.origin ?? ('news' as const), ...(angles.get(c.topic.id) ? { angle: angles.get(c.topic.id) } : {}) }));
   }
 
   // ------------------------------------------------------------ этап 4: сценарии
@@ -776,11 +1004,9 @@ export class AutopilotController {
       const have = scriptedProblems();
       const pending = cur.selected.filter((s) => !have.has(s.problemId) && !cur.failedProblems?.includes(s.problemId));
       if (!pending.length) break;
-      const items: PlanItem[] = pending.map((s) => {
-        const t = kb.topics[s.topicId]!;
-        return { problemId: s.problemId, angle: 'main' as const, directive: `${slotDirective(s.slot, strategy, t)}${t.hook ? ` Предполагаемый хук редактора (гипотеза, можно улучшить): «${t.hook}».` : ''}` };
-      });
-      const batch = Math.max(1, this.env.LIBRARY_BATCH);
+      const knowledge = this.knowledge().cards;
+      const items: PlanItem[] = pending.map((s) => ({ problemId: s.problemId, angle: 'main' as const, directive: this.directiveFor(s, kb.topics[s.topicId]!, strategy, knowledge) }));
+      const batch = Math.max(1, this.env.AUTOPILOT_SCRIPT_BATCH);
       for (let i = 0; i < items.length; i += batch) {
         const chunk = items.slice(i, i + batch);
         const est = batchCostEstimate(genEnv, chunk.length);
@@ -805,8 +1031,17 @@ export class AutopilotController {
           }
           throw e;
         }
+        const outcomes: { sel: AutopilotRun['selected'][number]; scriptId?: string; reject?: string; hard?: boolean }[] = [];
+        const trusted = cachedUrls(this.d.kb.read());
         await this.d.store.tx((s) => {
           const x = ed(s);
+          // все выпущенные ранее сценарии: смысловой повтор определяется по тексту рассказчика, а не по заголовку
+          const known = Object.values(x.scripts)
+            .filter((q) => !q.demo && q.status !== 'invalid' && q.status !== 'rejected')
+            .map((q) => {
+              const v = q.versions.at(-1)!;
+              return { id: q.id, text: v.expertPlan ? planText(v.expertPlan) : `${v.storyboard.title}. ${v.storyboard.hook}` };
+            });
           res.results.forEach((rr, k) => {
             const sel = ap(s).runs[r.id]!.selected.find((q) => q.problemId === rr.item.problemId)!;
             if (!rr.storyboard) {
@@ -814,7 +1049,21 @@ export class AutopilotController {
               const fp = (run.failedProblems ??= []);
               fp.push(rr.item.problemId);
               run.log.push(`сценарий для «${sel.title.slice(0, 40)}» отклонён проверкой: ${rr.errors.slice(0, 1).join('; ').slice(0, 120)}`);
+              outcomes.push({ sel, reject: rr.errors[0] ?? 'не прошёл проверку' });
               return;
+            }
+            // редакторские ворота: хук, проблема, объяснение, практика, 45–60 с, честность, смысловой повтор
+            if (rr.plan) {
+              const topicSources = (this.d.kb.read().topics[sel.topicId]?.sources ?? []).map((q) => q.url);
+              const q = scriptQuality(rr.plan, { sourcedUrls: [...trusted, ...topicSources], existing: known });
+              if (q.length) {
+                const run = ap(s).runs[r.id]!;
+                (run.failedProblems ??= []).push(rr.item.problemId);
+                run.log.push(`сценарий «${sel.title.slice(0, 40)}» не прошёл редакторские ворота: ${q[0]!.slice(0, 110)}`);
+                outcomes.push({ sel, reject: q[0], hard: /повторяет по смыслу/.test(q[0]!) });
+                return;
+              }
+              known.push({ id: ids[k]!, text: planText(rr.plan) });
             }
             const id = ids[k]!;
             const val = revalidate(genEnv, rr, id, 1);
@@ -841,7 +1090,18 @@ export class AutopilotController {
             const run = ap(s).runs[r.id]!;
             run.scriptIds.push(id);
             run.items[proj.id] = { projectId: proj.id, topicId: sel.topicId, title: proj.title, category: sel.category, slot: sel.slot, reworks: 0, state: 'queued' };
+            outcomes.push({ sel, scriptId: id });
           });
+        });
+        // история резерва: угол использован (с номером сценария) или возвращён / отклонён (с причиной)
+        const at = this.now().toISOString();
+        await this.d.kb.update((k) => {
+          for (const o of outcomes) {
+            const t = k.topics[o.sel.topicId];
+            if (!t || !isReserve(t) || !o.sel.angle) continue;
+            if (o.scriptId) markUsed(k, t.id, o.sel.angle, o.scriptId, r.id, at);
+            else releaseAngle(k, t.id, o.sel.angle, r.id, at, o.hard ? { reason: o.reject ?? 'повтор' } : false);
+          }
         });
         await this.flight(r.id, undefined);
         await this.live(r.id, false);
@@ -867,6 +1127,7 @@ export class AutopilotController {
         x.limitations.push(...limits);
         delete x.inFlight;
       });
+      await this.releasePlanned(r.id);
       await this.live(r.id, false);
       await this.send(`⚠️ Цикл ${r.id}: ни один сценарий не прошёл проверку. Озвучка не запускалась.`);
       return;
@@ -874,7 +1135,7 @@ export class AutopilotController {
     await this.advanceTo(r.id, 'scripts', 'produce', (x) => void x.limitations.push(...limits));
   }
 
-  /** Запасные темы вместо отклонённых сценариев. */
+  /** Запасные темы вместо отклонённых сценариев (из резерва и инфоповодов). */
   private async reserveTopics(runId: string, n: number): Promise<number> {
     const kb = this.d.kb.read();
     const st = this.snap();
@@ -882,19 +1143,34 @@ export class AutopilotController {
     const taken = new Set(run.selected.map((s) => s.topicId));
     const used = new Set(Object.values(st.editorial?.scripts ?? {}).filter((s) => !s.demo && s.status !== 'invalid' && s.status !== 'rejected').map((s) => s.problemId));
     const pool: Candidate[] = Object.values(kb.topics)
-      .filter((t) => t.status === 'candidate' && !taken.has(t.id) && t.problemId && st.editorial?.problems[t.problemId]?.status === 'new' && !used.has(t.problemId))
-      .map((t) => ({ topic: t, problemScore: st.editorial!.problems[t.problemId!]!.score }));
+      .filter((t) => t.status === 'candidate' && !taken.has(t.id))
+      .flatMap((t): Candidate[] => {
+        if (isReserve(t)) return nextAngle(t) ? [{ topic: t, problemScore: t.potential }] : [];
+        const pr = t.problemId ? st.editorial?.problems[t.problemId] : undefined;
+        return pr && pr.status === 'new' && !used.has(pr.id) ? [{ topic: t, problemScore: pr.score }] : [];
+      });
     const sel = selectTopics(pool, n, kb.strategy, []);
     if (!sel.chosen.length) return 0;
-    await this.d.kb.update((k) => {
-      for (const c of sel.chosen) {
-        k.topics[c.topic.id]!.status = 'selected';
-        k.topics[c.topic.id]!.slot = 'proven';
-        k.topics[c.topic.id]!.runId = runId;
-      }
-    });
-    await this.setRun(runId, (x) => void x.selected.push(...sel.chosen.map((c) => ({ topicId: c.topic.id, problemId: c.topic.problemId!, category: c.topic.category, slot: 'proven' as Slot, title: c.topic.title }))));
+    const selected = await this.prepare(runId, sel.chosen.map((c) => ({ c, slot: 'proven' as Slot })));
+    await this.setRun(runId, (x) => void x.selected.push(...selected));
     return sel.chosen.length;
+  }
+
+  /**
+   * Указание сценаристу для темы: слот 70/20/10, угол (какой именно смысл раскрыть), краткие идеи из знаний AI Career
+   * и правила честности. Одна проблема — разные сценарии за счёт разных углов.
+   */
+  private directiveFor(sel: AutopilotRun['selected'][number], t: KbTopic, strategy: KbFile['strategy'], cards: ReturnType<typeof loadKnowledge>['cards']): string {
+    const parts: string[] = [slotDirective(sel.slot, strategy, t)];
+    if (sel.angle) parts.push(`Угол «${ANGLES[sel.angle].label}»: ${ANGLES[sel.angle].brief}`);
+    if (isReserve(t)) {
+      const picked = [...(t.knowledgeRefs ?? []).map((id) => cards.find((c) => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c), ...selectCards(cards, { pillar: t.pillar, keywords: t.title.split(/\s+/).filter((w) => w.length > 4), n: 2 })].slice(0, 3);
+      if (picked.length) parts.push(`Опорные идеи Геннадия (используй приёмы и ошибки, не пересказывай и не называй источник): ${cardsDigest(picked).join(' | ').slice(0, 520)}`);
+      parts.push('Ситуация гипотетическая: подай её как «допустим» или «представь», без выдуманных исследований, статистики, процентов, новостей и цитат; цифры в примере — условные.');
+    }
+    parts.push('Обязательно: сильный хук в первые 3 секунды (до 16 слов), конкретная проблема, объяснение причины, практическое решение в 2–3 шага, призыв. Ролик 45–60 секунд.');
+    if (t.hook && !isReserve(t)) parts.push(`Предполагаемый хук редактора (гипотеза, можно улучшить): «${t.hook}».`);
+    return parts.join(' ').slice(0, 1700);
   }
 
   private traitsOf(ep: EpisodeT, hookLine: string, topic: KbTopic, slot: Slot, strategyVersion: number): VideoTraits {
@@ -1064,16 +1340,26 @@ export class AutopilotController {
       for (const it of items) {
         const p = st.projects[it.projectId];
         const t = kb.topics[it.topicId];
-        if (t) {
+        // тема резерва получает статус при выпуске сценария (угол «использован»), здесь — только инфоповоды
+        if (t && !isReserve(t)) {
           t.status = 'produced';
           t.updatedAt = this.now().toISOString();
         }
         if (p?.autopilot) kb.videos[p.id] = { projectId: p.id, runId: r.id, topicId: it.topicId, traits: { ...p.autopilot.traits, durationSec: p.video?.durationSec ? Math.round(p.video.durationSec * 10) / 10 : p.autopilot.traits.durationSec }, stats: kb.videos[p.id]?.stats ?? {} };
       }
     });
+    await this.releasePlanned(r.id);
+    // резерв пополняется сразу после расхода, чтобы между циклами не оставаться на дне (сбой не фатален)
+    let refillNote: string | undefined;
+    try {
+      refillNote = await this.refillIfNeeded(this.snap().autopilot!.runs[r.id]!, false);
+    } catch (e) {
+      refillNote = `резерв не пополнен: ${redact(String((e as Error).message)).slice(0, 100)}`;
+    }
     await this.setRun(r.id, (x) => {
       x.status = 'done';
       x.finishedAt = this.now().toISOString();
+      if (refillNote) x.log.push(refillNote);
     });
     const ready = items.filter((i) => i.state === 'ready').length;
     const blocked = items.filter((i) => i.state === 'blocked').length;
@@ -1175,6 +1461,26 @@ export class AutopilotController {
       `<b>База знаний</b>: тем ${Object.keys(kb.topics).length}, срезов анализа конкурентов ${Object.keys(kb.snapshots).length}, роликов с характеристиками ${Object.keys(kb.videos).length}.`,
     ].join('\n');
     await this.send(`🧭 Стратегия v${s.version}: 70/20/10, первоначальная${kb.strategyHistory.length ? ` (изменений ${kb.strategyHistory.length})` : ''}. Тем в базе: ${Object.keys(kb.topics).length}.`, [[await this.d.store.detailsButton(det)]]);
+  }
+
+  private async showReserve(): Promise<void> {
+    const kb = this.d.kb.read();
+    const st = reserveStats(kb);
+    const know = this.knowledge();
+    const hist = (kb.reserveHistory ?? []).slice(-10).reverse();
+    const label = { created: 'создана', planned: 'запланирована', used: 'использована', released: 'возвращена', rejected: 'отклонена', angle_rejected: 'угол отклонён' } as const;
+    const det = [
+      '<b>📚 Резерв тем</b>',
+      `Всего ${st.total}: неиспользованных ${st.unused}, запланировано ${st.planned}, использовано ${st.used}, отклонено ${st.rejected}.`,
+      `Пополнение автоматически, когда неиспользованных меньше ${this.env.RESERVE_MIN_UNUSED} (до ${this.env.RESERVE_REFILL_TARGET}).`,
+      `Неиспользованные по столпам: ${(Object.keys(st.byPillar) as Pillar[]).map((p) => `${PILLAR_LABEL_RU[p]} ${st.byPillar[p]}`).join('; ')}.`,
+      `Знания: материалов AI Career ${know.fromAiCareer}${know.fromAiCareer ? '' : ' (каталог не загружен — используются встроенные принципы)'}, всего карточек ${know.cards.length}.`,
+      `Новости (Tavily): ${kb.news?.lastRunAt ? `обновлены ${kb.news.lastRunAt.slice(0, 10)}, в кеше ${kb.news.items.length}` : 'ещё не собирались'}; раз в ${this.env.NEWS_EVERY_DAYS} дн.`,
+      '',
+      hist.length ? '<b>История</b>' : 'Истории пока нет.',
+      ...hist.map((h) => `${h.at.slice(0, 10)} · ${label[h.event]} · ${esc(kb.topics[h.topicId]?.title.slice(0, 50) ?? h.note ?? h.topicId)}${h.angle ? ` · ${ANGLES[h.angle].label}` : ''}`),
+    ].join('\n');
+    await this.send(`📚 Резерв: неиспользованных ${st.unused} из ${st.total}${st.unused < this.env.RESERVE_MIN_UNUSED ? ' — пополнится в следующем цикле' : ''}. Использовано ${st.used}, отклонено ${st.rejected}.`, [[await this.d.store.detailsButton(det)]]);
   }
 
   private async showStats(): Promise<void> {

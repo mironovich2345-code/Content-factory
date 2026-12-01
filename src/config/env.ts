@@ -228,6 +228,8 @@ export const EnvSchema = z.object({
    * проекта не найден, поэтому адрес, путь и ключ задаются настройками; ответ приводится к единому виду (см. src/autopilot/trendsee.ts).
    * Цена запроса неизвестна → TRENDSEE_PRICE_RUB_PER_REQUEST не задан → платный запрос не выполняется (неизвестное ≠ 0).
    */
+  /** Trendsee — дополнительный модуль, ВЫКЛЮЧЕН по умолчанию: без TRENDSEE_ENABLED=true не вызывается ни при каких настройках. */
+  TRENDSEE_ENABLED: boolFlag,
   TRENDSEE_API_URL: optionalSecret,
   TRENDSEE_API_KEY: optionalSecret,
   TRENDSEE_VIDEOS_PATH: str('/videos'),
@@ -246,6 +248,23 @@ export const EnvSchema = z.object({
     .optional()
     .transform((v) => v?.trim().toLowerCase() !== 'false'),
   AUTOPILOT_MIN_SAMPLE: num(5),
+  /**
+   * CF-05.1: самостоятельный генератор. Резерв тем пополняется, когда неиспользованных меньше RESERVE_MIN_UNUSED,
+   * до RESERVE_REFILL_TARGET пачками по RESERVE_REFILL_BATCH. Новости (Tavily) — раз в NEWS_EVERY_DAYS дней, по
+   * NEWS_QUERIES_PER_RUN запросов, результаты кешируются. Сценарии пишутся пачками по AUTOPILOT_SCRIPT_BATCH.
+   * Тема с неиспользованными углами возвращается в оборот через REUSE_COOLDOWN_DAYS дней.
+   * AI_CAREER_DIR — каталог на Volume с материалами AI Career (JSON); пусто — $CF_DATA_DIR/knowledge/ai-career.
+   * AUTOPILOT_SCHEDULE_TIME (ЧЧ:ММ, МСК) — присылать предложение цикла в это время каждый день (одним нажатием; пусто — выкл.).
+   */
+  RESERVE_MIN_UNUSED: num(10),
+  RESERVE_REFILL_TARGET: num(30),
+  RESERVE_REFILL_BATCH: num(25),
+  NEWS_EVERY_DAYS: num(3),
+  NEWS_QUERIES_PER_RUN: num(3),
+  AUTOPILOT_SCRIPT_BATCH: num(4),
+  REUSE_COOLDOWN_DAYS: num(14),
+  AI_CAREER_DIR: optionalSecret,
+  AUTOPILOT_SCHEDULE_TIME: str(''),
   GENNADY_LOOK: z.enum(['classic', 'chibi', 'expressive', 'caricature']).default('chibi'),
   EDITORIAL_AGENDA_SHARE: z.coerce.number().min(0).max(1).default(0.25),
   LIBRARY_TARGET: num(28),
