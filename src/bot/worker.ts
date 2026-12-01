@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { Env } from '../config/env.js';
@@ -263,6 +263,8 @@ export class RenderWorker {
 
     let outcome!: RenderOutcome;
     let produced: ProduceResult | undefined;
+    // отдельно от каталога сегментов: рендер удаляет свой каталог после склейки
+    const audioWorkDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-audio`);
     try {
       this.log(`${j.jobId} старт ${j.voiced ? 'производства со звуком' : 'рендера'} → ${path.basename(out)}`);
       if (j.voiced) {
@@ -272,8 +274,7 @@ export class RenderWorker {
           episode: j.episode,
           projectId: j.projectId,
           out,
-          // отдельно от каталога сегментов: рендер удаляет свой каталог после склейки
-          workDir: path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-audio`),
+          workDir: audioWorkDir,
           dataDir: this.d.env.CF_DATA_DIR,
           speechkit: this.d.speechkit,
           budget: {
@@ -297,6 +298,8 @@ export class RenderWorker {
             outcome = await this.d.render({ episode, out: file, platform, workDir, onEvent, signal: this.abort.signal, envelope });
           },
         });
+        // промежуточные файлы (немое видео, дорожки) не копятся на Volume; кеш озвучки лежит отдельно
+        rmSync(audioWorkDir, { recursive: true, force: true });
         view.detail.mix = `${produced.sfx.length} эффектов, ${produced.audio.integratedLufs.toFixed(1)} LUFS, пик ${produced.audio.truePeakDb.toFixed(1)} dB`;
       } else {
         outcome = await this.d.render({ episode: j.episode, out, platform, workDir, onEvent, signal: this.abort.signal });

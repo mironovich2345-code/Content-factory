@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
@@ -290,6 +290,9 @@ describe('бот: производство пакета со звуком', () =
     const edits = s.tg.calls.filter((c) => c.method === 'editMessageText').map((c) => String(c.params.text));
     expect(edits.some((t) => /Озвучка — \d+\/\d+ реплик/.test(t))).toBe(true);
     expect(edits.some((t) => /Звук и монтаж — \d+ эффектов, -1\d\.\d LUFS/.test(t))).toBe(true);
+    // промежуточные файлы звука не остаются на Volume
+    const work = path.join(s.store.dir, 'work');
+    expect(existsSync(work) ? readdirSync(work).filter((x) => x.endsWith('-audio')) : []).toEqual([]);
   }, 180_000);
 
   it('повтор после сбоя: со звуком, остаток суммы, озвученные реплики из кеша бесплатно', async () => {
