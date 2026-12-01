@@ -38,6 +38,8 @@ export const ActorKey = z.object({
   mark: z.enum(['!', '?', '!?', '...', 'anger', 'idea', 'zzz', 'none']).optional(),
   /** Реакция «пружинкой» (сжатие-растяжение) в момент t. */
   pop: z.boolean().optional(),
+  /** Наклон персонажа вокруг ступней, ° (лежит в кровати, отшатывается). */
+  rotate: z.number().min(-95).max(95).optional(),
 });
 
 export const Effect = z.object({
@@ -78,6 +80,10 @@ export const PropItem = z.object({
       progressStart: t.optional(),
       progressEnd: t.optional(),
       alertAt: t.optional(),
+      /** Моменты вибрации (предмет вздрагивает 0,5 с): телефон, будильник. */
+      vibrate: z.array(t).max(12).optional(),
+      /** Включён ли свет/экран (лампа, ноутбук, телефон ночью). */
+      lit: z.boolean().optional(),
     })
     .default({}),
 });
@@ -121,6 +127,38 @@ export const CameraKey = z.object({
   rotate: z.number().min(-12).max(12).default(0),
 });
 
+/** Элемент на экране вставки: сообщение, срочное сообщение, будильник, режим «Не беспокоить», строка набора. */
+export const ScreenItem = z.object({
+  t,
+  kind: z.enum(['msg', 'urgent', 'alarm', 'dnd', 'typing']).default('msg'),
+  from: z.string().max(24).optional(),
+  text: z.string().min(1).max(90),
+});
+
+/** Вставка экрана от первого лица: смартфон в лапах героя или ноутбук. Время — от начала сцены. */
+export const ScreenInsert = z.object({
+  kind: z.enum(['phone', 'laptop']),
+  t,
+  d: z.number().positive().max(15),
+  header: z.string().max(24).optional(),
+  theme: z.enum(['day', 'night']).default('night'),
+  vibrate: z.array(t).max(12).optional(),
+  items: z.array(ScreenItem).min(1).max(10),
+});
+
+/** Свет сцены: день, поздний вечер (офис после работы), ночь (спальня), утро. */
+export const LIGHTING = ['day', 'evening', 'night', 'morning'] as const;
+
+/** Пятно света (экран телефона ночью, настольная лампа) — поверх затемнения. */
+export const Glow = z.object({
+  x: xy,
+  y: yy,
+  r: z.number().min(40).max(900).default(260),
+  t: t.default(0),
+  d: z.number().positive().optional(),
+  strength: z.number().min(0).max(1).default(0.7),
+});
+
 export const Scene = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   duration: z.number().min(0.5).max(20),
@@ -135,6 +173,9 @@ export const Scene = z.object({
   transitionIn: z.enum(['cut', 'fade', 'wipe', 'zoom']).default('cut'),
   /** Позиция субтитров: снизу (над интерфейсом площадки) или сверху (для сцен со столом). */
   subtitlePosition: z.enum(['bottom', 'top']).default('bottom'),
+  lighting: z.enum(LIGHTING).default('day'),
+  glows: z.array(Glow).default([]),
+  screens: z.array(ScreenInsert).default([]),
 });
 
 export const CtaPlatformOverride = z.object({
@@ -151,6 +192,11 @@ export const Cta = z.object({
   product: z.string().default('ai-career'),
   /** Длительность финальной карточки, с. */
   duration: z.number().min(1).max(8).default(4),
+  /**
+   * Вид финала: overlay — последний кадр сцены замирает, поверх — компактная плашка (по умолчанию, финалы разные);
+   * card — отдельная карточка на абстрактном фоне (прежний вариант).
+   */
+  layout: z.enum(['overlay', 'card']).default('overlay'),
   overrides: z.partialRecord(z.enum(['instagram', 'youtube', 'telegram']), CtaPlatformOverride).default({}),
 });
 
@@ -192,6 +238,9 @@ export const Episode = z
       for (const l of s.lines) {
         if (!cast.has(l.actor)) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'lines'], message: `реплика неизвестного актёра ${l.actor}` });
         if (l.t + l.d > s.duration + 0.01) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'lines'], message: `реплика «${l.text.slice(0, 20)}…» выходит за длительность сцены` });
+      }
+      for (const sc of s.screens) {
+        if (sc.t + sc.d > s.duration + 0.01) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'screens'], message: 'вставка экрана выходит за длительность сцены' });
       }
       for (const a of s.actors) for (const k of a.track) if (k.t > s.duration) ctx.addIssue({ code: 'custom', path: ['scenes', i, 'actors'], message: `ключ ${a.ref} t=${k.t} позже конца сцены` });
     });

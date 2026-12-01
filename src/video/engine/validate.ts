@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { CHARACTERS } from '../characters/specs.js';
-import { subtitleLines, SUBTITLE } from './EpisodeVideo.js';
+import { subtitleLines, subtitlePlacement, SUBTITLE } from './EpisodeVideo.js';
 import { episodeDurationSec, Episode, type EpisodeT } from './schema.js';
 import { SAFE } from '../style/tokens.js';
 import { layoutCaption, layoutCounter } from './layout.js';
@@ -60,7 +60,12 @@ export function checkEpisode(data: unknown): EpisodeCheck {
   if (!visibleEarly) errors.push(`Геннадий не появляется в кадре в первые ${within} с`);
   // Цена продукта в роликах не указывается
   const texts = [
-    ...ep.scenes.flatMap((s) => [...s.lines.map((l) => l.text), ...s.captions.map((c) => c.text), ...s.props.map((p) => p.params.text ?? '')]),
+    ...ep.scenes.flatMap((s) => [
+      ...s.lines.map((l) => l.text),
+      ...s.captions.map((c) => c.text),
+      ...s.props.map((p) => p.params.text ?? ''),
+      ...s.screens.flatMap((sc) => [sc.header ?? '', ...sc.items.flatMap((i) => [i.text, i.from ?? ''])]),
+    ]),
     ...Object.values(ep.cta.overrides).map((o) => o?.text ?? ''),
   ];
   // Символы вне встроенного шрифта рисуются системным шрифтом — вид зависит от сервера
@@ -77,6 +82,7 @@ export function checkEpisode(data: unknown): EpisodeCheck {
       const lines = subtitleLines(l.text);
       if (lines.length > SUBTITLE.maxLines) errors.push(`${s.id}: субтитр «${l.text.slice(0, 24)}…» занимает ${lines.length} строк (максимум ${SUBTITLE.maxLines})`);
       if (lines.some((x) => [...x].length > SUBTITLE.maxChars + 4)) errors.push(`${s.id}: слишком длинное слово в субтитре «${l.text.slice(0, 24)}…»`);
+      if (subtitlePlacement(ep, s, l).covers) errors.push(`${s.id}: субтитр «${l.text.slice(0, 24)}…» закрывает лицо персонажа и снизу, и сверху — измените кадр`);
       const cps = [...l.text].length / l.d;
       if (cps > MAX_CPS) warnings.push(`${s.id}: реплика читается быстро (${cps.toFixed(1)} симв./с > ${MAX_CPS})`);
     }

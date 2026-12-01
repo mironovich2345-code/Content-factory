@@ -8,7 +8,7 @@ import { PALETTE as P, STROKE } from '../style/tokens.js';
 const line = { stroke: P.ink, strokeWidth: STROKE.main, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
 const thin = { stroke: P.ink, strokeWidth: STROKE.thin, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
 
-export const PROP_TYPES = ['laptop', 'phone', 'desk', 'chair', 'documents', 'money', 'chart', 'crm', 'message', 'clock', 'coffee', 'whiteboard'] as const;
+export const PROP_TYPES = ['laptop', 'phone', 'desk', 'chair', 'documents', 'money', 'chart', 'crm', 'message', 'clock', 'coffee', 'whiteboard', 'bed', 'blanket', 'nightstand', 'nightLamp', 'digitalClock', 'pillow'] as const;
 export type PropType = (typeof PROP_TYPES)[number];
 
 export const PROP_LABEL_RU: Record<PropType, string> = {
@@ -24,6 +24,12 @@ export const PROP_LABEL_RU: Record<PropType, string> = {
   clock: 'часы',
   coffee: 'чашка кофе',
   whiteboard: 'доска для презентаций',
+  bed: 'кровать',
+  blanket: 'одеяло',
+  nightstand: 'прикроватная тумбочка',
+  nightLamp: 'ночник',
+  digitalClock: 'электронные часы',
+  pillow: 'подушка',
 };
 
 export interface PropParams {
@@ -37,6 +43,8 @@ export interface PropParams {
   alert?: boolean;
   /** Время, с (для мелкой анимации: пар над кофе, мигание). */
   t?: number;
+  /** Включён (лампа, экран телефона ночью). */
+  lit?: boolean;
 }
 
 function Laptop({ alert, t = 0, text }: PropParams) {
@@ -68,15 +76,90 @@ function Laptop({ alert, t = 0, text }: PropParams) {
   );
 }
 
-function Phone({ alert }: PropParams) {
+function Phone({ alert, lit, text }: PropParams) {
   return (
     <g>
+      {lit && <ellipse cx={0} cy={-100} rx={190} ry={170} fill={P.creamLight} opacity={0.22} />}
       <rect x={-50} y={-200} width={100} height={200} rx={18} fill={P.ink} />
       <rect x={-40} y={-186} width={80} height={170} rx={10} fill={alert ? P.red : P.creamLight} />
       <rect x={-28} y={-166} width={56} height={10} rx={5} fill={alert ? P.creamLight : P.red} />
       {[0, 1, 2].map((i) => (
         <rect key={i} x={-28} y={-140 + i * 22} width={48 - i * 8} height={8} rx={4} fill={alert ? P.redSoft : P.grey300} />
       ))}
+      {text && (
+        <text x={0} y={-40} textAnchor="middle" fontSize={22} fontWeight={800} fontFamily="Montserrat" fill={alert ? P.creamLight : P.ink}>
+          {text}
+        </text>
+      )}
+    </g>
+  );
+}
+
+// ---- спальня (GENNADY VISUAL 2.0)
+
+function Bed(_p: PropParams) {
+  // начало координат — центр основания; ширина 900, матрас на высоте ~260
+  return (
+    <g>
+      {/* изголовье справа: голова героя — к тумбочке с телефоном */}
+      <rect x={410} y={-600} width={60} height={600} rx={16} fill={P.suitLight} {...line} />
+      <rect x={200} y={-600} width={270} height={320} rx={40} fill={P.grey900} {...line} />
+      <rect x={-440} y={-300} width={900} height={170} rx={30} fill={P.creamLight} {...line} />
+      <rect x={-440} y={-140} width={900} height={90} rx={12} fill={P.grey700} {...line} />
+      <rect x={-430} y={-50} width={30} height={50} fill={P.suitLight} {...thin} />
+      <rect x={420} y={-50} width={30} height={50} fill={P.suitLight} {...thin} />
+    </g>
+  );
+}
+
+function Pillow(_p: PropParams) {
+  return <path d="M -150 -10 Q -170 -110 -120 -120 L 120 -126 Q 168 -116 150 -10 Q 0 10 -150 -10 Z" fill={P.creamLight} {...line} />;
+}
+
+function Blanket({ t = 0 }: PropParams) {
+  // одеяло «дышит»; закрывает тело спящего/сидящего героя ниже груди — тело не выглядит обрезанным
+  const b = Math.sin(t * 1.6) * 4;
+  return (
+    <g>
+      <path d={`M -420 -20 L -420 ${-250 - b} Q -300 ${-300 - b} -120 ${-280 - b} Q 120 ${-262 - b} 300 ${-236 - b} Q 440 ${-220 - b} 450 -150 L 450 -20 Z`} fill={P.red} {...line} />
+      <path d={`M -420 ${-236 - b} Q -260 ${-280 - b} -110 ${-262 - b}`} fill="none" stroke={P.redDark} strokeWidth={STROKE.thin} strokeLinecap="round" />
+      <path d={`M -380 -120 Q -100 -170 200 -130 Q 330 -110 420 -120`} fill="none" stroke={P.redDark} strokeWidth={STROKE.thin} strokeLinecap="round" />
+      <rect x={-420} y={-60} width={870} height={40} rx={10} fill={P.redDark} {...thin} />
+    </g>
+  );
+}
+
+function Nightstand(_p: PropParams) {
+  return (
+    <g>
+      <rect x={-130} y={-300} width={260} height={300} rx={14} fill={P.grey700} {...line} />
+      <rect x={-110} y={-260} width={220} height={100} rx={8} fill={P.grey500} {...thin} />
+      <rect x={-110} y={-140} width={220} height={100} rx={8} fill={P.grey500} {...thin} />
+      <rect x={-24} y={-216} width={48} height={12} rx={6} fill={P.ink} />
+      <rect x={-24} y={-96} width={48} height={12} rx={6} fill={P.ink} />
+    </g>
+  );
+}
+
+function NightLamp({ lit = true }: PropParams) {
+  return (
+    <g>
+      {lit && <ellipse cx={0} cy={-200} rx={260} ry={230} fill={P.creamLight} opacity={0.18} />}
+      <rect x={-50} y={-24} width={100} height={24} rx={8} fill={P.ink} />
+      <rect x={-8} y={-130} width={16} height={110} fill={P.ink} />
+      <path d="M -90 -130 L 90 -130 L 60 -260 L -60 -260 Z" fill={lit ? P.creamLight : P.grey400} {...line} />
+    </g>
+  );
+}
+
+function DigitalClock({ text = '23:47', alert, t = 0 }: PropParams) {
+  const blinkOn = !alert || Math.floor(t * 3) % 2 === 0;
+  return (
+    <g>
+      <rect x={-120} y={-110} width={240} height={110} rx={18} fill={P.ink} {...line} />
+      <text x={0} y={-30} textAnchor="middle" fontSize={64} fontWeight={800} fontFamily="Montserrat" fill={alert ? P.red : P.redSoft} opacity={blinkOn ? 1 : 0.25}>
+        {text}
+      </text>
     </g>
   );
 }
@@ -309,5 +392,17 @@ export function Prop({ type, ...params }: PropParams & { type: PropType }) {
       return <Coffee {...params} />;
     case 'whiteboard':
       return <Whiteboard {...params} />;
+    case 'bed':
+      return <Bed {...params} />;
+    case 'blanket':
+      return <Blanket {...params} />;
+    case 'nightstand':
+      return <Nightstand {...params} />;
+    case 'nightLamp':
+      return <NightLamp {...params} />;
+    case 'digitalClock':
+      return <DigitalClock {...params} />;
+    case 'pillow':
+      return <Pillow {...params} />;
   }
 }

@@ -7,7 +7,7 @@ import { PALETTE as P, STROKE } from '../style/tokens.js';
  * Фон приглушён (кремовый/светло-серый), чтобы персонажи и реквизит оставались главными.
  */
 
-export const LOCATIONS = ['cabinet', 'openOffice', 'meetingRoom', 'salesDept', 'bossOffice', 'abstract'] as const;
+export const LOCATIONS = ['cabinet', 'openOffice', 'meetingRoom', 'salesDept', 'bossOffice', 'abstract', 'bedroom', 'homeOffice'] as const;
 export type LocationId = (typeof LOCATIONS)[number];
 
 export const LOCATION_LABEL_RU: Record<LocationId, string> = {
@@ -17,6 +17,8 @@ export const LOCATION_LABEL_RU: Record<LocationId, string> = {
   salesDept: 'отдел продаж',
   bossOffice: 'кабинет руководителя',
   abstract: 'абстрактный фон для объяснений',
+  bedroom: 'спальня',
+  homeOffice: 'рабочее место дома',
 };
 
 export const FLOOR_Y = 1600;
@@ -195,6 +197,55 @@ function Abstract({ t = 0 }: { t?: number }) {
   );
 }
 
+function NightWindow({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
+  // окно спальни: ночное небо, луна, огни дома напротив; шторы по бокам
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={h} fill={P.suitLight} stroke={P.grey700} strokeWidth={10} />
+      <circle cx={x + w * 0.72} cy={y + h * 0.22} r={44} fill={P.creamLight} />
+      <circle cx={x + w * 0.72 + 18} cy={y + h * 0.22 - 10} r={40} fill={P.suitLight} />
+      <rect x={x + 20} y={y + h * 0.55} width={w * 0.36} height={h * 0.45 - 4} fill={P.suit} />
+      <rect x={x + w * 0.5} y={y + h * 0.66} width={w * 0.44} height={h * 0.34 - 4} fill={P.suit} />
+      {[0, 1, 2, 3].map((i) => (
+        <rect key={i} x={x + 44 + (i % 2) * 70} y={y + h * 0.62 + Math.floor(i / 2) * 60} width={34} height={30} fill={i === 1 ? P.redSoft : P.grey700} />
+      ))}
+      <line x1={x + w / 2} y1={y} x2={x + w / 2} y2={y + h} stroke={P.grey700} strokeWidth={8} />
+      <path d={`M ${x - 70} ${y - 40} L ${x + 50} ${y - 40} Q ${x + 30} ${y + h / 2} ${x + 60} ${y + h + 40} L ${x - 70} ${y + h + 40} Z`} fill={P.grey500} />
+      <path d={`M ${x + w + 70} ${y - 40} L ${x + w - 50} ${y - 40} Q ${x + w - 30} ${y + h / 2} ${x + w - 60} ${y + h + 40} L ${x + w + 70} ${y + h + 40} Z`} fill={P.grey500} />
+      <rect x={x - 100} y={y - 60} width={w + 200} height={20} rx={10} fill={P.grey700} />
+    </g>
+  );
+}
+
+function Bedroom() {
+  return (
+    <Room wall={P.creamDark} floor={P.paper}>
+      <NightWindow x={420} y={360} w={460} h={560} />
+      {/* картина над кроватью */}
+      <rect x={20} y={560} width={250} height={190} fill={P.creamLight} stroke={P.grey500} strokeWidth={10} />
+      <path d="M 40 730 L 110 640 L 160 700 L 200 660 L 250 730 Z" fill={P.grey400} />
+      <circle cx={210} cy={610} r={22} fill={P.redSoft} />
+      {/* плинтус и ковёр */}
+      <rect x={-200} y={FLOOR_Y - 18} width={W} height={18} fill={P.grey300} />
+      <ellipse cx={540} cy={FLOOR_Y + 120} rx={520} ry={70} fill={P.creamDark} />
+    </Room>
+  );
+}
+
+function HomeOffice() {
+  return (
+    <Room wall={P.cream} floor={P.paper}>
+      <Window x={600} y={400} w={380} h={500} />
+      <Shelf x={80} y={640} />
+      <rect x={110} y={820} width={200} height={260} fill={P.creamLight} stroke={P.grey400} strokeWidth={8} />
+      {[0, 1, 2, 3].map((i) => (
+        <rect key={i} x={130 + (i % 2) * 90} y={840 + Math.floor(i / 2) * 120} width={70} height={100} fill={i === 0 ? P.redSoft : P.grey200} />
+      ))}
+      <Plant x={1040} />
+    </Room>
+  );
+}
+
 export function Location({ id, t = 0 }: { id: LocationId; t?: number }) {
   switch (id) {
     case 'cabinet':
@@ -209,6 +260,10 @@ export function Location({ id, t = 0 }: { id: LocationId; t?: number }) {
       return <BossOffice />;
     case 'abstract':
       return <Abstract t={t} />;
+    case 'bedroom':
+      return <Bedroom />;
+    case 'homeOffice':
+      return <HomeOffice />;
   }
 }
 
