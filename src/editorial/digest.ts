@@ -1,3 +1,4 @@
+import { AGENDA_LABEL, agendaQuota, isAgendaProblem } from './agenda.js';
 import type { Env } from '../config/env.js';
 import { episodeDurationSec } from '../video/engine/schema.js';
 import { esc } from '../bot/telegram.js';
@@ -15,7 +16,7 @@ export function currentVersion(s: LibraryScript): ScriptVersionE {
 }
 
 /** Подбор N готовых сценариев: прошедшие проверку, разные проблемы, по убыванию перспективности проблемы. */
-export function selectForDigest(ed: EditorialState, size: number, exclude: string[] = [], opts: { demo?: boolean } = {}): string[] {
+export function selectForDigest(ed: EditorialState, size: number, exclude: string[] = [], opts: { demo?: boolean; agendaShare?: number } = {}): string[] {
   const ready = Object.values(ed.scripts)
     .filter((s) => s.status === 'ready' && currentVersion(s).validation.ok && !exclude.includes(s.id) && !!s.demo === !!opts.demo)
     .sort((a, b) => (ed.problems[b.problemId]?.score ?? 0) - (ed.problems[a.problemId]?.score ?? 0) || a.createdAt.localeCompare(b.createdAt));
@@ -29,6 +30,19 @@ export function selectForDigest(ed: EditorialState, size: number, exclude: strin
   }
   // если разных проблем не хватает — добираем дополнительными сценариями
   for (const s of ready) if (out.length < size && !out.includes(s.id)) out.push(s.id);
+  // GENNADY 3.1: в пакете есть место для «Повестки» (если готовые сценарии этого направления есть)
+  const quota = opts.agendaShare ? agendaQuota(size, opts.agendaShare) : 0;
+  const isAg = (id: string) => isAgendaProblem(ed.problems[ed.scripts[id]!.problemId]);
+  const have = out.filter(isAg).length;
+  if (have < quota) {
+    const add = ready.filter((s) => !out.includes(s.id) && isAg(s.id) && !out.some((o) => ed.scripts[o]!.problemId === s.problemId)).slice(0, quota - have);
+    for (const a of add) {
+      // заменяем худший сценарий не из «Повестки»
+      const victim = [...out].reverse().find((o) => !isAg(o));
+      if (!victim) break;
+      out[out.indexOf(victim)] = a.id;
+    }
+  }
   return out;
 }
 
@@ -71,7 +85,8 @@ export function digestText(_env: Env, ed: EditorialState, pkg: DigestPackage, _s
   const rows = pkg.scriptIds.map((id, i) => {
     const v = currentVersion(ed.scripts[id]!);
     const ok = pkg.approvals[id] === v.hash ? '✅ ' : '';
-    return `${i + 1}. ${ok}<b>${esc(cut(v.storyboard.title, 32))}</b> — ${esc(cut(v.storyboard.hook, 70))}`;
+    const ag = isAgendaProblem(ed.problems[ed.scripts[id]!.problemId]) ? '📰 ' : '';
+    return `${i + 1}. ${ok}${ag}<b>${esc(cut(v.storyboard.title, 32))}</b> — ${esc(cut(v.storyboard.hook, 70))}`;
   });
   const all = pkg.scriptIds.every((id) => pkg.approvals[id]);
   return [head, '', ...rows, '', all ? 'Все утверждены.' : 'Утвердите все или по номеру.'].join('\n');
@@ -88,6 +103,7 @@ export function digestDetails(env: Env, ed: EditorialState, pkg: DigestPackage, 
     return [
       `<b>${i + 1}. ${esc(v.storyboard.title)}</b> · ${dur.toFixed(1).replace('.', ',')} с · v${v.v}${appr}`,
       `Тема: ${esc(ed.problems[s.problemId]?.title ?? '—')}`,
+      ...agendaLines(ed.problems[s.problemId]),
       `Хук: ${esc(v.storyboard.hook)}`,
       `Финал: ${esc(v.storyboard.ending)}`,
     ].join('\n');
@@ -142,4 +158,15 @@ export function scriptFullText(env: Env, ed: EditorialState, s: LibraryScript): 
     parts.push(`<b>${pl === 'youtube' ? 'YouTube Shorts' : 'Instagram Reels'}</b>${cta.allowed ? '' : ` (CTA выключен: ${esc(cta.reason ?? '')})`}`, `Заголовок: ${esc(c.title)}`, esc(c.caption), '');
   }
   return parts.join('\n');
+}
+
+/** «Повестка» в подробностях пакета: вид темы, цитата с автором, проверяемый источник, вывод для сотрудника. */
+function agendaLines(p: EditorialState['problems'][string] | undefined): string[] {
+  if (!p?.agenda) return [];
+  const a = p.agenda;
+  return [
+    `📰 Повестка: ${AGENDA_LABEL[a.kind]}${a.quote ? ` — «${esc(a.quote.slice(0, 160))}» (${esc(a.speaker ?? '')})` : ''}`,
+    `Источник: ${p.sources.slice(0, 2).map((x) => esc(x.url)).join(', ')}${a.trustedSource ? '' : ' (подтверждено двумя сайтами)'}`,
+    `Для сотрудника: ${esc(a.employeeAngle)}`,
+  ];
 }

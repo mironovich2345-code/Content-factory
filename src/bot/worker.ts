@@ -312,6 +312,9 @@ export class RenderWorker {
 
     let outcome!: RenderOutcome;
     let produced: ProduceResult | undefined;
+    // GENNADY 3.1: образ Геннадия — только выбранный владельцем; до выбора классический (раскадровка не меняется)
+    const look = this.d.store.snapshot().look?.id;
+    const episode = !j.episode.look && look && look !== 'classic' ? { ...j.episode, look } : j.episode;
     // отдельно от каталога сегментов: рендер удаляет свой каталог после склейки
     const audioWorkDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-audio`);
     try {
@@ -320,7 +323,7 @@ export class RenderWorker {
         if (!this.d.speechkit) throw new Error('озвучка не настроена (SpeechKit)');
         produced = await produceVoiced({
           env: this.d.env,
-          episode: j.episode,
+          episode,
           projectId: j.projectId,
           out,
           workDir: audioWorkDir,
@@ -351,7 +354,7 @@ export class RenderWorker {
         rmSync(audioWorkDir, { recursive: true, force: true });
         view.detail.mix = `${produced.sfx.length} эффектов, ${produced.audio.integratedLufs.toFixed(1)} LUFS, пик ${produced.audio.truePeakDb.toFixed(1)} dB`;
       } else {
-        outcome = await this.d.render({ episode: j.episode, out, platform, workDir, onEvent, signal: this.abort.signal });
+        outcome = await this.d.render({ episode, out, platform, workDir, onEvent, signal: this.abort.signal });
       }
     } catch (e) {
       clearInterval(diag);

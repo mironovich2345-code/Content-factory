@@ -1,3 +1,6 @@
+import path from 'node:path';
+import { PROJECT_ROOT } from '../config/env.js';
+import { GENNADY_LOOKS, LOOK_VARIANTS, type LookId } from '../video/characters/specs.js';
 import type { Env } from '../config/env.js';
 import { isOwner } from '../adapters/telegram.js';
 import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
@@ -121,6 +124,10 @@ export class BotApp {
       await this.d.messenger.send(chat, this.welcome(), menuKeyboard());
       return;
     }
+    if (text === '/look') {
+      await this.sendLooks(chat);
+      return;
+    }
     if (text === '/cancel') {
       const had = await this.d.store.tx((s) => {
         const p = !!s.pending;
@@ -185,6 +192,8 @@ export class BotApp {
       switch (action) {
         case 'scr':
           return await this.onScreen(q, args[0] ?? '');
+        case 'lk':
+          return await this.onLook(q, chat, args);
         case 'dt': {
           // «Подробнее»: технические подробности, сохранённые при отправке короткого сообщения
           await this.d.messenger.answerCallback(q.id);
@@ -503,6 +512,54 @@ export class BotApp {
     return [`Последняя ошибка (${j.id}): ${esc(d.stage)}, кадр ${d.frame}/${d.totalFrames} — ${esc(d.reason)}`];
   }
 
+  /**
+   * GENNADY 3.1: выбор образа Геннадия владельцем. Лист сравнения — картинкой, выбор — кнопками.
+   * Выбор меняет образ только в НОВЫХ роликах; готовые не перерисовываются. До выбора — классический образ.
+   */
+  async sendLooks(chat: number): Promise<void> {
+    const cur = this.d.store.snapshot().look?.id ?? 'classic';
+    const caption = `🐱 Образ Геннадия: три варианта.\nСейчас: ${LOOK_VARIANTS[cur].short}. Выбор — только для новых роликов.`;
+    const kb: InlineKeyboard = [
+      (['chibi', 'expressive', 'caricature'] as const).map((id) => ({ text: `${cur === id ? '✅ ' : ''}${LOOK_VARIANTS[id].letter}`, callback_data: `lk|set|${id}` })),
+      [{ text: cur === 'classic' ? '✅ Оставить текущий' : '↩️ Вернуть классический', callback_data: 'lk|set|classic' }, { text: '🖼 Листы вариантов', callback_data: 'lk|sheets' }],
+      [await this.d.store.detailsButton(lookDetails())],
+    ];
+    const file = path.join(PROJECT_ROOT, 'assets', 'looks', '00-looks-overview.png');
+    if (existsSync(file)) await this.d.messenger.sendFile(chat, { method: 'sendPhoto', field: 'photo', file, caption, markup: { inline_keyboard: kb } });
+    else await this.d.messenger.send(chat, caption, { inline_keyboard: kb });
+  }
+
+  private async onLook(q: TgCallbackQuery, chat: number, args: string[]): Promise<void> {
+    const [op = '', id = ''] = args;
+    if (op === 'sheets') {
+      await this.d.messenger.answerCallback(q.id);
+      for (const [f, c] of [['02-look-chibi', 'А'], ['03-look-expressive', 'Б'], ['04-look-caricature', 'В'], ['10-gags', 'Гиперболы']] as const) {
+        const file = path.join(PROJECT_ROOT, 'assets', 'looks', `${f}.png`);
+        if (existsSync(file)) await this.d.messenger.sendFile(chat, { method: 'sendPhoto', field: 'photo', file, caption: c.length === 1 ? `Вариант ${c}` : c });
+      }
+      return;
+    }
+    if (op !== 'set' || !(GENNADY_LOOKS as readonly string[]).includes(id)) {
+      await this.d.messenger.answerCallback(q.id, 'Неизвестный вариант');
+      return;
+    }
+    const look = id as LookId;
+    const prev = await this.d.store.tx((s) => {
+      const was = s.look?.id ?? 'classic';
+      if (look === 'classic') delete s.look;
+      else s.look = { id: look, at: this.d.store.nowIso() };
+      return was;
+    });
+    this.d.store.event('look.set', { from: prev, to: look });
+    await this.d.messenger.answerCallback(q.id, prev === look ? 'Уже выбран' : 'Сохранено');
+    if (prev === look) return;
+    await this.d.messenger.send(
+      chat,
+      look === 'classic' ? '↩️ Геннадий снова классический — для новых роликов.' : `✅ Выбран образ «${LOOK_VARIANTS[look].short}». Применится к новым роликам; готовые не меняются.`,
+      look === 'classic' ? undefined : { inline_keyboard: [[{ text: '↩️ Вернуть классический', callback_data: 'lk|set|classic' }]] },
+    );
+  }
+
   /** Отправка видео владельцу с кнопками решения. Возвращает file_id Telegram. */
   async sendVideo(chat: number, p: Project, as: 'video' | 'document'): Promise<string | undefined> {
     const vid = p.video!;
@@ -744,4 +801,15 @@ function qcReportText(q: QcSummary | undefined): string {
     /* отчёт повреждён — ниже краткая сводка */
   }
   return `<b>Автопроверка:</b> ${q.verdict}${q.score !== undefined ? `, ${q.score}/100` : ''}; критических ${q.critical}, серьёзных ${q.major}; ${rubs(q.costRub)}\n\n`;
+}
+
+function lookDetails(): string {
+  return [
+    '<b>GENNADY 3.1: варианты образа</b>',
+    'Во всех вариантах сохранены фирменные признаки: серый кот, чёрный костюм, белая рубашка, красный галстук.',
+    ...(['chibi', 'expressive', 'caricature'] as const).map((id) => `<b>${LOOK_VARIANTS[id].letter}. ${esc(LOOK_VARIANTS[id].title)}</b> — ${esc(LOOK_VARIANTS[id].idea)}`),
+    '',
+    'Выбор применяется только к новым роликам (производство после выбора). Уже готовые и утверждённые видео не перерисовываются. Вернуть классический образ можно в любой момент.',
+    'Экспертный формат, озвучка, бюджет и интерфейс не меняются. Команда: /look',
+  ].join('\n');
 }

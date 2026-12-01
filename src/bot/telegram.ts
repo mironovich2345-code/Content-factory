@@ -56,8 +56,8 @@ export interface TgUpdate {
 }
 
 export interface FileUpload {
-  method: 'sendVideo' | 'sendDocument';
-  field: 'video' | 'document';
+  method: 'sendVideo' | 'sendDocument' | 'sendPhoto';
+  field: 'video' | 'document' | 'photo';
   file: string;
   params: Record<string, unknown>;
 }
@@ -105,7 +105,7 @@ export class HttpTelegramTransport implements TgTransport {
    */
   async upload(req: FileUpload): Promise<TgMessage> {
     const bytes = statSync(req.file).size;
-    const type = req.field === 'video' ? 'video/mp4' : 'application/octet-stream';
+    const type = req.field === 'video' ? 'video/mp4' : req.field === 'photo' ? 'image/png' : 'application/octet-stream';
     const body = multipartStream(req.params, req.field, req.file, path.basename(req.file), type, bytes);
     const timeoutMs = this.env.TELEGRAM_UPLOAD_TIMEOUT_MS;
     const controller = new AbortController();

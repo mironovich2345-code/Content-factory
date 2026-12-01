@@ -1,7 +1,9 @@
 import type React from 'react';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Character, type MotionState, STILL } from '../characters/Character.js';
-import { CHARACTER_IDS, CHARACTERS } from '../characters/specs.js';
+import { CHARACTER_IDS, CHARACTERS, GENNADY_LOOKS, type LookId } from '../characters/specs.js';
+import { LookSheet, LooksOverview } from './LookSheets.js';
+import { GagSheet } from './GagSheet.js';
 import { Location, LOCATION_LABEL_RU, LOCATIONS } from '../locations/Locations.js';
 import { Prop, PROP_LABEL_RU, PROP_TYPES } from '../props/Props.js';
 import { EMOTION_LABEL_RU, EMOTION_PARAMS, EMOTIONS } from '../rig/emotions.js';
@@ -12,7 +14,7 @@ import { FONT_FAMILY, PALETTE as P } from '../style/tokens.js';
 
 /** Листы для Character Gallery (визуальная приёмка). Все — из тех же компонентов, что и мультфильм. */
 
-export type SheetMode = 'emotions' | 'poses' | 'cast' | 'locations' | 'props' | 'motions';
+export type SheetMode = 'emotions' | 'poses' | 'cast' | 'locations' | 'props' | 'motions' | 'look' | 'looks' | 'gags';
 
 export interface SheetProps {
   mode: SheetMode;
@@ -46,12 +48,15 @@ function Grid({ title, cells, cols, cellH, render }: { title: string; cells: str
   );
 }
 
-export function Sheet({ mode, character = 'gennady' }: SheetProps) {
+export function Sheet({ mode, character = 'gennady', ...rest }: SheetProps) {
   ensureFonts();
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = frame / fps;
   const spec = CHARACTERS[character] ?? CHARACTERS.gennady!;
+  if (mode === 'look') return <LookSheet look={(GENNADY_LOOKS as readonly string[]).includes(String(rest.look)) ? (rest.look as LookId) : 'classic'} t={t} />;
+  if (mode === 'looks') return <LooksOverview t={t} />;
+  if (mode === 'gags') return <GagSheet t={t} look={rest.look as LookId | undefined} />;
   if (mode === 'emotions') {
     return (
       <Grid

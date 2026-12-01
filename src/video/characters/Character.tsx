@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { FaceParams } from '../rig/emotions.js';
+import { EMOTION_PARAMS, type FaceParams } from '../rig/emotions.js';
 import type { Hand, PoseParams } from '../rig/poses.js';
 import { PALETTE as P, STROKE } from '../style/tokens.js';
 import type { CharacterSpec } from './specs.js';
@@ -26,6 +26,8 @@ export interface MotionState {
   lookY: number;
   /** Сдвиг бровей от речи/акцента. */
   browBounce: number;
+  /** GENNADY 3.1: множитель головы (гэг «голова надувается»). */
+  headMul?: number;
 }
 
 export const STILL: MotionState = { t: 0, blink: 0, headTurn: 0, talk: 0, walk: null, lookX: 0, lookY: 0, browBounce: 0 };
@@ -215,12 +217,12 @@ function Mouth({ L, f, talk, cx }: { L: FaceLayout; f: FaceParams; talk: number;
   );
 }
 
-function Brows({ L, f, bounce, cx }: { L: FaceLayout; f: FaceParams; bounce: number; cx: number }) {
+function Brows({ L, f, bounce, cx, width = 10 }: { L: FaceLayout; f: FaceParams; bounce: number; cx: number; width?: number }) {
   const len = L.eyeRX * 1.75;
   const y = L.browY - bounce * 6;
   const lx = cx - L.eyeDX;
   const rx = cx + L.eyeDX;
-  const common = { stroke: L.browColor, strokeWidth: L.screen ? 7 : 10, strokeLinecap: 'round' as const };
+  const common = { stroke: L.browColor, strokeWidth: L.screen ? 7 : width, strokeLinecap: 'round' as const };
   return (
     <g>
       <line x1={lx - len / 2} y1={y + f.browLiftL} x2={lx + len / 2} y2={y + f.browLiftL} {...common} transform={`rotate(${f.browTiltL} ${lx} ${y + f.browLiftL})`} />
@@ -396,8 +398,35 @@ function Muzzle({ spec, dx, f, L }: { spec: CharacterSpec; dx: number; f: FacePa
   }
 }
 
-function Head({ spec, face, motion, uid }: { spec: CharacterSpec; face: FaceParams; motion: MotionState; uid: string }) {
-  const L0 = headLayout(spec);
+/** GENNADY 3.1: усиление мимики — отклонение от нейтрального лица умножается на gain (веки и взгляд — в пределах). */
+export function amplifyFace(f: FaceParams, gain: number, baseSmirk = 0): FaceParams {
+  const n = EMOTION_PARAMS.neutral;
+  const k = (key: keyof FaceParams) => n[key] + (f[key] - n[key]) * gain;
+  const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+  return {
+    ...f,
+    browTiltL: k('browTiltL'),
+    browTiltR: k('browTiltR'),
+    browLiftL: k('browLiftL'),
+    browLiftR: k('browLiftR'),
+    lidL: clamp(k('lidL'), 0, 1),
+    lidR: clamp(k('lidR'), 0, 1),
+    lowerLid: clamp(k('lowerLid'), 0, 0.6),
+    pupil: clamp(k('pupil'), 0.3, 1.3),
+    smile: clamp(k('smile'), -1.2, 1.2),
+    smirk: clamp(k('smirk') + baseSmirk, -1.2, 1.2),
+    mouthWidth: clamp(k('mouthWidth'), 0.4, 1.8),
+    mouthOpen: clamp(k('mouthOpen'), 0, 1),
+    eyeScale: clamp(k('eyeScale'), 0.7, 1.7),
+  };
+}
+
+function Head({ spec, face: face0, motion: motion0, uid }: { spec: CharacterSpec; face: FaceParams; motion: MotionState; uid: string }) {
+  const lk = spec.look;
+  const face = lk ? amplifyFace(face0, lk.faceGain, lk.baseSmirk) : face0;
+  const motion = lk && lk.faceGain > 1 ? { ...motion0, talk: Math.min(1, motion0.talk * Math.min(1.5, lk.faceGain)), browBounce: motion0.browBounce * lk.faceGain } : motion0;
+  const L1 = headLayout(spec);
+  const L0 = lk ? { ...L1, eyeRX: L1.eyeRX * lk.eyeSize, eyeRY: L1.eyeRY * lk.eyeSize, mouthW: L1.mouthW * lk.mouthWidth } : L1;
   const L: FaceLayout = { ...L0, eyeRX: L0.eyeRX * face.eyeScale, eyeRY: L0.eyeRY * face.eyeScale };
   const turn = motion.headTurn;
   const dx = turn * 18;
@@ -411,6 +440,9 @@ function Head({ spec, face, motion, uid }: { spec: CharacterSpec; face: FacePara
       <g transform={`translate(0 0) scale(${1 - Math.abs(turn) * 0.04} 1)`}>
         <HeadShape spec={spec} />
       </g>
+      {spec.extras.includes('quiff') && (
+        <path d={`M ${-30 + dx * 0.4} -968 C -40 -1030 10 -1060 40 -1040 C 10 -1032 0 -1010 22 -988 C 0 -1000 -10 -982 -6 -964 Z`} fill={spec.furDark} {...line} strokeWidth={STROKE.thin + 1} />
+      )}
       <Muzzle spec={spec} dx={dx} f={f} L={L} />
       <g transform={`translate(${dx} 0)`}>
         {f.bags > 0.05 && !L.screen && (
@@ -421,7 +453,7 @@ function Head({ spec, face, motion, uid }: { spec: CharacterSpec; face: FacePara
         )}
         <Eye cx={-L.eyeDX} cy={L.eyeY} L={L} f={f} lid={lidL} uid={uid} side="l" />
         <Eye cx={L.eyeDX} cy={L.eyeY} L={L} f={f} lid={lidR} uid={uid} side="r" />
-        <Brows L={L} f={f} bounce={motion.browBounce} cx={0} />
+        <Brows L={L} f={f} bounce={motion.browBounce} cx={0} width={lk?.browWidth ?? 10} />
         {owlMouth ? (
           motion.talk > 0.1 || f.mouthOpen > 0.1 ? (
             <path d={`M -14 -826 L 14 -826 L 0 ${-796 + (motion.talk + f.mouthOpen) * 14} Z`} fill={P.ink} />
@@ -433,6 +465,14 @@ function Head({ spec, face, motion, uid }: { spec: CharacterSpec; face: FacePara
           <g opacity={0.45 * f.flush}>
             <ellipse cx={-L.eyeDX - 18} cy={L.eyeY + 52} rx={24} ry={11} fill={P.red} />
             <ellipse cx={L.eyeDX + 18} cy={L.eyeY + 52} rx={24} ry={11} fill={P.red} />
+          </g>
+        )}
+        {spec.extras.includes('expertGlasses') && (
+          <g>
+            <rect x={-L.eyeDX - L.eyeRX - 16} y={L.eyeY - L.eyeRY - 14} width={(L.eyeRX + 16) * 2} height={(L.eyeRY + 14) * 2} rx={12} fill={P.creamLight} fillOpacity={0.18} stroke={P.ink} strokeWidth={12} />
+            <rect x={L.eyeDX - L.eyeRX - 16} y={L.eyeY - L.eyeRY - 14} width={(L.eyeRX + 16) * 2} height={(L.eyeRY + 14) * 2} rx={12} fill={P.creamLight} fillOpacity={0.18} stroke={P.ink} strokeWidth={12} />
+            <line x1={-L.eyeDX + L.eyeRX + 16} y1={L.eyeY - 4} x2={L.eyeDX - L.eyeRX - 16} y2={L.eyeY - 4} stroke={P.ink} strokeWidth={10} />
+            <path d={`M ${-L.eyeDX - L.eyeRX - 22} ${L.eyeY - L.eyeRY * 0.7} l -12 -6 M ${-L.eyeDX - L.eyeRX - 30} ${L.eyeY - L.eyeRY * 0.9} l -10 -12`} stroke={P.creamLight} strokeWidth={6} strokeLinecap="round" opacity={0.9} />
           </g>
         )}
         {spec.extras.includes('glasses') && (
@@ -493,9 +533,17 @@ function Torso({ spec, breathe }: { spec: CharacterSpec; breathe: number }) {
           )}
           {!spec.jacket && <line x1={0} y1={top + 150} x2={0} y2={bottom - 6} {...thin} />}
           {spec.tie && (
-            <g>
+            <g transform={spec.look && spec.look.tieScale !== 1 ? `translate(0 ${top}) scale(${spec.look.tieScale} ${Math.min(1.45, 0.7 + spec.look.tieScale * 0.42)}) translate(0 ${-top})` : undefined}>
               <path d={`M -15 ${top + 2} L 15 ${top + 2} L 10 ${top + 24} L -10 ${top + 24} Z`} fill={spec.tie} {...line} strokeWidth={STROKE.thin} />
               <path d={`M -10 ${top + 24} L 10 ${top + 24} L 19 ${top + 150} L 0 ${top + 174} L -19 ${top + 150} Z`} fill={spec.tie} {...line} strokeWidth={STROKE.thin} />
+            </g>
+          )}
+          {spec.extras.includes('pens') && (
+            <g>
+              <rect x={-sw + 52} y={top + 92} width={14} height={58} rx={5} fill={P.red} {...line} strokeWidth={STROKE.thin} />
+              <rect x={-sw + 72} y={top + 84} width={14} height={66} rx={5} fill={P.creamLight} {...line} strokeWidth={STROKE.thin} />
+              <rect x={-sw + 92} y={top + 98} width={14} height={52} rx={5} fill={P.grey400} {...line} strokeWidth={STROKE.thin} />
+              <path d={`M ${-sw + 44} ${top + 140} L ${-sw + 116} ${top + 140}`} {...line} strokeWidth={STROKE.thin} />
             </g>
           )}
           {spec.extras.includes('pocketSquare') && <path d={`M ${sw - 78} ${top + 120} L ${sw - 40} ${top + 120} L ${sw - 46} ${top + 100} L ${sw - 58} ${top + 110} L ${sw - 70} ${top + 98} Z`} fill={P.red} {...line} strokeWidth={STROKE.thin} />}
@@ -587,7 +635,7 @@ export function Character({ spec, face, pose, hands, motion, uid }: CharacterPro
   const walkArm = motion.walk === null ? 0 : Math.sin(motion.walk * Math.PI * 2) * 14;
   const shoulderY = -690 - pose.shoulderLift;
   const shoulderX = b.shoulder - 22;
-  const headScale = b.headScale;
+  const headScale = b.headScale * (motion.headMul ?? 1);
   const headPivotY = -720;
   const headTurnRot = motion.headTurn * 4 + pose.headTilt;
   const f: FaceParams = { ...face, lookY: Math.min(1, face.lookY + pose.lookDown * 0.7) };
@@ -599,28 +647,43 @@ export function Character({ spec, face, pose, hands, motion, uid }: CharacterPro
     </>
   );
 
+  // GENNADY 3.1: пропорции образа — тело масштабируется от ступней, голова следует за шеей
+  const bx = spec.look?.bodyX ?? 1;
+  const by = spec.look?.bodyY ?? 1;
+  const body = (el: React.ReactNode) => (bx === 1 && by === 1 ? el : <g transform={`scale(${bx} ${by})`}>{el}</g>);
+  const hipY = (-700 + b.torso) * by;
+  const neckShift = headPivotY * by - headPivotY;
+
   return (
-    <g transform={`translate(0 ${sitDrop + bob})`}>
-      <Tail spec={spec} t={t} />
-      <TailFill spec={spec} t={t} />
-      <g transform={`translate(0 ${-sitDrop})`}>
-        <Legs spec={spec} walk={motion.walk} sit={pose.sit} />
-      </g>
-      <g transform={`rotate(${pose.lean} 0 ${-700 + b.torso})`}>
-        {/* шея и воротник: соединяют голову с корпусом */}
-        <rect x={-42} y={-752} width={84} height={64} rx={14} fill={spec.species === 'robot' ? P.grey400 : spec.fur} {...line} />
-        <Torso spec={spec} breathe={breathe} />
-        {spec.species !== 'robot' && (
-          <g>
-            <path d={`M -52 -712 L -2 -700 L -30 -672 Z`} fill={spec.shirt} {...line} strokeWidth={STROKE.thin} />
-            <path d={`M 52 -712 L 2 -700 L 30 -672 Z`} fill={spec.shirt} {...line} strokeWidth={STROKE.thin} />
+    <g transform={`translate(0 ${(sitDrop + bob) * by})`}>
+      {body(
+        <>
+          <Tail spec={spec} t={t} />
+          <TailFill spec={spec} t={t} />
+          <g transform={`translate(0 ${-sitDrop})`}>
+            <Legs spec={spec} walk={motion.walk} sit={pose.sit} />
           </g>
+        </>,
+      )}
+      <g transform={`rotate(${pose.lean} 0 ${hipY})`}>
+        {body(
+          <>
+            {/* шея и воротник: соединяют голову с корпусом */}
+            <rect x={-42} y={-752} width={84} height={64} rx={14} fill={spec.species === 'robot' ? P.grey400 : spec.fur} {...line} />
+            <Torso spec={spec} breathe={breathe} />
+            {spec.species !== 'robot' && (
+              <g>
+                <path d={`M -52 -712 L -2 -700 L -30 -672 Z`} fill={spec.shirt} {...line} strokeWidth={STROKE.thin} />
+                <path d={`M 52 -712 L 2 -700 L 30 -672 Z`} fill={spec.shirt} {...line} strokeWidth={STROKE.thin} />
+              </g>
+            )}
+            {pose.crossed < 0.5 && arms}
+          </>,
         )}
-        {pose.crossed < 0.5 && arms}
-        <g transform={`translate(0 ${headPivotY}) rotate(${headTurnRot}) scale(${headScale}) translate(0 ${-headPivotY}) translate(0 ${-pose.shoulderLift * 0.4})`}>
+        <g transform={`translate(0 ${neckShift}) translate(0 ${headPivotY}) rotate(${headTurnRot}) scale(${headScale}) translate(0 ${-headPivotY}) translate(0 ${-pose.shoulderLift * 0.4 * by})`}>
           <Head spec={spec} face={f} motion={motion} uid={uid} />
         </g>
-        {pose.crossed >= 0.5 && arms}
+        {pose.crossed >= 0.5 && body(arms)}
       </g>
     </g>
   );
@@ -628,6 +691,7 @@ export function Character({ spec, face, pose, hands, motion, uid }: CharacterPro
 
 /** Пропорции для размещения: высота персонажа в единицах (до кончиков ушей). */
 export function characterHeight(spec: CharacterSpec): number {
+  if (spec.look) return Math.round(720 * spec.look.bodyY + 310 * spec.build.headScale);
   return spec.species === 'rabbit' ? 1200 : 1030;
 }
 

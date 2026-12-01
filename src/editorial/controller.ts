@@ -14,7 +14,7 @@ import { applyOwnerEdit, checkDescriptions, type PublishPlatform } from './descr
 import { currentVersion, digestDetails, digestText, scriptFullText, selectForDigest } from './digest.js';
 import { fakeProblems, fakeStoryboard } from './fixtures.js';
 import { batchCostEstimate, generateBatch, libraryCostEstimate, planLibrary, type PlanItem, productionForecastRub, revalidate, validateExpert, validateScript } from './library.js';
-import { mergeProblems, RESEARCH_QUERIES, researchCostEstimate, runResearch } from './research.js';
+import { mergeProblems, researchCostEstimate, researchQueries, runResearch } from './research.js';
 import { isDue, isoWeek, validHhmm, zoned } from './schedule.js';
 import { type DigestPackage, type EditorialState, emptyEditorial, isDemoOrigin, type JobBudget, type LibraryScript, type PaidProposal, type PendingEditorialInput } from './types.js';
 import { cleanupTemp, volumeUsage } from './volume.js';
@@ -386,7 +386,7 @@ export class EditorialController {
   }
 
   private envQueries(): number {
-    return RESEARCH_QUERIES.length;
+    return researchQueries(this.env).length;
   }
 
   private async onProposal(q: TgCallbackQuery, approve: boolean, id: string, token: string): Promise<void> {
@@ -534,9 +534,9 @@ export class EditorialController {
     const run = await runResearch({ env: this.env, search: m.search, generate: m.generate, log: this.log }, known, t.date);
     const merged = await this.d.store.tx((st) => {
       const x = ed(st);
-      const m = mergeProblems(x, run.problems, { week, origin: 'research', now: this.d.store.nowIso() }, this.env.RESEARCH_POOL_SIZE);
+      const m = mergeProblems(x, run.problems, { week, origin: 'research', now: this.d.store.nowIso() }, this.env.RESEARCH_POOL_SIZE, this.env.EDITORIAL_AGENDA_SHARE);
       x.seq += 1;
-      x.research[`rr${x.seq}`] = { id: `rr${x.seq}`, week, status: 'done', estimateRub: prop.estimateRub, costRub: run.costRub, queries: RESEARCH_QUERIES.length, found: run.found, kept: m.added, startedAt: st.jobs[jobId]!.startedAt, finishedAt: this.d.store.nowIso(), ...(run.errors.length ? { error: run.errors.join('; ').slice(0, 500) } : {}) };
+      x.research[`rr${x.seq}`] = { id: `rr${x.seq}`, week, status: 'done', estimateRub: prop.estimateRub, costRub: run.costRub, queries: researchQueries(this.env).length, found: run.found, kept: m.added, startedAt: st.jobs[jobId]!.startedAt, finishedAt: this.d.store.nowIso(), ...(run.errors.length ? { error: run.errors.join('; ').slice(0, 500) } : {}) };
       const j = st.jobs[jobId]!;
       j.status = 'done';
       j.finishedAt = this.d.store.nowIso();
@@ -551,6 +551,7 @@ export class EditorialController {
           [
         `🔎 <b>Исследование ${week} готово</b>: найдено материалов ${run.found}, новых проблем ${merged.added}, объединено дубликатов ${merged.merged}, отклонено без подтверждённых свежих источников ${run.rejected}.`,
         `Пул: <b>${real.length} из ${this.env.RESEARCH_POOL_SIZE}</b> подтверждённых проблем${full ? '' : ' — пул НЕПОЛНЫЙ'}.`,
+        this.env.EDITORIAL_AGENDA_SHARE > 0 ? `«Повестка» (предприниматели, новости ИИ, резонансные ситуации): новых подтверждённых тем ${run.agenda ?? 0}, в пуле ${real.filter((p) => p.direction === 'agenda').length}. Только проверяемые источники и дословные цитаты.` : '',
         this.budgetLine(this.snap().proposals[prop.id]?.budget),
         ...top.map((p, i) => `${i + 1}. ${esc(p.title)} — ${p.score}/100`),
         run.errors.length ? `\nЗамечания: ${esc(run.errors.slice(0, 3).join('; '))}` : '',
@@ -700,7 +701,7 @@ export class EditorialController {
     if (!opts.force && this.snap().schedule.lastDigestDate === t.date) return undefined;
     // дата фиксируется ДО отправки: после перезапуска пакет того же дня не дублируется
     await this.d.store.tx((st) => void (ed(st).schedule.lastDigestDate = t.date));
-    const ids = selectForDigest(this.snap(), this.env.DIGEST_SIZE);
+    const ids = selectForDigest(this.snap(), this.env.DIGEST_SIZE, [], { agendaShare: this.env.EDITORIAL_AGENDA_SHARE });
     if (!ids.length && opts.force) {
       // ручной запрос при пустой реальной библиотеке — демонстрационный пакет с явной пометкой
       const demo = selectForDigest(this.snap(), this.env.DIGEST_SIZE, [], { demo: true });

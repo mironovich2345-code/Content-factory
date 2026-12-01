@@ -158,6 +158,13 @@ export function checkEpisode(data: unknown): EpisodeCheck {
       const label = `${c.prefix}${formatNumber(c.to)}${c.suffix}`;
       if (!layoutCounter(label, c.x).fits) errors.push(`${s.id}: счётчик «${label}» обрезается по краю кадра`);
     }
+    // GENNADY 3.1: гэги — в пределах сцены, привязка к персонажу этой сцены, не больше 3 одновременно
+    for (const g of s.gags ?? []) {
+      if (g.t >= s.duration) errors.push(`${s.id}: гэг ${g.type} начинается после конца сцены (${g.t} с)`);
+      if (g.actor && !s.actors.some((a) => a.ref === g.actor)) errors.push(`${s.id}: гэг ${g.type} привязан к персонажу «${g.actor}», которого нет в сцене`);
+      if (['inflateHead', 'shrink', 'jawDrop', 'steam', 'sweatRain'].includes(g.type) && !g.actor) errors.push(`${s.id}: гэг ${g.type} должен быть привязан к персонажу (actor)`);
+    }
+    if ((s.gags ?? []).length > 3) warnings.push(`${s.id}: больше трёх гэгов в одной сцене — перегруз`);
     for (const a of s.actors) {
       const spec = CHARACTERS[ep.cast.find((c) => c.id === a.ref)!.character]!;
       for (const k of a.track) if (k.scale !== undefined && k.scale * 1030 > 1500) warnings.push(`${s.id}: ${spec.name} слишком крупный (scale ${k.scale})`);
