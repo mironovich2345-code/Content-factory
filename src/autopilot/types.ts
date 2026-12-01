@@ -15,6 +15,17 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   career: 'карьерная рекомендация',
 };
 
+/** Столпы редакционной матрицы (CF-05.1): из чего самостоятельно строится резерв тем без внешних трендов. */
+export const PILLARS = ['employee_problems', 'work_situations', 'practical_ai', 'career_advice', 'automation_mistakes'] as const;
+export type Pillar = (typeof PILLARS)[number];
+export const PILLAR_LABEL: Record<Pillar, string> = {
+  employee_problems: 'проблемы сотрудников',
+  work_situations: 'рабочие ситуации',
+  practical_ai: 'практическое применение ИИ',
+  career_advice: 'карьерные рекомендации',
+  automation_mistakes: 'ошибки при автоматизации',
+};
+
 export const HOOK_TYPES = ['question', 'number', 'contrast', 'address', 'negation', 'story', 'claim', 'other'] as const;
 export type HookType = (typeof HOOK_TYPES)[number];
 export const HOOK_LABEL: Record<HookType, string> = {
@@ -46,6 +57,17 @@ export interface Hypothesis {
   at: string;
 }
 
+export type AngleId = 'situation' | 'mistake' | 'steps' | 'myth' | 'before_after';
+export interface TopicAngle {
+  id: AngleId;
+  /** Короткое указание сценаристу: какой именно смысл раскрывает этот сценарий. */
+  brief: string;
+  status: 'unused' | 'planned' | 'used' | 'rejected';
+  scriptId?: string;
+  usedAt?: string;
+  note?: string;
+}
+
 export interface KbTopic {
   id: string;
   problemId?: string;
@@ -69,6 +91,17 @@ export interface KbTopic {
   productLink: string;
   trendSignals: string[];
   status: 'candidate' | 'selected' | 'produced' | 'rejected';
+  /** CF-05.1: откуда тема — внешний инфоповод (Tavily) или собственный резерв (матрица + знания AI Career). */
+  origin?: 'news' | 'reserve';
+  pillar?: Pillar;
+  /** Конкретная рабочая ситуация (для резерва; гипотетическая подаётся как «допустим / представь»). */
+  situation?: string;
+  /** Практический вывод, который получит зритель. */
+  takeaway?: string;
+  angles?: TopicAngle[];
+  /** Карточки знаний, на которые опирается тема. */
+  knowledgeRefs?: string[];
+  lastUsedAt?: string;
   strategyVersion: number;
   runId?: string;
   slot?: Slot;
@@ -156,6 +189,29 @@ export interface Recommendation {
   applied?: boolean;
 }
 
+export interface ReserveEvent {
+  at: string;
+  topicId: string;
+  event: 'created' | 'planned' | 'used' | 'released' | 'rejected' | 'angle_rejected';
+  runId?: string;
+  angle?: AngleId;
+  note?: string;
+}
+
+export interface NewsItem {
+  url: string;
+  title: string;
+  date: string;
+  content: string;
+  at: string;
+}
+
+/** Кеш новостных исследований (Tavily): запрос не повторяется, пока кеш свеж; факты проверяются по кешу. */
+export interface NewsCache {
+  lastRunAt?: string;
+  items: NewsItem[];
+}
+
 export interface KbFile {
   schema: 1;
   seq: number;
@@ -165,14 +221,18 @@ export interface KbFile {
   strategyHistory: StrategyChange[];
   videos: Record<string, VideoRecord>;
   recommendations: Recommendation[];
+  /** CF-05.1: история резерва тем (создана / запланирована / использована / отклонена). */
+  reserveHistory?: ReserveEvent[];
+  news?: NewsCache;
   /** Когда последний раз выполнялся разбор собственных публикаций. */
   lastFeedbackAt?: string;
 }
 
-export type RunStage = 'research' | 'analyze' | 'select' | 'scripts' | 'produce' | 'finish';
+export type RunStage = 'research' | 'analyze' | 'reserve' | 'select' | 'scripts' | 'produce' | 'finish';
 export const STAGE_LABEL_RU: Record<RunStage, string> = {
   research: 'исследование',
   analyze: 'анализ',
+  reserve: 'резерв тем',
   select: 'выбор тем',
   scripts: 'сценарии',
   produce: 'производство',
@@ -186,6 +246,8 @@ export interface RunBudget {
   researchRub: number;
   trendseeRub: number;
   annotateRub: number;
+  /** Пополнение резерва тем (если неиспользованных меньше порога). */
+  refillRub: number;
   scriptsRub: number;
   voiceRub: number;
   qcRub: number;
@@ -221,7 +283,7 @@ export interface AutopilotRun {
   limitations: string[];
   trendsee?: { state: string; source: string; reason?: string; n: number; costRub: number };
   /** Темы, выбранные редактором (до появления проектов). */
-  selected: { topicId: string; problemId: string; category: Category; slot: Slot; title: string }[];
+  selected: { topicId: string; problemId: string; category: Category; slot: Slot; title: string; angle?: AngleId; origin?: 'news' | 'reserve' }[];
   scriptIds: string[];
   items: Record<string, RunItem>;
   /** Этап, в котором выполняется платный запрос: при перезапуске такой этап автоматически не повторяется. */
@@ -241,6 +303,8 @@ export interface AutopilotRun {
 
 export interface AutopilotState {
   seq: number;
+  /** Дата (МСК) последнего предложения цикла по расписанию. */
+  lastScheduledDate?: string;
   runs: Record<string, AutopilotRun>;
 }
 

@@ -62,7 +62,7 @@ export interface Problem extends ProblemInput {
   /** Нормализованный отпечаток для дедупликации. */
   fingerprint: string;
   status: ProblemStatus;
-  origin: 'research' | 'demo';
+  origin: 'research' | 'demo' | 'reserve';
   createdAt: string;
 }
 

@@ -93,7 +93,7 @@ function setup(o: Opts = {}) {
   const now = () => clock.now;
   const dataDir = o.dataDir ?? tmpDir();
   const trendseeOn = o.trendsee !== false;
-  const env = testEnv({ ...BASE, CF_DATA_DIR: dataDir, ...(trendseeOn ? { TRENDSEE_IMPORT_FILE: trendseeFile(dataDir) } : {}), ...o.over });
+  const env = testEnv({ ...BASE, CF_DATA_DIR: dataDir, ...(trendseeOn ? { TRENDSEE_IMPORT_FILE: trendseeFile(dataDir) } : {}), TRENDSEE_ENABLED: 'true', ...o.over });
   const tg = new MockTelegram();
   const store = new BotStore(env.CF_DATA_DIR, now);
   const messenger = new Messenger(env, tg);
@@ -227,8 +227,8 @@ describe('CF-05: один запуск → четыре готовых роли�
     expect(offer).toMatch(/Цикл на 4 ролика ≈ \d+,\d{2} ₽ — одно подтверждение/);
     expect(visibleLength(offer)).toBeLessThanOrEqual(NOTICE_MAX);
     const cost = det(s);
-    expect(cost).toMatch(/Исследование \(Tavily \+ OpenAI\)/);
-    expect(cost).toMatch(/Trendsee \(анализ конкурентов\): 0,00 ₽/);
+    expect(cost).toMatch(/Новости \(Tavily \+ OpenAI, по кадансу, с кешем\)/);
+    expect(cost).toMatch(/Trendsee: выгрузка Trendsee на Volume — бесплатно/);
     expect(cost).toMatch(/Озвучка ×4/);
     expect(cost).toMatch(/Резерв на одну автодоработку/);
     expect(cost).toMatch(/20 ₽ \/ день/);
@@ -273,14 +273,19 @@ describe('CF-05: один запуск → четыре готовых роли�
     expect(s.calls.scriptInputs.join()).toMatch(/гипотеза, можно улучшить/);
 
     // CF-04.1: ответы поиска без даты приняты по фильтру «за неделю», цикл не остался с нулём
-    expect(run.limitations.join('\n')).toMatch(/без даты принято по фильтру поиска/);
-    expect(s.calls.search).toBe(9);
+    expect(s.calls.search).toBe(3); // CF-05.1: новости по кадансу, 3 запроса вместо 9
 
     // база знаний: темы с источниками, факты и гипотезы раздельно, срез анализа конкурентов, характеристики роликов
     const kb = s.kb.read();
     const topics = Object.values(kb.topics);
     expect(topics.filter((t) => t.status === 'produced')).toHaveLength(4);
-    for (const t of topics.filter((x) => x.status === 'produced')) {
+    const fromNews = topics.filter((x) => x.status === 'produced' && x.origin !== 'reserve');
+    expect(fromNews.length).toBeGreaterThan(0);
+    for (const t of topics.filter((x) => x.status === 'produced' && x.origin === 'reserve')) {
+      expect(t.sources).toHaveLength(0); // темы резерва без внешних источников и «фактов» — только гипотетическая ситуация
+      expect(t.facts).toHaveLength(0);
+    }
+    for (const t of fromNews) {
       expect(t.sources.length).toBeGreaterThan(0);
       expect(t.facts.every((f) => /^https?:\/\//.test(f.source))).toBe(true);
       expect(t.hook).toMatch(/Хук про/);
@@ -326,7 +331,7 @@ describe('CF-05: один запуск → четыре готовых роли�
     const run = s.run()!;
     expect(run.status).toBe('done');
     expect(run.trendsee).toMatchObject({ state: 'unavailable', source: 'none' });
-    expect(run.limitations.join()).toMatch(/Анализ конкурентов недоступен — Trendsee не подключён/);
+    expect(run.limitations.join()).toMatch(/Анализ конкурентов недоступен/);
     expect(Object.keys(s.kb.read().snapshots)).toHaveLength(0); // факты конкурентов не выдумываются
     const topics = Object.values(s.kb.read().topics);
     expect(topics.every((t) => t.trendSignals.length === 0)).toBe(true);
@@ -335,10 +340,10 @@ describe('CF-05: один запуск → четыре готовых роли�
 
   it('платный Trendsee без известной цены не выполняется (неизвестное ≠ 0); с ценой — входит в стоимость цикла', async () => {
     const calls: string[] = [];
-    const s = setup({ trendsee: false, over: { TRENDSEE_API_URL: 'https://api.trendsee.example', TRENDSEE_API_KEY: 'ts-fake-key-for-tests' } });
+    const s = setup({ trendsee: false, over: { TRENDSEE_ENABLED: 'true', TRENDSEE_API_URL: 'https://api.trendsee.example', TRENDSEE_API_KEY: 'ts-fake-key-for-tests' } });
     await s.ap.propose();
     expect(det(s)).toMatch(/Trendsee: цена запроса Trendsee не задана — API-запрос не выполняется/);
-    const priced = setup({ trendsee: false, over: { TRENDSEE_API_URL: 'https://api.trendsee.example', TRENDSEE_API_KEY: 'ts-fake-key-for-tests', TRENDSEE_PRICE_RUB_PER_REQUEST: '2.5' } });
+    const priced = setup({ trendsee: false, over: { TRENDSEE_ENABLED: 'true', TRENDSEE_API_URL: 'https://api.trendsee.example', TRENDSEE_API_KEY: 'ts-fake-key-for-tests', TRENDSEE_PRICE_RUB_PER_REQUEST: '2.5' } });
     const a = s.ap.forecast();
     const b = priced.ap.forecast();
     expect(b.budget.trendseeRub).toBe(2.5);
@@ -351,25 +356,22 @@ describe('CF-05: один запуск → четыре готовых роли�
 // ---------------------------------------------------------------- сбои и крайние случаи
 
 describe('CF-05: недостаток тем, частичные ошибки', () => {
-  it('тем меньше четырёх: выпускается сколько есть, ограничение названо; нет тем вообще — цикл не тратит деньги на сценарии и озвучку', async () => {
+  it('нет новостных тем: цикл выпускает практический контент из резерва (CF-05.1); пустой поиск — цикл не падает и не оставляет пустых роликов', async () => {
     const s = setup({ problems: problems(2, false), over: { AUTOPILOT_VIDEOS: '4' } });
     await start(s);
     await s.drive();
     const run = s.run()!;
     expect(run.status).toBe('done');
-    expect(Object.keys(run.items)).toHaveLength(2);
-    expect(run.limitations.join()).toMatch(/тем недостаточно: выбрано 2 из 4/);
-    expect(msgs(s).find((m) => m.startsWith('🤖 Цикл ap1 завершён'))).toMatch(/готово 2 из 2/);
+    expect(Object.keys(run.items)).toHaveLength(4);
+    expect(run.selected.every((x) => x.origin === 'reserve')).toBe(true); // новостные запросы не дали тем — практический контент из резерва
+    expect(msgs(s).find((m) => m.startsWith('🤖 Цикл ap1 завершён'))).toMatch(/готово 4 из 4/);
 
     const none = setup({ problems: [], searchResults: () => [] });
     await start(none);
     await none.drive();
-    expect(none.run()!.status).toBe('failed');
-    expect(none.calls.scripts).toBe(0);
-    expect(none.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(0);
-    expect(msgs(none).join('\n')).toMatch(/Тем для производства нет/);
-    expect(Object.values(none.store.snapshot().jobs).filter((j) => j.kind === 'render')).toHaveLength(0);
-    expect(none.run()!.limitations.join()).toMatch(/поиск не дал свежих материалов|не дал свежих материалов/);
+    expect(none.run()!.status).toBe('done'); // без новостей — практический контент из резерва
+    expect(none.run()!.selected.every((x) => x.origin === 'reserve')).toBe(true);
+    expect(none.calls.scripts).toBeGreaterThan(0);
   }, 240_000);
 
   it('сценарий отклонён проверкой — подставляется запасная тема; рендер одного ролика упал — остальные готовы', async () => {
@@ -479,7 +481,7 @@ describe('CF-05: восстановление после перезапуска'
     expect(s2.run()!.status).toBe('done');
     expect(s2.calls.search).toBe(0); // исследование не повторялось
     expect(Object.values(s2.run()!.items).every((i) => i.state === 'ready')).toBe(true);
-    expect(searchCalls).toBe(9);
+    expect(searchCalls).toBe(3); // новости по кадансу: 3 запроса, не 9
     void release;
   }, 240_000);
 
@@ -635,4 +637,59 @@ describe('CF-05: автопостинг остаётся выключенным;
     expect(on.store.snapshot().publishPaused).toBeUndefined();
     void sha256File;
   }, 240_000);
+});
+
+// ---------------------------------------------------------------- CF-05.1: самостоятельный генератор
+
+describe('CF-05.1: цикл без внешних трендов', () => {
+  it('Trendsee выключен по умолчанию: ни выгрузка, ни API не используются; сценарии пачками; новости раз в 3 дня с кешем; резерв пополняется историей', async () => {
+    const s = setup({ trendsee: false, over: { TRENDSEE_ENABLED: 'false', AUTOPILOT_VIDEOS: '4', AUTOPILOT_SCRIPT_BATCH: '2', TRENDSEE_API_URL: 'https://api.trendsee.example', TRENDSEE_API_KEY: 'ts-fake-key-for-tests' } });
+    await s.ap.propose();
+    const cost = det(s);
+    expect(cost).toMatch(/Trendsee: модуль Trendsee выключен/);
+    expect(cost).not.toMatch(/Trendsee \(дополнительный модуль\)/);
+    expect(cost).toMatch(/Сценарии ×4 пачками по 2/);
+    const go = button(s, 'Запустить за');
+    await s.app.handleUpdate(s.u.click(go.data, go.msgId));
+    await s.drive();
+    const run = s.run()!;
+    expect(run.status).toBe('done');
+    expect(run.trendsee).toBeUndefined(); // модуль выключен — не вызывался
+    expect(s.calls.search).toBe(3); // новостные запросы, не девять
+    expect(s.calls.scripts).toBe(2); // 4 ролика = 2 пачки по 2
+    const kb = s.kb.read();
+    expect(kb.news?.lastRunAt).toBeTruthy();
+    expect(Object.values(kb.topics).filter((t) => t.origin === 'reserve').length).toBeGreaterThanOrEqual(50);
+    expect((kb.reserveHistory ?? []).map((e) => e.event)).toEqual(expect.arrayContaining(['planned', 'used']));
+    expect(Object.values(s.store.snapshot().editorial!.scripts).length).toBeGreaterThanOrEqual(4);
+    // кеш свеж — следующий цикл новости не запрашивает и не оплачивает
+    await s.ap.propose();
+    expect(det(s)).toMatch(/кеш новостей свеж/);
+  }, 300_000);
+
+  it('экран «Резерв тем»: остатки по столпам, знания, история; ответ короткий', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '1' } });
+    await s.app.handleUpdate(s.u.text('🤖 Автопилот'));
+    const b = button(s, 'Резерв тем');
+    await s.app.handleUpdate(s.u.click(b.data, b.msgId));
+    expect(msgs(s).at(-1)).toMatch(/Резерв: неиспользованных \d+ из \d+/);
+    expect(visibleLength(msgs(s).at(-1)!)).toBeLessThanOrEqual(NOTICE_MAX);
+    const d = det(s);
+    expect(d).toMatch(/Неиспользованные по столпам/);
+    expect(d).toMatch(/Знания: материалов AI Career 0/);
+    expect(d).toMatch(/Новости \(Tavily\)/);
+  });
+
+  it('расписание: раз в сутки после AUTOPILOT_SCHEDULE_TIME приходит предложение цикла; платного без подтверждения нет; повторно в тот же день — нет', async () => {
+    const clock = { now: new Date('2026-12-01T05:00:00Z') }; // 08:00 МСК
+    const s = setup({ clock, over: { AUTOPILOT_SCHEDULE_TIME: '10:00' } });
+    expect(await s.ap.maybeScheduled()).toBe(false); // рано
+    clock.now = new Date('2026-12-01T08:00:00Z'); // 11:00 МСК
+    expect(await s.ap.maybeScheduled()).toBe(true);
+    expect(msgs(s).at(-1)).toMatch(/Цикл на \d+ ролик/);
+    expect(s.calls.search + s.calls.research + s.calls.scripts).toBe(0);
+    expect(await s.ap.maybeScheduled()).toBe(false); // сегодня уже предлагали
+    clock.now = new Date('2026-12-02T08:00:00Z');
+    expect(await s.ap.maybeScheduled()).toBe(true);
+  });
 });
