@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PROJECT_ROOT } from '../config/env.js';
 import { type EpisodeT, parseEpisode } from '../video/engine/schema.js';
+import { compileExpert, ExpertScript } from '../expert/script.js';
 
 /**
  * Каталог утверждённых концепций (docs/CONCEPTS-CF02.md) в порядке производства, утверждённом владельцем.
@@ -60,6 +61,7 @@ export const CONCEPTS: readonly Concept[] = [
 
 /** Готовые сценарии, которые можно запустить бесплатно (без OpenAI). */
 export const READY_SCRIPTS: readonly { id: string; title: string; note: string }[] = [
+  { id: 'ai-more-work', title: 'ИИ: больше работы, а не денег', note: 'эталон GENNADY 3.0 — экспертный формат, на приёмку' },
   { id: 'urgent-2347', title: 'Срочно. 23:47', note: 'эталон Visual 2.0 — на художественную приёмку' },
   { id: 'tasks-200', title: 'Задач +200%, зарплата +0%', note: 'концепция №1 контент-плана' },
   { id: 'ai-replacement', title: 'С понедельника всех заменят ИИ', note: 'демо CF-02.1' },
@@ -70,10 +72,21 @@ export function episodeFile(id: string): string {
   return path.join(PROJECT_ROOT, 'src', 'video', 'episodes', `${id}.json`);
 }
 
+/** Экспертный сценарий GENNADY 3.0 (раскадровка собирается из него при загрузке). */
+export function expertFile(id: string): string {
+  if (!/^[a-z0-9-]+$/.test(id)) throw new Error('недопустимый id эпизода');
+  return path.join(PROJECT_ROOT, 'src', 'video', 'expert', `${id}.json`);
+}
+
+export function loadExpertScript(id: string) {
+  return ExpertScript.parse(JSON.parse(readFileSync(expertFile(id), 'utf8')));
+}
+
 export function loadEpisode(id: string): EpisodeT {
+  if (existsSync(expertFile(id))) return compileExpert(loadExpertScript(id));
   return parseEpisode(JSON.parse(readFileSync(episodeFile(id), 'utf8')));
 }
 
 export function isReadyScript(id: string): boolean {
-  return READY_SCRIPTS.some((s) => s.id === id) && existsSync(episodeFile(id));
+  return READY_SCRIPTS.some((s) => s.id === id) && (existsSync(episodeFile(id)) || existsSync(expertFile(id)));
 }

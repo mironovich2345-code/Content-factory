@@ -61,6 +61,18 @@ export function planSfx(ep: EpisodeT): SfxCue[] {
         else if (it.kind === 'typing') add('keyboard', it.t, 'набор текста');
       }
     }
+    // GENNADY 3.0: графические блоки — короткие акценты, не громче речи
+    for (const b of s.blocks ?? []) {
+      if (b.type === 'stamp') add('impact', b.t, `штамп «${b.text ?? ''}»`, DEFAULT_GAIN.impact - 2);
+      else if (b.type === 'headline') add('whoosh', b.t, 'заголовок', -12);
+      else if (b.type === 'bigNumber' || b.type === 'timer' || b.type === 'beforeAfter') add('pop', b.t, b.type, -8);
+      for (const h of b.highlight) add('pop', h.t, 'выделение пункта', -12);
+      for (const it of b.items) {
+        if (b.type === 'aiChat') add((it.label ?? '').toLowerCase() === 'ии' ? 'notification' : 'keyboard', it.t, 'ИИ-ассистент', (it.label ?? '').toLowerCase() === 'ии' ? -8 : -10);
+        else if (b.type === 'icons' || b.type === 'flow' || b.type === 'beforeAfter') add('pop', it.t, `${b.type}: элемент`, -14);
+        if (it.done !== undefined) add('pop', it.done, 'отметка в списке', -10);
+      }
+    }
     for (const a of s.actors) {
       let keyboardDone = false;
       for (const k of a.track) {

@@ -288,7 +288,7 @@ export class EditorialController {
       total += f.rub;
       lines += f.lines;
       cached += f.cachedLines;
-      rows.push(`• ${esc(p.title)} — ${f.lines} реплик${f.cachedLines ? `, из кеша ${f.cachedLines}` : ''}: ≈ ${rub(f.rub)}`);
+      rows.push(`• ${esc(p.title)} — ${f.lines} реплик${f.requests < f.lines ? ` связной речью в ${f.requests} запрос${f.requests === 1 ? '' : f.requests < 5 ? 'а' : 'ов'}` : ''}${f.cachedLines ? `, из кеша ${f.cachedLines}` : ''}: ≈ ${rub(f.rub)}`);
     }
     const block = total > 0 ? this.guard().precheckTotal(total, true) : undefined;
     const prop = await this.d.store.tx((s) => {

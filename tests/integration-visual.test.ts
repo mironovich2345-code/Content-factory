@@ -91,7 +91,7 @@ describe('CF-03.3.1: синхронизация эталона с озвучко
 
 describe('CF-03.3.1: запуск эталона из Telegram (бесплатно, тестовая озвучка)', () => {
   it('«Создать мультфильм» → «Срочно. 23:47» → «Утвердить» → прогноз → «Запустить» → видео со звуком', async () => {
-    expect(READY_SCRIPTS[0]!.id).toBe('urgent-2347');
+    expect(READY_SCRIPTS.some((r) => r.id === 'urgent-2347')).toBe(true);
     const OWNER = 7001;
     const env = testEnv({
       TELEGRAM_BOT_TOKEN: FAKE.telegram,

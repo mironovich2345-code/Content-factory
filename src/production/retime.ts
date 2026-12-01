@@ -13,6 +13,11 @@ import type { EpisodeT, SceneT } from '../video/engine/schema.js';
  */
 
 export const PAUSE = { base: 0.25, speakerChange: 0.3, punch: 0.45, hold: 0.15, lead: 0.35, tail: 0.6 } as const;
+/**
+ * GENNADY 3.0: рассказчик говорит связно и энергично — короткие паузы между фразами, сцены стыкуются без «хвостов».
+ * Комедийные паузы задаются в сценарии явно (line.pauseBefore).
+ */
+export const PAUSE_EXPERT = { base: 0.16, speakerChange: 0.25, punch: 0.3, hold: 0.1, lead: 0.06, tail: 0.1 } as const;
 
 export interface LineTiming {
   /** Индексы сцены и реплики в исходном эпизоде. */
@@ -20,6 +25,8 @@ export interface LineTiming {
   line: number;
   /** Длительность озвучки, с. */
   durationSec: number;
+  /** Смысловые фразы субтитров со смещением от начала реплики (из выравнивания по озвучке). */
+  phrases?: { text: string; at: number }[];
 }
 
 export interface RetimedLine extends LineTiming {
@@ -66,6 +73,7 @@ export function sceneEventTimes(scene: SceneT): number[] {
   }
   for (const sc of scene.screens ?? []) ts.push(sc.t, sc.t + sc.d, ...sc.items.map((i) => i.t), ...(sc.vibrate ?? []));
   for (const g of scene.glows ?? []) ts.push(g.t);
+  for (const b of scene.blocks ?? []) ts.push(b.t, ...b.items.map((i) => i.t), ...b.highlight.map((h) => h.t));
   for (const e of scene.effects) ts.push(e.t);
   for (const c of scene.captions) ts.push(c.t);
   for (const c of scene.counters) ts.push(c.t);
@@ -76,6 +84,7 @@ export function sceneEventTimes(scene: SceneT): number[] {
 
 export function retimeEpisode(ep: EpisodeT, timings: LineTiming[], opts: { pauseScale?: number } = {}): { episode: EpisodeT; lines: RetimedLine[] } {
   const k = opts.pauseScale ?? 1;
+  const P = ep.kind === 'expert' ? PAUSE_EXPERT : PAUSE;
   const out = structuredClone(ep);
   const lines: RetimedLine[] = [];
   let sceneStart = 0;
@@ -87,32 +96,39 @@ export function retimeEpisode(ep: EpisodeT, timings: LineTiming[], opts: { pause
     const hasAction = (a: number, b: number) => events.some((t) => t > a + 0.05 && t < b - 0.05);
     // действие без слов сохраняет свою длительность; при нехватке места (k < 1) сжимается не более чем до 60 %
     const act = (span: number) => r3(span * Math.max(0.6, Math.min(1, k)));
-    let cursor = order.length ? Math.min(Math.max(order[0]!.l.t, PAUSE.lead), 1.0) : 0;
+    let cursor = order.length ? Math.min(Math.max(order[0]!.l.t, P.lead), 1.0) : 0;
     if (order.length && hasAction(0, order[0]!.l.t)) cursor = Math.max(cursor, act(order[0]!.l.t));
     let prevSpeaker: string | undefined;
     order.forEach(({ l, li }, idx) => {
       const tm = timings.find((x) => x.scene === si && x.line === li);
       const dur = tm ? tm.durationSec : l.d;
       if (idx > 0) {
-        let gap: number = PAUSE.base;
-        if (prevSpeaker && prevSpeaker !== l.actor) gap += PAUSE.speakerChange * k;
-        if (idx === order.length - 1 && order.length > 1 && isCloseup(orig, l.t)) gap += PAUSE.punch * k;
+        let gap: number = P.base;
+        if (prevSpeaker && prevSpeaker !== l.actor) gap += P.speakerChange * k;
+        if (idx === order.length - 1 && order.length > 1 && isCloseup(orig, l.t)) gap += P.punch * k;
         const prev = order[idx - 1]!.l;
         const og = l.t - (prev.t + prev.d);
         if (og > 0 && hasAction(prev.t + prev.d, l.t)) gap = Math.max(gap, act(og));
         cursor += gap;
       }
+      if (l.pauseBefore) {
+        // управляемая пауза рассказчика (комедийная): сжимается вместе с остальными паузами
+        cursor += l.pauseBefore * Math.max(k, 0.5);
+      }
       const start = r3(cursor);
       anchors.push([l.t, start], [l.t + l.d, r3(start + dur)]);
       const target = scene.lines[li]!;
       target.t = start;
-      target.d = r3(dur + PAUSE.hold);
+      target.d = r3(dur + P.hold);
+      if (tm?.phrases) target.phrases = tm.phrases;
       lines.push({ scene: si, line: li, durationSec: dur, sceneT: start, startSec: r3(sceneStart + start) });
       cursor = start + dur;
       prevSpeaker = l.actor;
     });
-    const origTail = Math.max(PAUSE.tail, orig.duration - (order.length ? Math.max(...order.map(({ l }) => l.t + l.d)) : 0));
-    let newDuration = r3(order.length ? cursor + PAUSE.hold + Math.max(0.35, Math.min(origTail, 1.5) * Math.max(k, 0.4)) : orig.duration);
+    const origTail = Math.max(P.tail, orig.duration - (order.length ? Math.max(...order.map(({ l }) => l.t + l.d)) : 0));
+    let newDuration = r3(
+      order.length ? cursor + P.hold + (ep.kind === 'expert' ? Math.max(P.tail, Math.min(origTail, 2) * Math.max(k, 0.6)) : Math.max(0.35, Math.min(origTail, 1.5) * Math.max(k, 0.4))) : orig.duration,
+    );
     if (order.length) {
       // действие после последней реплики (вставка экрана, реакция) переносится без сжатия
       const lastEnd = Math.max(...order.map(({ l }) => l.t + l.d));
@@ -160,6 +176,17 @@ export function retimeEpisode(ep: EpisodeT, timings: LineTiming[], opts: { pause
       const t0 = w(sc.t);
       const t1 = Math.max(t0 + 0.3, w(sc.t + sc.d));
       return { ...sc, t: t0, d: r3(Math.min(newDuration, t1) - t0), items: sc.items.map((i) => ({ ...i, t: Math.min(w(i.t), r3(t1 - 0.05)) })), ...(sc.vibrate ? { vibrate: sc.vibrate.map(w) } : {}) };
+    });
+    // GENNADY 3.0: графические блоки и их элементы следуют за речью
+    scene.blocks = scene.blocks.map((b) => {
+      const t0 = w(b.t);
+      return {
+        ...b,
+        t: t0,
+        ...(b.d !== undefined ? { d: Math.max(0.2, r3(w(b.t + b.d) - t0)) } : {}),
+        items: b.items.map((it) => ({ ...it, t: w(it.t), ...(it.done !== undefined ? { done: w(it.done) } : {}) })),
+        highlight: b.highlight.map((h) => ({ ...h, t: w(h.t) })),
+      };
     });
     scene.glows = scene.glows.map((g) => {
       const t0 = w(g.t);

@@ -14,6 +14,8 @@ import { type ActorState, easeInOut, sampleActor, sampleCamera, sceneStarts } fr
 import type { EpisodeT, PropItemT, SceneT } from './schema.js';
 import { ScreenInserts, screenAt } from './Screens.js';
 import { facesAt, markAnchor, overlaps } from './faces.js';
+import { BlockLayer, blockActive, blockBox } from './Blocks.js';
+import { EXPERT_SUB, linePhrases, phraseLines } from './phrases.js';
 
 export interface EpisodeProps {
   episode: EpisodeT;
@@ -307,6 +309,95 @@ function Subtitle({ speaker, text, age, d, top }: { speaker: string; text: strin
   );
 }
 
+// ---------------------------------------------------------------- субтитры GENNADY 3.0
+
+/** Тёмная ли сцена (для контраста текста и блоков). */
+export function isDarkScene(scene: SceneT): boolean {
+  return scene.location === 'studioDark' || scene.lighting === 'night';
+}
+
+export type ExpertPos = 'bottom' | 'top' | 'middle';
+const EXPERT_Y: Record<ExpertPos, number> = { bottom: 1500, top: 250, middle: 1080 };
+
+/** Габариты фразы субтитра в позиции pos (bottom — нижний край, top — верхний край, middle — центр). */
+export function expertSubtitleBox(text: string, pos: ExpertPos, speaker = false): { x: number; y: number; w: number; h: number } {
+  const lines = phraseLines(text);
+  const fs = EXPERT_SUB.fontSize;
+  const w = Math.min(1040, Math.max(...lines.map((l) => [...l].length)) * fs * 0.66 + 40);
+  const h = lines.length * fs * 1.15 + 20 + (speaker ? 40 : 0);
+  const y = pos === 'bottom' ? EXPERT_Y.bottom - h : pos === 'top' ? EXPERT_Y.top : EXPERT_Y.middle - h / 2;
+  return { x: 540 - w / 2, y, w, h };
+}
+
+/** Какая фраза реплики звучит в момент t и когда она заканчивается. */
+export function activePhrase(line: SceneT['lines'][number], t: number): { text: string; idx: number; start: number; end: number } {
+  const ps = linePhrases(line);
+  const local = t - line.t;
+  let idx = 0;
+  for (let i = 0; i < ps.length; i++) if (local >= ps[i]!.at) idx = i;
+  return { text: ps[idx]!.text, idx, start: line.t + ps[idx]!.at, end: idx + 1 < ps.length ? line.t + ps[idx + 1]!.at : line.t + line.d };
+}
+
+/**
+ * Позиция фразы: первая из bottom → top → middle, которая не закрывает лица и графические блоки в течение фразы.
+ * covers — закрывает при любой позиции (ошибка проверки эпизода).
+ */
+export function expertPlacement(ep: EpisodeT, scene: SceneT, text: string, from: number, to: number, speaker = false): { pos: ExpertPos; covers: boolean } {
+  const times = [from + 0.03, (from + to) / 2, Math.max(from + 0.03, to - 0.03)];
+  const order: ExpertPos[] = scene.subtitlePosition === 'top' ? ['top', 'bottom', 'middle'] : ['bottom', 'top', 'middle'];
+  const hits = (pos: ExpertPos) => {
+    const box = expertSubtitleBox(text, pos, speaker);
+    return times.some((tt) => {
+      if (screenAt(scene, tt)) return pos !== 'bottom';
+      if (facesAt(ep, scene, tt).some((c) => overlaps(c, box))) return true;
+      return scene.blocks.some((b) => blockActive(b, tt, scene.duration) && b.type !== 'note' && rectsOverlap(blockBox(b), box));
+    });
+  };
+  for (const p of order) if (!hits(p)) return { pos: p, covers: false };
+  return { pos: order[0]!, covers: true };
+}
+
+export function rectsOverlap(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+function ExpertSubtitle({ ep, scene, line, t, speaker }: { ep: EpisodeT; scene: SceneT; line: SceneT['lines'][number]; t: number; speaker?: string }) {
+  const ph = activePhrase(line, t);
+  const { pos } = expertPlacement(ep, scene, ph.text, ph.start, ph.end, !!speaker);
+  const box = expertSubtitleBox(ph.text, pos, !!speaker);
+  const age = t - ph.start;
+  const k = easeInOut(age / 0.1);
+  const out = easeInOut((line.t + line.d - t) / 0.08);
+  const s = 0.92 + 0.08 * k;
+  const fs = EXPERT_SUB.fontSize;
+  const accents = (line.accents ?? []).map((a) => a.toLowerCase());
+  const isAccent = (w: string) => {
+    const clean = w.toLowerCase().replace(/[.,!?:;«»"—…]/g, '');
+    return accents.some((a) => a.split(' ').some((p) => p.length > 1 && clean.startsWith(p.replace(/[.,!?:;«»"—…]/g, ''))));
+  };
+  const lines = phraseLines(ph.text);
+  const top = box.y + (speaker ? 40 : 0);
+  return (
+    <g opacity={Math.min(k, out)} transform={`translate(540 ${box.y + box.h / 2}) scale(${s}) translate(-540 ${-(box.y + box.h / 2)})`}>
+      {speaker && (
+        <text x={540} y={box.y + 28} textAnchor="middle" fontSize={28} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.redSoft} stroke={P.ink} strokeWidth={6} paintOrder="stroke" letterSpacing={2}>
+          {speaker.toUpperCase()}
+        </text>
+      )}
+      {lines.map((l, i) => (
+        <text key={i} x={540} y={top + fs * 0.95 + i * fs * 1.15} textAnchor="middle" fontSize={fs} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.creamLight} stroke={P.ink} strokeWidth={11} strokeLinejoin="round" paintOrder="stroke">
+          {l.split(' ').map((w, j) => (
+            <tspan key={j} fill={isAccent(w) ? P.red : P.creamLight}>
+              {j ? ' ' : ''}
+              {w}
+            </tspan>
+          ))}
+        </text>
+      ))}
+    </g>
+  );
+}
+
 // ---------------------------------------------------------------- свет
 
 const LIGHT = { day: [0, 0], evening: [0.32, 0.12], night: [0.6, 0.26], morning: [0.14, 0.04] } as const;
@@ -399,8 +490,12 @@ export function SceneView({ ep, scene, startSec, envelope, noSubtitles }: { ep: 
         .map((e, i) => (
           <rect key={`f${i}`} x={0} y={0} width={1080} height={1920} fill={P.creamLight} opacity={0.85 * (1 - (t - e.t) / e.d)} />
         ))}
+      <BlockLayer scene={scene} t={t} dark={isDarkScene(scene)} />
       <ScreenInserts scene={scene} t={t} />
-      {ep.subtitles.enabled && !noSubtitles && activeLine && (
+      {ep.subtitles.enabled && !noSubtitles && activeLine && ep.subtitles.style === 'expert' && !scene.blocks.some((b) => b.hideSubtitles && blockActive(b, t, scene.duration)) && (
+        <ExpertSubtitle ep={ep} scene={scene} line={activeLine} t={t} speaker={activeLine.actor !== (ep.narrator ?? 'gennady') ? castName(activeLine.actor) : undefined} />
+      )}
+      {ep.subtitles.enabled && !noSubtitles && activeLine && ep.subtitles.style !== 'expert' && (
         <Subtitle speaker={castName(activeLine.actor)} text={activeLine.text} age={t - activeLine.t} d={activeLine.d} top={subtitlePlacement(ep, scene, activeLine).top} />
       )}
     </svg>

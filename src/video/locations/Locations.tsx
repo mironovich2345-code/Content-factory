@@ -7,7 +7,7 @@ import { PALETTE as P, STROKE } from '../style/tokens.js';
  * Фон приглушён (кремовый/светло-серый), чтобы персонажи и реквизит оставались главными.
  */
 
-export const LOCATIONS = ['cabinet', 'openOffice', 'meetingRoom', 'salesDept', 'bossOffice', 'abstract', 'bedroom', 'homeOffice'] as const;
+export const LOCATIONS = ['cabinet', 'openOffice', 'meetingRoom', 'salesDept', 'bossOffice', 'abstract', 'bedroom', 'homeOffice', 'studio', 'studioDark'] as const;
 export type LocationId = (typeof LOCATIONS)[number];
 
 export const LOCATION_LABEL_RU: Record<LocationId, string> = {
@@ -19,6 +19,8 @@ export const LOCATION_LABEL_RU: Record<LocationId, string> = {
   abstract: 'абстрактный фон для объяснений',
   bedroom: 'спальня',
   homeOffice: 'рабочее место дома',
+  studio: 'студия (светлый фон для объяснений)',
+  studioDark: 'студия (тёмный фон для акцентов)',
 };
 
 export const FLOOR_Y = 1600;
@@ -217,6 +219,24 @@ function NightWindow({ x, y, w, h }: { x: number; y: number; w: number; h: numbe
   );
 }
 
+/** Студия GENNADY 3.0: чистый фон под инфографику; светлый кремовый или тёмный, с едва заметной геометрией. */
+function Studio({ dark, t = 0 }: { dark: boolean; t?: number }) {
+  const bg = dark ? P.suit : P.cream;
+  const line = dark ? P.suitLight : P.creamDark;
+  const drift = Math.sin(t * 0.6) * 12;
+  return (
+    <g>
+      <rect x={L} y={-200} width={W} height={2400} fill={bg} />
+      {Array.from({ length: 9 }, (_, i) => (
+        <circle key={i} cx={-60 + (i % 3) * 600 + drift} cy={120 + Math.floor(i / 3) * 760} r={6} fill={line} />
+      ))}
+      <circle cx={980 + drift} cy={260} r={220} fill="none" stroke={line} strokeWidth={4} />
+      <rect x={-120} y={1500 - drift} width={420} height={420} rx={60} fill="none" stroke={line} strokeWidth={4} transform={`rotate(12 90 ${1710 - drift})`} />
+      <line x1={L} y1={FLOOR_Y} x2={R} y2={FLOOR_Y} stroke={line} strokeWidth={4} />
+    </g>
+  );
+}
+
 function Bedroom() {
   return (
     <Room wall={P.creamDark} floor={P.paper}>
@@ -264,6 +284,10 @@ export function Location({ id, t = 0 }: { id: LocationId; t?: number }) {
       return <Bedroom />;
     case 'homeOffice':
       return <HomeOffice />;
+    case 'studio':
+      return <Studio dark={false} t={t} />;
+    case 'studioDark':
+      return <Studio dark t={t} />;
   }
 }
 
