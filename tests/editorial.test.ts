@@ -1,3 +1,4 @@
+import { DIGEST_MAX, visibleLength } from '../src/bot/ui.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
 import { Ledger } from '../src/core/ledger.js';
@@ -63,6 +64,11 @@ async function seedReal(s: ReturnType<typeof setup>, n = 6) {
 }
 
 const texts = (tg: MockTelegram) => tg.calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.params.text));
+/** Текст за кнопкой «Подробнее» (CF-03.3.4). */
+function detailsText(s: { tg: MockTelegram; store: BotStore }): string {
+  const b = button(s.tg, 'Подробнее');
+  return s.store.snapshot().details![b.data.split('|')[1]!]!.text;
+}
 const answers = (tg: MockTelegram) => tg.calls.filter((c) => c.method === 'answerCallbackQuery').map((c) => String(c.params.text ?? ''));
 function button(tg: MockTelegram, label: string) {
   for (const c of [...tg.calls].reverse()) {
@@ -258,16 +264,18 @@ describe('Telegram: согласование бюджета и утренний 
   it('без тарифов платная операция заблокирована и кнопки запуска нет', async () => {
     const s = setup();
     await s.app.handleUpdate(s.u.text(MENU.ideas));
-    const b = button(s.tg, 'Исследование недели');
+    const b = button(s.tg, 'Исследование');
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
-    expect(texts(s.tg).at(-1)).toMatch(/Стоимость не рассчитана.*не считается нулевой/s);
+    expect(texts(s.tg).at(-1)).toMatch(/Цена неизвестна.*не считается нулевой/s);
     expect(() => button(s.tg, 'Запустить за')).toThrow();
   });
 
   it('при PAID_OPERATIONS_ALLOWED=false оценка показана, запуск невозможен', async () => {
     const s = setup(PRICES);
     await s.editorial.propose('research', {});
-    expect(texts(s.tg).at(-1)).toMatch(/Оценка: <b>≈ \d+,\d+ ₽<\/b>.*PAID_OPERATIONS_ALLOWED/s);
+    // подтверждение расходов: цена и обязательное предупреждение в самом сообщении, причина — в «Подробнее»
+    expect(texts(s.tg).at(-1)).toMatch(/Исследование недели: ≈ <b>\d+,\d+ ₽<\/b>.*⛔ Сейчас нельзя: .*PAID_OPERATIONS_ALLOWED/s);
+    expect(detailsText(s)).toMatch(/Оценка: ≈ \d+,\d+ ₽.*PAID_OPERATIONS_ALLOWED/s);
     expect(() => button(s.tg, 'Запустить за')).toThrow();
   });
 
@@ -324,14 +332,19 @@ describe('Telegram: согласование бюджета и утренний 
     s.tg.clear();
     s.clock.now = msk('2026-12-01 08:59');
     await s.editorial.tick();
-    expect(texts(s.tg).filter((t) => t.includes('Пакет на'))).toHaveLength(0);
+    expect(texts(s.tg).filter((t) => t.includes('Темы на'))).toHaveLength(0);
     s.clock.now = msk('2026-12-01 09:00');
     await s.editorial.tick();
     await s.editorial.tick();
-    const digests = texts(s.tg).filter((t) => t.includes('Пакет на 01.12.2026'));
+    const digests = texts(s.tg).filter((t) => t.includes('Темы на 01.12'));
     expect(digests).toHaveLength(1);
-    expect(digests[0]).toMatch(/Хук:.*Финал:.*Бюджет пакета.*Озвучка SpeechKit/s);
-    expect(digests[0]).toMatch(/Проверка качества \(CF-03\.4\): не рассчитано/);
+    // утренний пакет: 4 темы с хуками и цена — коротко; бюджет по статьям — в «Подробнее»
+    expect(visibleLength(digests[0]!)).toBeLessThanOrEqual(DIGEST_MAX);
+    expect(digests[0]!.match(/^\d\. /gm)).toHaveLength(4);
+    expect(digests[0]).toMatch(/озвучка ≈ \d+,\d{2} ₽/);
+    const det = detailsText(s);
+    expect(det).toMatch(/Хук:.*Финал:.*Бюджет пакета.*Озвучка SpeechKit/s);
+    expect(det).toMatch(/Проверка качества \(CF-03\.4\): не рассчитано/);
     const all = button(s.tg, 'Утвердить все');
     await s.app.handleUpdate(s.u.click(all.data, all.msgId));
     await s.app.handleUpdate(s.u.click(all.data, all.msgId));
@@ -362,10 +375,10 @@ describe('Telegram: согласование бюджета и утренний 
     s.tg.clear();
     s.clock.now = msk('2026-12-01 11:30');
     await s.editorial.tick();
-    expect(texts(s.tg).filter((t) => t.includes('Пакет на'))).toHaveLength(0);
+    expect(texts(s.tg).filter((t) => t.includes('Темы на'))).toHaveLength(0);
     s.clock.now = msk('2026-12-01 12:01');
     await s.editorial.tick();
-    expect(texts(s.tg).filter((t) => t.includes('Пакет на'))).toHaveLength(1);
+    expect(texts(s.tg).filter((t) => t.includes('Темы на'))).toHaveLength(1);
   });
 
   it('правка описания создаёт новую версию и снимает утверждение', async () => {
@@ -376,7 +389,7 @@ describe('Telegram: согласование бюджета и утренний 
     const sid = pkg.scriptIds[0]!;
     const one = button(s.tg, '✅ 1');
     await s.app.handleUpdate(s.u.click(one.data, one.msgId));
-    const full = button(s.tg, 'Полные сценарии');
+    const full = button(s.tg, '📖 1');
     await s.app.handleUpdate(s.u.click(full.data, full.msgId));
     expect(texts(s.tg).some((t) => t.includes('Описания публикаций') && t.includes('YouTube Shorts'))).toBe(true);
     await s.app.handleUpdate(s.u.click(`de|${sid}|y|1`, 1));
@@ -385,7 +398,7 @@ describe('Telegram: согласование бюджета и утренний 
     expect(st.scripts[sid]!.current).toBe(2);
     expect(st.scripts[sid]!.versions[1]!.descriptions.youtube.title).toBe('Геннадий и счётчик задач');
     expect(st.packages[pkg.id]!.approvals[sid]).toBeUndefined();
-    expect(texts(s.tg).at(-1)).toMatch(/нужно новое утверждение/);
+    expect(texts(s.tg).at(-1)).toMatch(/нужно утвердить заново/);
   });
 
   it('«Доработать» → предложение новой версии с оценкой (без тарифов — заблокировано)', async () => {
@@ -395,7 +408,8 @@ describe('Telegram: согласование бюджета и утренний 
     const pr = button(s.tg, '✏️ 1');
     await s.app.handleUpdate(s.u.click(pr.data, pr.msgId));
     await s.app.handleUpdate(s.u.text('Сделай шефа смешнее'));
-    expect(texts(s.tg).at(-1)).toMatch(/Новая версия сценария.*Стоимость не рассчитана.*Сделай шефа смешнее/s);
+    expect(texts(s.tg).at(-1)).toMatch(/Цена неизвестна/);
+    expect(detailsText(s)).toMatch(/Новая версия сценария.*Не заданы тарифы.*Сделай шефа смешнее/s);
   });
 
   it('после перезапуска прерванная платная задача редакции не перезапускается сама', async () => {

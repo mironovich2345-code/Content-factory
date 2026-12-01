@@ -110,14 +110,14 @@ export async function startBot(
   if (rec.requeued.length || rec.attention.length) {
     log(`восстановление после перезапуска: в очередь ${rec.requeued.join(', ') || '—'}, требуют внимания ${rec.attention.join(', ') || '—'}`);
     if (rec.attention.length) {
-      await messenger.send(ownerChatId, `⚠️ После перезапуска сервера задачи ${rec.attention.join(', ')} требуют внимания (повторной оплаты не было). Откройте «📂 Мои мультфильмы».`).catch(() => {});
+      await messenger.send(ownerChatId, `⚠️ Сервер перезапускался: ${rec.attention.length} задач ждут решения. Повторной оплаты не было — откройте «📂 Мои мультфильмы».`).catch(() => {});
     }
   }
   // Мультфильмы, ожидающие решения после сбоя (в том числе до обновления): напоминание с кнопкой повтора.
   const waiting = Object.values(store.snapshot().projects).filter((p) => p.status === 'needs_attention');
   for (const p of waiting) {
     await messenger
-      .send(ownerChatId, `⚠️ Мультфильм <code>${p.id}</code> «${esc(p.title)}» ждёт решения после сбоя рендера. Сценарий и история сохранены.`, { inline_keyboard: app.projectButtons(p) })
+      .send(ownerChatId, `⚠️ «${esc(p.title.slice(0, 40))}» ждёт решения после сбоя. Повтор бесплатный.`, { inline_keyboard: app.projectButtons(p) })
       .catch(() => {});
   }
   void worker.wake();
@@ -128,7 +128,7 @@ export async function startBot(
     const p = store.snapshot().projects[dl.projectId];
     if (!p) continue;
     await messenger
-      .send(ownerChatId, `📦 Видео «${esc(p.title)}» (<code>${p.id}</code>) готово и сохранено, но доставка не подтверждена. Если его нет в чате — нажмите «Получить готовое видео» (рендер не повторяется).`, { inline_keyboard: app.projectButtons(p) })
+      .send(ownerChatId, `📦 Видео «${esc(p.title.slice(0, 40))}» готово, но не уверен, что оно дошло. Нет в чате — нажмите «📥 Получить видео».`, { inline_keyboard: app.projectButtons(p) })
       .catch(() => {});
   }
   void delivery.wake();

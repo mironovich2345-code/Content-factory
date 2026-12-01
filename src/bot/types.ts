@@ -210,6 +210,19 @@ export interface BotState {
   editorial?: EditorialState;
   /** Очередь доставки готовых видео (CF-03.2.2), отдельная от очереди производства. */
   deliveries?: Record<string, Delivery>;
+  /** CF-03.3.4: тексты за кнопкой «Подробнее» (технические подробности не засоряют чат). */
+  details?: Record<string, { text: string; at: string }>;
+  /** CF-03.3.4: один живой прогресс на запуск производства (пакет или один мультфильм). */
+  batches?: Record<string, ProductionBatch>;
+}
+
+export interface ProductionBatch {
+  id: string;
+  messageId?: number;
+  jobIds: string[];
+  approvedRub: number;
+  startedAt: string;
+  finishedAt?: string;
 }
 
 /**

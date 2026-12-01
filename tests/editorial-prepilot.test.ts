@@ -309,9 +309,9 @@ describe('демо и реальные данные разделены', () => {
     expect(planLibrary(e, 'W', 28, 25)).toEqual([]);
     s.tg.clear();
     await s.editorial.tick();
-    expect(texts(s.tg).join()).toMatch(/нет готовых сценариев/);
+    expect(texts(s.tg).join()).toMatch(/Готовых сценариев на сегодня нет/);
     await s.editorial.sendDigest({ force: true });
-    expect(texts(s.tg).at(-1)).toMatch(/ДЕМО-пакет/);
+    expect(texts(s.tg).at(-1)).toMatch(/ДЕМО-темы/);
     const all = button(s.tg, 'Утвердить все');
     await s.app.handleUpdate(s.u.click(all.data, all.msgId));
     const proj = Object.values(s.store.snapshot().projects);
@@ -341,7 +341,7 @@ describe('демо и реальные данные разделены', () => {
     await s.editorial.fillDemo();
     const id = Object.keys(s.store.snapshot().editorial!.scripts)[0]!;
     await s.editorial.propose('rewrite', { scriptId: id });
-    expect(texts(s.tg).at(-1)).toMatch(/демо-сценарий/);
+    expect(texts(s.tg).at(-1)).toMatch(/Демо-сценарий нельзя дорабатывать/);
   });
 });
 
@@ -376,7 +376,8 @@ describe('качество редакции', () => {
     // пул из 1 проблемы явно помечается неполным
     const s = setup();
     await s.store.tx((st) => mergeProblems((st.editorial ??= emptyEditorial()), r.problems, { week: 'W', origin: 'research', now: 'n' }, 25));
-    expect(s.editorial.ideasScreen().text).toMatch(/1 из 25<\/b> подтверждённых проблем \(неполный\)/);
+    expect(s.editorial.ideasScreen().text).toMatch(/Тем в пуле: 1 из 25/);
+    expect(s.editorial.ideasScreen().details).toMatch(/1 из 25<\/b> подтверждённых проблем \(неполный\)/);
     // проблема без источников в пул не попадает
     const e = emptyEditorial();
     mergeProblems(e, [{ ...fakeProblems(1)[0]!, sources: [] }], { week: 'W', origin: 'research', now: 'n' }, 25);
@@ -407,7 +408,7 @@ describe('качество редакции', () => {
     clock.now = msk('2026-12-01 09:05');
     await s.mk().tick(); // новый экземпляр — как после перезапуска контейнера
     await new EditorialController({ env: s.env, store: new BotStore(s.env.CF_DATA_DIR, () => clock.now), messenger: s.messenger, ledger: s.ledger, ownerChatId: OWNER, now: () => clock.now }).tick();
-    expect(texts(s.tg).filter((t) => t.includes('Пакет на 01.12.2026'))).toHaveLength(1);
+    expect(texts(s.tg).filter((t) => t.includes('Темы на 01.12'))).toHaveLength(1);
   });
 
   it('правка утверждённого сценария: старая версия не производится и не публикуется', async () => {

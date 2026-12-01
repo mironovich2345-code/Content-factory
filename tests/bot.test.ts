@@ -1,3 +1,4 @@
+import { NOTICE_MAX, visibleLength } from '../src/bot/ui.js';
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Ledger } from '../src/core/ledger.js';
@@ -66,6 +67,11 @@ const button = (tg: MockTelegram, label: string) => {
   return { data: b.callback_data, msgId };
 };
 const texts = (tg: MockTelegram) => tg.calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.params.text));
+/** Текст за кнопкой «Подробнее» последнего сообщения с такой кнопкой (CF-03.3.4). */
+function detailsText(s: { tg: MockTelegram; store: BotStore }, lbl = 'Подробнее'): string {
+  const b = button(s.tg, lbl);
+  return s.store.snapshot().details![b.data.split('|')[1]!]!.text;
+}
 const answers = (tg: MockTelegram) => tg.calls.filter((c) => c.method === 'answerCallbackQuery').map((c) => String(c.params.text ?? ''));
 
 async function createProject(s: ReturnType<typeof setup>) {
@@ -120,7 +126,7 @@ describe('бот: меню и экраны', () => {
   it('каждый экран отвечает, а все кнопки обрабатываются (нет «мёртвых» кнопок)', async () => {
     const s = setup();
     await createProject(s);
-    const known = new Set(['scr', 'new', 'open', 'full', 'sa', 'sf', 'sx', 'so', 'va', 'vf', 'vd', 'vs', 'rr']);
+    const known = new Set(['scr', 'new', 'open', 'full', 'sa', 'sf', 'sx', 'so', 'va', 'vf', 'vd', 'vs', 'rr', 'dt']);
     for (const label of Object.values(MENU)) {
       s.tg.clear();
       await s.app.handleUpdate(s.u.text(label));
@@ -135,23 +141,36 @@ describe('бот: меню и экраны', () => {
     }
   });
 
-  it('нереализованные функции помечены этапом, а не скрыты за кнопкой', async () => {
+  it('экраны меню короткие (≤ 250 символов), подробности — за кнопкой «Подробнее»', async () => {
     const s = setup();
-    await s.app.handleUpdate(s.u.text(MENU.create));
-    expect(texts(s.tg)[0]).toContain('CF-03.2');
+    for (const label of Object.values(MENU)) {
+      s.tg.clear();
+      await s.app.handleUpdate(s.u.text(label));
+      for (const t of texts(s.tg)) expect(visibleLength(t), label).toBeLessThanOrEqual(NOTICE_MAX);
+    }
     await s.app.handleUpdate(s.u.text(MENU.ideas));
-    expect(texts(s.tg)[1]).toMatch(/1\. Задач \+200%, зарплата \+0%.*сценарий готов/s);
+    expect(lastKeyboard(s.tg).kb.flat().map((b) => b.text)).toContain('▶️ Задач +200%, зарплата +0%');
+    await s.app.handleUpdate(s.u.text(MENU.settings));
+    expect(detailsText(s)).toContain('Публикация: <b>выключена</b>');
   });
 
   it('сценарий: полный текст, раскадровка, диалоги, длительность и расчёт расходов', async () => {
     const s = setup();
     await createProject(s);
+    // карточка — одно короткое сообщение: длительность, цена озвучки, проверка и решение
+    const card = texts(s.tg).at(-1)!;
+    expect(visibleLength(card)).toBeLessThanOrEqual(NOTICE_MAX);
+    expect(card).toMatch(/40 с · озвучка ≈ \d+,\d{2} ₽/);
+    expect(lastKeyboard(s.tg).kb.flat().map((b) => b.text)).toEqual(['✅ Утвердить', '✏️ Доработать', '🔁 Другой', '🗑 Отклонить', '📖 Сценарий', 'ℹ️ Подробнее']);
+    // «Подробнее» — длительность и расходы, «Сценарий» — раскадровка и диалоги
+    const det = detailsText(s);
+    for (const part of ['Длительность', '39,5 с', 'Расходы на производство', 'Этот прогон (CF-03.1): <b>0,00 ₽', 'SpeechKit']) expect(det).toContain(part);
+    const sc = button(s.tg, '📖 Сценарий');
+    s.tg.clear();
+    await s.app.handleUpdate(s.u.click(sc.data, sc.msgId));
     const all = texts(s.tg).join('\n');
-    for (const part of ['Длительность', '39,5 с', 'Расходы на производство', 'Этот прогон (CF-03.1): <b>0,00 ₽', 'SpeechKit', 'Сценарий и раскадровка', 'Диалоги', 'Терпи. Я пятый год терплю.']) {
-      expect(all).toContain(part);
-    }
+    for (const part of ['Сценарий и раскадровка', 'Диалоги', 'Терпи. Я пятый год терплю.']) expect(all).toContain(part);
     for (const t of texts(s.tg)) expect(t.length).toBeLessThan(4096);
-    expect(lastKeyboard(s.tg).kb.flat().map((b) => b.text)).toEqual(['✅ Утвердить', '✏️ Доработать', '🔁 Другой сценарий', '🗑 Отклонить']);
   });
 
   it('splitMessage режет длинный текст на части < 4096', () => {
@@ -232,7 +251,8 @@ describe('бот: сквозной цикл без платных API (mock ре
     await s.drain();
     const video = s.tg.calls.find((c) => c.method === 'sendVideo')!;
     expect(video.params.chat_id).toBe(String(OWNER));
-    expect(String(video.params.caption)).toContain('API 0 ₽');
+    expect(String(video.params.caption)).toContain('без звука, 0 ₽');
+    expect(visibleLength(String(video.params.caption))).toBeLessThanOrEqual(NOTICE_MAX);
     expect(s.tg.calls.some((c) => c.method === 'editMessageText' && String(c.params.text).includes('готов за'))).toBe(true);
     const done = s.store.snapshot().projects[p.id]!;
     expect(done.video!.sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -276,19 +296,23 @@ describe('бот: сквозной цикл без платных API (mock ре
     const job = Object.values(st.jobs)[0]!;
     expect(job.status).toBe('failed');
     expect(job.diagnosis).toMatchObject({ stage: 'Рендер кадров', frame: 74, totalFrames: 1185, kind: 'frame-timeout' });
+    // коротко и человеческим языком; технический диагноз — в «Подробнее»
     const msg = texts(s.tg).at(-1)!;
-    expect(msg).toContain('не удался');
-    expect(msg).toContain('кадр 74 из 1185');
-    expect(msg).toContain('тайм-аут кадра');
-    expect(msg).toContain('Автоматический повтор не выполняется');
-    // карточка показывает диагноз
+    expect(msg).toContain('не собран: сборка видео не уложилась во время');
+    expect(visibleLength(msg)).toBeLessThanOrEqual(NOTICE_MAX);
+    const det = detailsText(s);
+    expect(det).toContain('кадр 74 из 1185');
+    expect(det).toContain('тайм-аут кадра');
+    expect(det).toContain('Автоматический повтор не выполняется');
+    // карточка показывает ошибку, диагноз — в её «Подробнее»
     await s.app.handleUpdate(s.u.text(MENU.mine));
-    const open = button(s.tg, 'Открыть');
+    const open = button(s.tg, 'Задач +200%');
     await s.app.handleUpdate(s.u.click(open.data, open.msgId));
-    expect(texts(s.tg).at(-1)).toContain('Последняя ошибка');
+    expect(texts(s.tg).at(-1)).toContain('Ошибка: сборка видео не уложилась во время');
+    expect(detailsText(s)).toContain('Последняя ошибка');
     // повтор после «исправления»
     fail = false;
-    const rr = button(s.tg, 'Повторить рендер');
+    const rr = button(s.tg, 'Повторить');
     await s.app.handleUpdate(s.u.click(rr.data, rr.msgId));
     await s.app.handleUpdate(s.u.click(rr.data, rr.msgId));
     await s.drain();
@@ -317,9 +341,9 @@ describe('бот: сквозной цикл без платных API (mock ре
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
     await s.drain();
     const edits = s.tg.calls.filter((c) => c.method === 'editMessageText').map((c) => String(c.params.text));
-    const mid = edits.find((t) => t.includes('450 / 600'))!;
-    expect(mid).toContain('⏳ Рендер кадров: 450 / 600 (75%) · сегмент 2/2');
-    expect(mid).toContain('▫️ Кодирование');
+    // живой прогресс: второй сегмент — 75 %, «готово» только в самом конце
+    expect(edits.some((t) => t.includes('кадры 75 %'))).toBe(true);
+    expect(edits.findIndex((t) => t.includes('готов за'))).toBe(edits.length - 1);
   });
 
   it('прогресс показывает этапы и кадры, а не 0%', async () => {
@@ -329,9 +353,12 @@ describe('бот: сквозной цикл без платных API (mock ре
     await s.app.handleUpdate(s.u.click(b.data, b.msgId));
     await s.drain();
     const edits = s.tg.calls.filter((c) => c.method === 'editMessageText').map((c) => String(c.params.text));
-    expect(edits.some((t) => t.includes('✅ Сборка Remotion — готовая сборка из образа') && t.includes('Рендер кадров: 600 / 1185 (50%)'))).toBe(true);
-    expect(edits.some((t) => t.includes('Проверка видео'))).toBe(true);
+    expect(edits.some((t) => t.includes('кадры 50 %'))).toBe(true);
+    expect(edits.some((t) => t.includes('проверка'))).toBe(true);
     expect(edits.at(-1)).toContain('готов за');
+    // один живой прогресс: все правки — одного сообщения, каждая короче 250 символов
+    expect(new Set(s.tg.calls.filter((c) => c.method === 'editMessageText').map((c) => c.params.message_id)).size).toBe(1);
+    for (const t of edits) expect(visibleLength(t)).toBeLessThanOrEqual(NOTICE_MAX);
   });
 
   it('отказ Telegram (4xx): повтор отправки без повторного рендера', async () => {
@@ -370,9 +397,10 @@ describe('бот: сквозной цикл без платных API (mock ре
     await s.drain();
     expect(s.store.snapshot().projects[p.id]!.video!.delivered).toBe(false);
     expect(Object.values(s.store.snapshot().deliveries!)[0]!.status).toBe('unknown');
-    expect(texts(s.tg).at(-1)).toMatch(/результат отправки неизвестен.*Получить готовое видео/s);
+    expect(texts(s.tg).at(-1)).toMatch(/Не знаю, дошло ли видео.*Получить видео/s);
+    expect(detailsText(s)).toMatch(/тайм-аут/);
     down = false;
-    const g = button(s.tg, 'Получить готовое видео');
+    const g = button(s.tg, 'Получить видео');
     await s.app.handleUpdate(s.u.click(g.data, g.msgId));
     await s.drain();
     expect(s.store.snapshot().projects[p.id]!.video!.delivered).toBe(true);
@@ -404,9 +432,9 @@ describe('бот: сквозной цикл без платных API (mock ре
     });
     const s2 = setup({ CF_DATA_DIR: s.env.CF_DATA_DIR });
     await s2.app.handleUpdate(s2.u.text(MENU.mine));
-    const open = button(s2.tg, 'Открыть');
+    const open = button(s2.tg, 'Задач +200%');
     await s2.app.handleUpdate(s2.u.click(open.data, open.msgId));
-    const rr = button(s2.tg, 'Повторить рендер');
+    const rr = button(s2.tg, 'Повторить');
     await s2.app.handleUpdate(s2.u.click(rr.data, rr.msgId));
     await s2.drain();
     const st = s2.store.snapshot();
@@ -481,7 +509,9 @@ describe('бот: перезапуск, очередь и бюджет', () => {
     const t = texts(s.tg)[0]!;
     expect(t).toContain('из 50 ₽');
     expect(t).toContain('из 300 ₽');
-    expect(t).toMatch(/сейчас было бы заблокировано: PAID_OPERATIONS_ALLOWED/);
+    expect(t).toContain('Платные операции выключены');
+    expect(visibleLength(t)).toBeLessThanOrEqual(NOTICE_MAX);
+    expect(detailsText(s)).toMatch(/сейчас было бы заблокировано: PAID_OPERATIONS_ALLOWED/);
   });
 
   it('хеш сценария не зависит от порядка ключей', () => {
@@ -519,8 +549,8 @@ describe('бот: запуск', () => {
     const s = setup();
     s.tg.pushUpdates([s.u.text('/start')]);
     const bot = (await startBot(s.env, { log: () => {}, transport: s.tg, render: async ({ out }) => fakeOutcome(out) }))!;
-    for (let i = 0; i < 100 && !texts(s.tg).some((t) => t.includes('Content Factory')); i++) await new Promise((r) => setTimeout(r, 10));
+    for (let i = 0; i < 100 && !texts(s.tg).some((t) => t.includes('Пульт мультфильмов')); i++) await new Promise((r) => setTimeout(r, 10));
     await bot.stop();
-    expect(texts(s.tg).some((t) => t.includes('Content Factory'))).toBe(true);
+    expect(texts(s.tg).some((t) => t.includes('Пульт мультфильмов'))).toBe(true);
   });
 });

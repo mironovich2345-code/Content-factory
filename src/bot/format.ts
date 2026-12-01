@@ -1,6 +1,7 @@
+import { planNarrationChunks } from '../production/narration.js';
 import { CTA_LABEL_RU } from '../expert/cta.js';
 import type { Env } from '../config/env.js';
-import { estimateOpenAiRub, estimateSpeechkitRequestsRub, speechkitBillingUnits } from '../adapters/pricing.js';
+import { estimateOpenAiRub, estimateSpeechkitRequestRub, estimateSpeechkitRequestsRub, speechkitBillingUnits } from '../adapters/pricing.js';
 import { CHARACTERS } from '../video/characters/specs.js';
 import { parseChatplacePlatforms, type Platform, resolveCta } from '../video/engine/cta.js';
 import { episodeDurationSec, type EpisodeT } from '../video/engine/schema.js';
@@ -133,4 +134,10 @@ export function dialogues(v: ScriptVersion): string {
 
 export function projectLine(p: Project): string {
   return `<code>${p.id}</code> ${esc(p.title)} · v${p.currentVersion} · ${STATUS_LABEL[p.status]}`;
+}
+
+/** Прогноз озвучки ролика без учёта кеша (для карточки): экспертный — связные запросы, сюжетный — по репликам. */
+export function voiceForecastRub(env: Env, ep: EpisodeT): number {
+  if (ep.kind === 'expert') return planNarrationChunks(ep).reduce((a, c) => a + estimateSpeechkitRequestRub(env, c.text), 0);
+  return estimateSpeechkitRequestsRub(env, ep.scenes.flatMap((s) => s.lines.map((l) => l.text)));
 }
