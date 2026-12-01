@@ -71,4 +71,6 @@ const summary = {
   ledger: ledger.readAll().filter((e) => e.provider === 'yandex-speechkit').map((e) => ({ status: e.status, rub: e.estimatedCostRub, video: e.videoId })),
 };
 writeFileSync(path.join(out, `${id}-summary.json`), JSON.stringify(summary, null, 2));
+// утверждённая раскадровка после синхронизации с озвучкой — эталон для проверки качества (CF-03.4)
+writeFileSync(path.join(out, `${id}-episode.json`), JSON.stringify(r.episode, null, 2));
 console.log(JSON.stringify({ tempo: r.tempo, totalSec: summary.totalSec, durationSec: r.durationSec, meta, audio: r.audio, costRub: r.costRub, lines: r.lines.length, sfx: r.sfx.length }, null, 2));

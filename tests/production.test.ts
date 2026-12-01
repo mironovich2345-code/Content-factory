@@ -284,9 +284,13 @@ describe('бот: производство пакета со звуком', () =
       expect(p.video!.audio).toMatchObject({ lines: expect.any(Number), cachedLines: 0, fakeTts: true });
       expect(p.video!.audio!.costRub).toBeCloseTo(s.ledger.spentRub({ videoId: p.id }), 2);
       expect(probe(p.video!.file).streams.some((x) => x.codec_type === 'audio')).toBe(true);
+      // CF-03.4: автопроверка фактического MP4 выполнена бесплатно, полный отчёт — на Volume
+      expect(p.video!.qc).toMatchObject({ costRub: 0, verdict: expect.any(String) });
+      expect(p.video!.qc!.error).toBeUndefined();
+      expect(existsSync(p.video!.qc!.reportFile)).toBe(true);
     }
     expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(4);
-    expect(String(s.tg.calls.find((c) => c.method === 'sendVideo')!.params.caption)).toMatch(/\d+ с · \d+,\d+ ₽ \(тестовая озвучка\)/);
+    expect(String(s.tg.calls.find((c) => c.method === 'sendVideo')!.params.caption)).toMatch(/Расходы: \d+,\d+ ₽ \(тестовая озвучка\)/);
     // один живой прогресс на весь пакет: этапы озвучки и звука, итог — в том же сообщении (без отдельного «итога пакета»)
     const editCalls = s.tg.calls.filter((c) => c.method === 'editMessageText' && /Производство|Готово/.test(String(c.params.text)));
     expect(new Set(editCalls.map((c) => c.params.message_id)).size).toBe(1);

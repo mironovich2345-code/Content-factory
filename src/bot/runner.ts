@@ -1,3 +1,4 @@
+import { qcProviders } from '../qc/providers.js';
 import type { Env } from '../config/env.js';
 import { isValidBotTokenFormat } from '../adapters/telegram.js';
 import { Ledger } from '../core/ledger.js';
@@ -100,6 +101,8 @@ export async function startBot(
     app,
     delivery,
     speechkit,
+    // платные части автопроверки — только по настройкам (по умолчанию выключены); каждый вызов через BudgetGuard
+    qc: qcProviders(env, new OpenAiAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger))),
     onProjectRendered: (pid) => void editorial.onProjectRendered(pid).catch(() => {}),
     render: opts.render ?? remotionRender(env),
     ownerChatId,

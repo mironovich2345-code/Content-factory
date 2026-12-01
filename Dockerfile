@@ -42,6 +42,7 @@ ENV NODE_ENV=production \
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       python3 python3-venv ffmpeg chromium fonts-dejavu-core fonts-noto-core \
+      tesseract-ocr tesseract-ocr-rus \
       tini util-linux ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 10001 app \

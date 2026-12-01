@@ -24,6 +24,23 @@ export function estimateOpenAiRub(env: Env, inputText: string, maxOutputTokens: 
   return usdToRub(env, (estimateTokens(inputText) * p.inputUsdPer1M + maxOutputTokens * p.outputUsdPer1M) / 1_000_000);
 }
 
+/**
+ * CF-03.4: оценка запроса с изображениями кадров. Токены изображения зависят от модели и detail — задаются
+ * QC_IMAGE_INPUT_TOKENS по тарифам выбранной модели; не заданы — цена неизвестна (NaN), запуск блокируется.
+ */
+export function estimateVisionRub(env: Env, inputText: string, images: number, maxOutputTokens: number, model: string): number {
+  const p = priceFor(env, model);
+  if (!p || (images > 0 && env.QC_IMAGE_INPUT_TOKENS === undefined)) return Number.NaN;
+  const tokens = estimateTokens(inputText) + images * (env.QC_IMAGE_INPUT_TOKENS ?? 0);
+  return usdToRub(env, (tokens * p.inputUsdPer1M + maxOutputTokens * p.outputUsdPer1M) / 1_000_000);
+}
+
+/** CF-03.4: распознавание речи — по минутам аудио (QC_ASR_USD_PER_MIN); не задано — NaN. */
+export function estimateAsrRub(env: Env, seconds: number): number {
+  if (env.QC_ASR_USD_PER_MIN === undefined) return Number.NaN;
+  return usdToRub(env, (Math.ceil(seconds) / 60) * env.QC_ASR_USD_PER_MIN);
+}
+
 export function actualOpenAiRub(env: Env, inputTokens: number, outputTokens: number, model: string = modelFor(env)): number {
   const p = priceFor(env, model);
   if (!p) return Number.NaN;

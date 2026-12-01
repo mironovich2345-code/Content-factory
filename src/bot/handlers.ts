@@ -18,6 +18,9 @@ import { type BotState, type PendingInput, type Project, type ProjectStatus, STA
 import type { EditorialController } from '../editorial/controller.js';
 import { volumeUsage } from '../editorial/volume.js';
 import { DELIVERY_LABEL, latestDelivery } from './delivery.js';
+import { qcCaption, qcDetails, type QcSummary } from '../qc/summary.js';
+import type { QcReport } from '../qc/types.js';
+import { existsSync, readFileSync } from 'node:fs';
 
 /**
  * Обработчики бота @gena_content_factory_bot (CF-03.1).
@@ -503,26 +506,35 @@ export class BotApp {
   /** Отправка видео владельцу с кнопками решения. Возвращает file_id Telegram. */
   async sendVideo(chat: number, p: Project, as: 'video' | 'document'): Promise<string | undefined> {
     const vid = p.video!;
-    // подпись — только результат и цена; размеры, sha256, громкость — в «Подробнее»
+    // подпись — только результат, качество и расходы (CF-03.4); отчёт проверки, размеры, sha256 — в «Подробнее»
+    const total = (vid.audio?.costRub ?? 0) + (vid.qc?.costRub ?? 0);
     const caption = [
-      `🎬 ${qt(p.title, 60)}`,
-      `${Math.round(vid.durationSec)} с${vid.audio ? ` · ${rubs(vid.audio.costRub)}${vid.audio.fakeTts ? ' (тестовая озвучка)' : ''}` : ' · без звука, 0 ₽'}`,
+      vid.audio ? qcCaption(vid.qc, total, qt(p.title, 60)) + (vid.audio.fakeTts ? ' (тестовая озвучка)' : '') : `🎬 ${qt(p.title, 60)}\n${Math.round(vid.durationSec)} с · без звука, 0 ₽`,
       as === 'document' ? 'Файл без пересжатия.' : '',
     ]
       .filter(Boolean)
       .join('\n');
-    const details = [
+    const tech = [
       `<b>${esc(p.title)}</b> · v${vid.version} · <code>${p.id}</code>`,
       `sha256 <code>${vid.sha256}</code>`,
       `${vid.width ?? 1080}×${vid.height ?? 1920}, ${vid.fps ?? 30} к/с, ${vid.durationSec.toFixed(1)} с, ${(vid.bytes / 1048576).toFixed(1)} МБ`,
-      vid.audio ? `Озвучка: ${vid.audio.lines} реплик (из кеша ${vid.audio.cachedLines}), эффектов ${vid.audio.sfx}${vid.audio.music ? ', музыка' : ''}; ${vid.audio.integratedLufs.toFixed(1)} LUFS, пик ${vid.audio.truePeakDb.toFixed(1)} dBTP` : 'Без озвучки',
+      vid.audio ? `Озвучка: ${vid.audio.lines} реплик (из кеша ${vid.audio.cachedLines}), эффектов ${vid.audio.sfx}${vid.audio.music ? ', музыка' : ''}; ${vid.audio.integratedLufs.toFixed(1)} LUFS, пик ${vid.audio.truePeakDb.toFixed(1)} dBTP; ${rubs(vid.audio.costRub)}` : 'Без озвучки',
       `Рендер: ${fmtMin(vid.renderMs)}${vid.stats ? `, пик памяти ${vid.stats.peakContainerMb} МБ` : ''}`,
       vid.compare ? `Эталон: ${vid.compare.ok ? '✅' : '⚠️'} ${esc(vid.compare.summary)}` : '',
     ]
       .filter(Boolean)
       .join('\n');
-    const kb = as === 'video' && p.status === 'rendered' ? this.projectButtons(p) : [];
-    if (as === 'video') kb.push([await this.d.store.detailsButton(details)]);
+    const details = `${qcReportText(vid.qc)}${tech}`;
+    const kb: InlineKeyboard = [];
+    if (as === 'video' && p.status === 'rendered') {
+      // решение по видео: Утвердить / Доработать / Подробнее (+ исходный файл без пересжатия)
+      const sha = vid.sha256.slice(0, 12);
+      kb.push([
+        { text: '✅ Утвердить', callback_data: `va|${p.id}|${sha}|${p.token}` },
+        { text: '✏️ Доработать', callback_data: `vf|${p.id}|${sha}|${p.token}` },
+      ]);
+      kb.push([await this.d.store.detailsButton(details), { text: '⬇️ Файлом', callback_data: `vd|${p.id}|${sha}` }]);
+    } else if (as === 'video') kb.push([await this.d.store.detailsButton(details)]);
     const markup = kb.length ? { inline_keyboard: kb } : undefined;
     const msg = await this.d.messenger.sendFile(chat, { method: as === 'video' ? 'sendVideo' : 'sendDocument', field: as, file: vid.file, caption: caption.slice(0, 1024), markup });
     return msg.video?.file_id ?? msg.document?.file_id;
@@ -720,4 +732,16 @@ export function assertCanPublish(env: Env, p: Project, platform: 'youtube' | 'in
     containsAdvertising: false,
     approval: { videoId: p.id, versionSha256: p.approvedVideoSha256, approvedByTelegramId: (env.TELEGRAM_OWNER_ID ?? '').split(',')[0]!.trim(), approvedAt },
   });
+}
+
+/** Отчёт автопроверки для «Подробнее»: полный текст из файла на Volume (или причина, почему его нет). */
+function qcReportText(q: QcSummary | undefined): string {
+  if (!q) return '';
+  if (q.error) return `<b>Автопроверка не выполнена:</b> ${esc(q.error)}\nВидео выдано; решение — за вами.\n\n`;
+  try {
+    if (q.reportFile && existsSync(q.reportFile)) return `${qcDetails(JSON.parse(readFileSync(q.reportFile, 'utf8')) as QcReport)}\n\n`;
+  } catch {
+    /* отчёт повреждён — ниже краткая сводка */
+  }
+  return `<b>Автопроверка:</b> ${q.verdict}${q.score !== undefined ? `, ${q.score}/100` : ''}; критических ${q.critical}, серьёзных ${q.major}; ${rubs(q.costRub)}\n\n`;
 }

@@ -68,8 +68,9 @@ describe('CF-03.3.4: результат, стоимость, статус, де�
 
   it('видео: подпись — длительность и цена; решения — кнопками', () => {
     const video = find('Запустить за').out.find((o) => o.kind === 'video')!;
-    expect(video.text).toMatch(/\d+ с · \d+,\d{2} ₽/);
-    expect(video.buttons).toEqual(expect.arrayContaining(['🏁 Утвердить видео', '📝 Замечания', 'ℹ️ Подробнее']));
+    expect(video.text).toMatch(/^(✅ Мультфильм готов|⚠️ Требуется доработка|⛔|🎬 Мультфильм готов)/);
+    expect(video.text).toMatch(/Расходы: \d+,\d{2} ₽/);
+    expect(video.buttons).toEqual(expect.arrayContaining(['✅ Утвердить', '✏️ Доработать', 'ℹ️ Подробнее']));
   });
 });
 

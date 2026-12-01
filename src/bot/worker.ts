@@ -1,4 +1,4 @@
-import { rmSync, statSync } from 'node:fs';
+import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { Env } from '../config/env.js';
@@ -17,6 +17,11 @@ import { esc, type Messenger } from './telegram.js';
 import { MAX_RENDER_ATTEMPTS, type RenderDiagnosis, type VideoInfo } from './types.js';
 import { batchText, type LiveStage } from './batch.js';
 import { humanError, qt } from './ui.js';
+import type { Recognizer } from '../qc/asr.js';
+import { runQc } from '../qc/qc.js';
+import { autoReworkPlan } from '../qc/rework.js';
+import { summarize, type QcSummary } from '../qc/summary.js';
+import type { VisionReviewer } from '../qc/vision.js';
 
 /**
  * Воркер очереди рендера (CF-03.1.1). Одна задача одновременно; сам рендер — в отдельном дочернем процессе
@@ -50,6 +55,8 @@ export interface WorkerDeps {
   onProjectRendered?: (projectId: string) => void;
   /** Очередь доставки: рендер только ставит видео в очередь и сразу берётся за следующую задачу. */
   delivery?: { enqueue(projectId: string, requestedBy: 'auto' | 'owner'): Promise<{ created: boolean; reason?: string }> };
+  /** Платные части автопроверки (CF-03.4); без них выполняются только бесплатные проверки. */
+  qc?: { vision?: VisionReviewer; recognizer?: Recognizer };
   log?: (l: string) => void;
 }
 
@@ -406,6 +413,14 @@ export class RenderWorker {
         concurrency: this.d.env.RENDER_CONCURRENCY,
       },
     };
+    // Автопроверка качества фактического MP4 (CF-03.4): только ролик со звуком — по раскадровке ПОСЛЕ синхронизации.
+    // Бесплатные проверки всегда; платные — по настройкам и в пределах согласованной суммы задачи. Ошибка проверки
+    // не теряет готовое видео: владелец получает его с пометкой «автопроверка не выполнена».
+    if (produced && this.d.env.QC_ENABLED) {
+      view.detail.verify = 'автопроверка качества';
+      push(true);
+      info.qc = await this.runQc(j, out, info.sha256, produced.episode);
+    }
     const refRoot = this.d.referenceRoot ?? REFERENCE_ROOT;
     const ref = referenceFor(j.templateId, refRoot);
     // эталон — немой ролик с исходными таймингами; ролик со звуком с ним не сравнивается
@@ -454,6 +469,45 @@ export class RenderWorker {
       await this.d.messenger.edit(chat, msgId, liveText()).catch(() => {});
       void q;
     });
+  }
+
+  private async runQc(j: { jobId: string; projectId: string }, file: string, sha256: string, episode: ProduceResult['episode']): Promise<QcSummary> {
+    const dir = path.join(this.d.env.CF_DATA_DIR, 'qc');
+    const reportFile = path.join(dir, `${j.projectId}-${sha256.slice(0, 12)}.json`);
+    const workDir = path.join(this.d.store.dir, 'work', `${j.jobId}-qc`);
+    try {
+      mkdirSync(dir, { recursive: true });
+      const r = await runQc({
+        env: this.d.env,
+        file,
+        sha256,
+        episode,
+        workDir,
+        cacheDir: path.join(this.d.env.CF_DATA_DIR, 'cache', 'qc'),
+        vision: this.d.qc?.vision,
+        recognizer: this.d.qc?.recognizer,
+        videoId: j.projectId,
+        budget: {
+          remainingRub: () => {
+            const job = this.d.store.snapshot().jobs[j.jobId];
+            return (job?.approvedBudgetRub ?? 0) - (job?.spentRub ?? 0);
+          },
+          spend: (rub) => this.d.store.tx((s) => void (s.jobs[j.jobId]!.spentRub = Math.round(((s.jobs[j.jobId]!.spentRub ?? 0) + rub) * 1e6) / 1e6)),
+        },
+      });
+      writeFileSync(reportFile, JSON.stringify(r, null, 2));
+      const sum = summarize(r, reportFile);
+      this.d.store.event('qc.done', { jobId: j.jobId, verdict: r.verdict, score: r.score, critical: sum.critical, major: sum.major, costRub: r.costRub });
+      this.log(`${j.jobId} автопроверка: ${r.verdict}${r.score !== undefined ? ` ${r.score}/100` : ''}, критических ${sum.critical}, серьёзных ${sum.major}, ${r.costRub.toFixed(2)} ₽`);
+      if (this.d.env.QC_AUTO_REWORK) this.log(`${j.jobId} автодоработка: ${autoReworkPlan(r).reason}`);
+      return sum;
+    } catch (e) {
+      const msg = redact((e as Error).message ?? String(e)).slice(0, 200);
+      this.log(`${j.jobId} автопроверка не выполнена: ${msg}`);
+      return { verdict: 'incomplete', critical: 0, major: 0, minor: 0, costRub: 0, visionRub: 0, asrRub: 0, notRun: ['вся автопроверка'], reportFile: '', error: msg };
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
   }
 
   private async fail(

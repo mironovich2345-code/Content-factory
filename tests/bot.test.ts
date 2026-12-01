@@ -263,7 +263,7 @@ describe('бот: сквозной цикл без платных API (mock ре
     expect(answers(s.tg).at(-1)).toMatch(/не найдено|заменено/);
     expect(() => assertCanPublish(s.env, s.store.snapshot().projects[p.id]!, 'youtube')).toThrow(/не утверждено/);
 
-    const va = button(s.tg, 'Утвердить видео');
+    const va = button(s.tg, '✅ Утвердить');
     await s.app.handleUpdate(s.u.click(va.data, va.msgId));
     await s.app.handleUpdate(s.u.click(va.data, va.msgId));
     const fin = s.store.snapshot().projects[p.id]!;

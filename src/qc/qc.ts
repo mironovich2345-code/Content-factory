@@ -1,0 +1,187 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
+import type { Env } from '../config/env.js';
+import type { EpisodeT } from '../video/engine/schema.js';
+import { speechActivity, speechChecks, type Activity } from './audio.js';
+import { compareTranscript, type Recognizer } from './asr.js';
+import { extractFrames, ocrChecks, sampleTimes } from './frames.js';
+import { technicalCheck } from './technical.js';
+import { type FixArea, QC_CRITERIA_VERSION, type QcCheck, type QcIssue, type QcReport, type QcScores, type Verdict } from './types.js';
+import { type VisionReviewer, visionPrompt } from './vision.js';
+
+const execFileP = promisify(execFile);
+
+/**
+ * Независимый ИИ-редактор GENNADY 3.0 (CF-03.4): проверяет ФАКТИЧЕСКИЙ MP4 перед отправкой владельцу.
+ *
+ * Порядок: бесплатные проверки (FFprobe/FFmpeg, речь по дорожке, OCR) → при критической технической ошибке платный
+ * анализ НЕ запускается → платные ИИ-проверки (выборка кадров, распознавание речи) только при включённом
+ * QC_AI_ENABLED, известной цене, подтверждённой поддержке изображений и в пределах бюджета → вердикт.
+ * Результат кешируется по sha256 файла, версии критериев и моделям: повторная проверка того же файла бесплатна.
+ * Финальную приёмку по-прежнему делает владелец; автоматический цикл доработки выключен (QC_AUTO_REWORK).
+ */
+
+export interface QcBudget {
+  remainingRub(): number;
+  spend(rub: number): Promise<void>;
+}
+
+export interface QcInput {
+  env: Env;
+  file: string;
+  sha256: string;
+  /** Утверждённая раскадровка ПОСЛЕ синхронизации с озвучкой (тайминги реплик и сцен). */
+  episode: EpisodeT;
+  expectedSha256?: string;
+  workDir: string;
+  cacheDir: string;
+  vision?: VisionReviewer;
+  /** Распознавание речи; фабрика получает фактическую речевую активность (нужна имитации). */
+  recognizer?: Recognizer | ((a: Activity) => Recognizer);
+  budget?: QcBudget;
+  videoId?: string;
+  now?: () => Date;
+}
+
+export function cacheKey(sha256: string, models: { vision?: string; asr?: string }): string {
+  return createHash('sha256').update(JSON.stringify({ v: QC_CRITERIA_VERSION, sha256, models })).digest('hex').slice(0, 24);
+}
+
+export function verdictOf(checks: QcCheck[], issues: QcIssue[], score: number | undefined): Verdict {
+  if (issues.some((i) => i.severity === 'critical')) return 'blocked';
+  if (checks.some((c) => c.mandatory && (c.status === 'not_run' || c.status === 'skipped')) || score === undefined) return 'incomplete';
+  if (score < 70) return 'reject';
+  if (score < 85 || issues.some((i) => i.severity === 'major')) return 'rework';
+  return 'accept';
+}
+
+export function reworkPlan(issues: QcIssue[]): Record<FixArea, string[]> {
+  const plan: Record<FixArea, string[]> = { script: [], visual: [], voice: [], edit: [] };
+  const order = { critical: 0, major: 1, minor: 2 } as const;
+  for (const i of [...issues].sort((a, b) => order[a.severity] - order[b.severity] || (a.at ?? 0) - (b.at ?? 0))) {
+    plan[i.area].push(`${i.at !== undefined ? `${fmtTc(i.at)} — ` : ''}${i.problem} → ${i.fix}`);
+  }
+  return plan;
+}
+
+export const fmtTc = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+
+export async function runQc(q: QcInput): Promise<QcReport> {
+  const env = q.env;
+  const now = q.now ?? (() => new Date());
+  const visionOn = !!q.vision && env.QC_AI_ENABLED && env.QC_VISION_CONFIRMED;
+  const asrOn = !!q.recognizer && env.QC_AI_ENABLED;
+  const recName = typeof q.recognizer === 'function' ? 'simulated-asr' : q.recognizer?.name;
+  const models = { ...(visionOn ? { vision: q.vision!.name } : {}), ...(asrOn ? { asr: recName } : {}) };
+  mkdirSync(q.cacheDir, { recursive: true });
+  const cached = path.join(q.cacheDir, `${cacheKey(q.sha256, models)}.json`);
+  if (existsSync(cached)) {
+    const r = JSON.parse(readFileSync(cached, 'utf8')) as QcReport;
+    return { ...r, costRub: 0, notes: [...r.notes, 'результат взят из кеша проверки (тот же файл, критерии и модели) — без оплаты'] };
+  }
+  mkdirSync(q.workDir, { recursive: true });
+  const checks: QcCheck[] = [];
+  const issues: QcIssue[] = [];
+  const notes: string[] = [];
+  let cost = 0;
+
+  // 1. техника (бесплатно)
+  const tech = await technicalCheck(q.file, q.sha256, q.episode, { expectedSha256: q.expectedSha256 });
+  checks.push(...tech.checks);
+  issues.push(...tech.issues);
+  const dur = tech.info.durationSec;
+
+  // 2. речь по фактической дорожке (бесплатно)
+  let activity: Activity | undefined;
+  if (tech.info.hasAudio) {
+    activity = await speechActivity(q.file, path.join(q.workDir, 'speech.raw'));
+    const sp = speechChecks(activity, q.episode, dur);
+    checks.push(...sp.checks);
+    issues.push(...sp.issues);
+  }
+
+  // 3. выборка кадров и OCR (бесплатно)
+  const times = tech.info.hasVideo ? sampleTimes(q.episode, dur, tech.freezes, env.QC_FRAMES_MAX) : [];
+  const frames = times.length ? await extractFrames(q.file, times, path.join(q.workDir, 'frames')) : [];
+  const ocr = await ocrChecks(frames);
+  checks.push(ocr.check);
+  issues.push(...ocr.issues);
+
+  const critical = issues.some((i) => i.severity === 'critical');
+  const skipReason = 'найдена критическая техническая ошибка — платный ИИ-анализ не запускался';
+
+  // 4. распознавание речи (платно)
+  let transcript: string | undefined;
+  const asrCheck = (status: QcCheck['status'], reason?: string): QcCheck => ({ id: 'transcript', title: 'Речь соответствует сценарию (распознавание)', method: 'ai-transcript', mandatory: true, status, reason });
+  if (critical) checks.push(asrCheck('skipped', skipReason));
+  else if (!asrOn) checks.push(asrCheck('not_run', q.recognizer ? 'ИИ-проверки выключены (QC_AI_ENABLED=false)' : 'распознавание речи не подключено (QC_ASR_PROVIDER=none)'));
+  else {
+    const rec = typeof q.recognizer === 'function' ? q.recognizer(activity!) : q.recognizer!;
+    const est = rec.estimateRub(dur);
+    const left = q.budget?.remainingRub() ?? env.QC_BUDGET_RUB;
+    if (!Number.isFinite(est)) checks.push(asrCheck('not_run', 'цена распознавания неизвестна (QC_ASR_USD_PER_MIN) — неизвестная цена не считается нулевой'));
+    else if (est > Math.min(left, env.QC_BUDGET_RUB) + 1e-9) checks.push(asrCheck('not_run', `оценка ${est.toFixed(2)} ₽ больше бюджета проверки`));
+    else {
+      const mp3 = path.join(q.workDir, 'speech.mp3');
+      await execFileP('ffmpeg', ['-v', 'error', '-y', '-i', q.file, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', mp3], { timeout: 120_000 });
+      const r = await rec.transcribe({ file: mp3, seconds: dur, idempotencyKey: `qc-asr-${q.sha256}`, videoId: q.videoId });
+      cost += r.costRub;
+      if (r.costRub > 0) await q.budget?.spend(r.costRub);
+      transcript = r.words.map((w) => w.word).join(' ');
+      const c = compareTranscript(q.episode, r.words, dur);
+      checks.push(...c.checks.map((x) => ({ ...x, costRub: r.costRub })));
+      issues.push(...c.issues);
+    }
+  }
+  // естественность интонаций аудиомоделью — не подключена: честно отмечаем, не выдаём транскрипцию за прослушивание
+  checks.push({ id: 'intonation', title: 'Естественность интонаций (аудиомодель)', method: 'ai-transcript', mandatory: false, status: 'not_run', reason: 'аудиомодель не подключена; транскрипция не оценивает интонации — решение о подключении после проверки тарифа и качества' });
+
+  // 5. ИИ-редактор по выборке кадров (платно)
+  let scores: QcScores | undefined;
+  const visCheck = (status: QcCheck['status'], reason?: string, costRub?: number): QcCheck => ({ id: 'vision', title: `Визуальная и редакторская оценка (выборка ${frames.length} кадров)`, method: 'ai-frames', mandatory: true, status, reason, ...(costRub !== undefined ? { costRub } : {}) });
+  if (critical) checks.push(visCheck('skipped', skipReason));
+  else if (!q.vision) checks.push(visCheck('not_run', 'ИИ-редактор не подключён'));
+  else if (!env.QC_AI_ENABLED) checks.push(visCheck('not_run', 'ИИ-проверки выключены (QC_AI_ENABLED=false)'));
+  else if (!env.QC_VISION_CONFIRMED) checks.push(visCheck('not_run', 'поддержка изображений моделью не подтверждена (QC_VISION_CONFIRMED=false)'));
+  else {
+    const input = { frames, episode: q.episode, transcript, instrumental: issues };
+    const est = q.vision.estimateRub(frames.length, visionPrompt(input).length);
+    const left = Math.min(q.budget?.remainingRub() ?? env.QC_BUDGET_RUB, env.QC_BUDGET_RUB - cost);
+    if (!Number.isFinite(est)) checks.push(visCheck('not_run', 'цена анализа кадров неизвестна (тариф модели или QC_IMAGE_INPUT_TOKENS) — неизвестная цена не считается нулевой'));
+    else if (est > left + 1e-9) checks.push(visCheck('not_run', `оценка ${est.toFixed(2)} ₽ больше остатка бюджета проверки ${left.toFixed(2)} ₽`));
+    else {
+      const r = await q.vision.review(input, { videoId: q.videoId });
+      cost += r.costRub;
+      if (r.costRub > 0) await q.budget?.spend(r.costRub);
+      scores = r.scores;
+      issues.push(...r.issues);
+      checks.push(visCheck(r.issues.some((i) => i.severity !== 'minor') ? 'failed' : 'passed', undefined, r.costRub));
+      notes.push(`ИИ-редактор видел ${frames.length} кадров выборки, а не непрерывное видео: ${r.summary}`);
+    }
+  }
+  const score = scores ? Object.values(scores).reduce((a, b) => a + b, 0) : undefined;
+  const verdict = verdictOf(checks, issues, score);
+  if (!transcript) notes.push('Распознавание речи не выполнялось — речь проверена инструментально (где звучит голос), без сверки слов.');
+  const report: QcReport = {
+    version: QC_CRITERIA_VERSION,
+    sha256: q.sha256,
+    durationSec: Math.round(dur * 100) / 100,
+    verdict,
+    ...(score !== undefined ? { score, scores } : {}),
+    checks,
+    issues: issues.sort((a, b) => (a.at ?? 0) - (b.at ?? 0)),
+    framesSent: visionOn && scores ? frames.map((f) => f.t) : [],
+    costRub: Math.round(cost * 100) / 100,
+    models,
+    createdAt: now().toISOString(),
+    notes,
+    rework: reworkPlan(issues),
+  };
+  const tmp = `${cached}.tmp`;
+  writeFileSync(tmp, JSON.stringify(report, null, 2));
+  renameSync(tmp, cached);
+  return report;
+}

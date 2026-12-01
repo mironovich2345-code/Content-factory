@@ -145,11 +145,11 @@ await flow('Запустить за ≈ X ₽ → производство, пр
   await click('Запустить за');
   await drain();
 });
-await flow('Видео: «Замечания» → текст', async () => {
-  await click('Замечания');
+await flow('Видео: «Доработать» → текст', async () => {
+  await click('Доработать');
   await app.handleUpdate(u.text('Сделать финал на секунду длиннее'));
 });
-await flow('Видео: «Утвердить видео»', () => click('Утвердить видео'));
+await flow('Видео: «Утвердить»', () => click('Утвердить'));
 await flow('Мои мультфильмы → открыть', async () => {
   await app.handleUpdate(u.text(MENU.mine));
   try {
