@@ -1,7 +1,8 @@
 import type { Env } from '../config/env.js';
 import { BudgetGuard } from '../core/budget.js';
 import { stableHash } from '../core/cache.js';
-import { MissingConfigError } from '../core/errors.js';
+import { CfError, MissingConfigError } from '../core/errors.js';
+import { modelFor, modelProblem, type ModelTask, priceFor } from './openaiModels.js';
 import { httpJson } from '../core/http.js';
 import type { Ledger } from '../core/ledger.js';
 import { registerSecret } from '../core/redact.js';
@@ -28,6 +29,8 @@ export interface GenerateOptions {
   maxOutputTokens?: number;
   /** Операция для журнала расходов. */
   operation?: string;
+  /** Задача — определяет модель (OPENAI_MODEL_RESEARCH / _SCRIPTS / _QC). Переключения на другую модель нет. */
+  task?: ModelTask;
 }
 
 interface ResponsesApiResult {
@@ -35,6 +38,8 @@ interface ResponsesApiResult {
   output_text?: string;
   output?: Array<{ type: string; content?: Array<{ type: string; text?: string }> }>;
   usage?: { input_tokens: number; output_tokens: number };
+  status?: string;
+  incomplete_details?: { reason?: string };
 }
 
 export class OpenAiAdapter {
@@ -62,18 +67,21 @@ export class OpenAiAdapter {
     return res.data.data.map((m) => m.id);
   }
 
-  async generate(opts: GenerateOptions): Promise<{ text: string; costRub: number; status?: string }> {
+  async generate(opts: GenerateOptions): Promise<{ text: string; costRub: number; model?: string }> {
     const key = this.key();
-    if (!this.env.OPENAI_MODEL) throw new MissingConfigError(['OPENAI_MODEL']);
+    const model = modelFor(this.env, opts.task);
+    const banned = modelProblem(model);
+    if (banned) throw new CfError(`модель ${model}: ${banned}`, 'MODEL_DISALLOWED');
     const maxOut = opts.maxOutputTokens ?? this.env.OPENAI_MAX_OUTPUT_TOKENS;
-    const estimate = estimateOpenAiRub(this.env, opts.instructions + opts.input, maxOut);
+    const estimate = estimateOpenAiRub(this.env, opts.instructions + opts.input, maxOut, model);
     const body: Record<string, unknown> = {
-      model: this.env.OPENAI_MODEL,
+      model,
       instructions: opts.instructions,
       input: opts.input,
       max_output_tokens: maxOut,
       store: false,
     };
+    if (this.env.OPENAI_REASONING_EFFORT) body.reasoning = { effort: this.env.OPENAI_REASONING_EFFORT };
     if (opts.jsonSchema) {
       body.text = { format: { type: 'json_schema', name: opts.jsonSchema.name, schema: opts.jsonSchema.schema, strict: true } };
     }
@@ -104,12 +112,17 @@ export class OpenAiAdapter {
       throw e;
     }
     const usage = res.data.usage;
-    const cost = usage ? actualOpenAiRub(this.env, usage.input_tokens, usage.output_tokens) : Number.NaN;
+    const cost = usage ? actualOpenAiRub(this.env, usage.input_tokens, usage.output_tokens, model) : Number.NaN;
     const charged = reservation.settle(
       cost,
       usage ? { input_tokens: usage.input_tokens, output_tokens: usage.output_tokens } : undefined,
+      `model ${model}`,
     );
-    return { text: extractText(res.data), costRub: charged };
+    // Ответ, оборванный лимитом токенов, оплачен, но непригоден (JSON неполный) — сообщаем, а не разбираем.
+    if (res.data.status === 'incomplete') {
+      throw new CfError(`ответ OpenAI неполный (${res.data.incomplete_details?.reason ?? 'incomplete'}), оплачено ${charged.toFixed(4)} ₽`, 'OPENAI_INCOMPLETE');
+    }
+    return { text: extractText(res.data), costRub: charged, model };
   }
 
   async check(): Promise<CheckResult> {
@@ -119,17 +132,20 @@ export class OpenAiAdapter {
       const models = await this.listModels();
       const details = [`доступно моделей: ${models.length}`];
       let status: CheckResult['status'] = 'OK';
-      if (!this.env.OPENAI_MODEL) {
-        status = 'WARN';
-        details.push('OPENAI_MODEL не задан — генерация невозможна');
-      } else if (!models.includes(this.env.OPENAI_MODEL)) {
-        status = 'WARN';
-        details.push(`модель ${this.env.OPENAI_MODEL} не найдена в списке доступных`);
-      } else details.push(`модель ${this.env.OPENAI_MODEL} доступна`);
-      if (this.env.OPENAI_PRICE_INPUT_USD_PER_1M === undefined || this.env.USD_RUB_RATE === undefined) {
-        status = 'WARN';
-        details.push('тарифы/курс не заданы — BudgetGuard заблокирует генерацию');
+      const tasks = ['default', 'research', 'scripts', 'qc'] as const;
+      for (const t of tasks) {
+        const m = modelFor(this.env, t);
+        const ban = modelProblem(m);
+        const price = priceFor(this.env, m);
+        if (ban) status = 'FAIL';
+        else if (!models.includes(m) && status !== 'FAIL') status = 'WARN';
+        details.push(`${t}: ${m} — ${ban ?? (models.includes(m) ? 'доступна' : 'НЕ найдена в списке моделей ключа')}; тариф ${price ? `$${price.inputUsdPer1M}/$${price.outputUsdPer1M} за 1M (${price.source})` : 'не задан'}`);
       }
+      if (this.env.USD_RUB_RATE === undefined) {
+        if (status !== 'FAIL') status = 'WARN';
+        details.push('USD_RUB_RATE не задан — BudgetGuard заблокирует генерацию');
+      }
+      details.push(`reasoning.effort: ${this.env.OPENAI_REASONING_EFFORT ?? 'не передаётся'}; Structured Outputs (strict) подтверждается первым платным запросом`);
       return result(name, status, 'real', 'ключ принят (GET /v1/models, бесплатно)', details);
     } catch (e) {
       return errorResult(name, 'openai', e);

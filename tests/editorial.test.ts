@@ -19,7 +19,8 @@ import { episodeDurationSec } from '../src/video/engine/schema.js';
 import { FAKE, mockFetch, testEnv } from './helpers.js';
 
 const OWNER = 777000111;
-const PRICES = { OPENAI_API_KEY: FAKE.openai, OPENAI_MODEL: 'gpt-5-mini', OPENAI_PRICE_INPUT_USD_PER_1M: '0.25', OPENAI_PRICE_OUTPUT_USD_PER_1M: '2', USD_RUB_RATE: '100', TAVILY_API_KEY: FAKE.tavily, TAVILY_PRICE_USD_PER_CREDIT: '0.008' };
+// тариф gpt-6-luna встроен ($0,10 / $0,50); курс — пример
+const PRICES = { OPENAI_API_KEY: FAKE.openai, USD_RUB_RATE: '100', TAVILY_API_KEY: FAKE.tavily, TAVILY_PRICE_USD_PER_CREDIT: '0.008' };
 
 let restoreFetch: (() => void) | undefined;
 afterEach(() => restoreFetch?.());
@@ -44,6 +45,23 @@ function setup(over: Record<string, string> = {}, clock = { now: msk('2026-12-01
   return { env, tg, store, ledger, editorial, app, u, clock, renders: () => renders };
 }
 
+/** Реальная (не демо) библиотека для тестов расписания: проблемы с источниками и проверенные сценарии. */
+async function seedReal(s: ReturnType<typeof setup>, n = 6) {
+  await s.store.tx((st) => {
+    const e = (st.editorial ??= emptyEditorial());
+    mergeProblems(e, fakeProblems(n), { week: 'W', origin: 'research', now: 'n' }, 25);
+    Object.values(e.problems)
+      .filter((p) => p.origin === 'research')
+      .slice(0, n)
+      .forEach((p, i) => {
+        const id = `ls${++e.seq}`;
+        const sb = fakeStoryboard(i);
+        const val = validateScript(s.env, sb, id, 1);
+        e.scripts[id] = { id, problemId: p.id, week: 'W', angle: 'main', status: 'ready', versions: [{ ...val.version!, source: 'openai', createdAt: 'n' }], current: 1, forecastRub: 2.25, createdAt: `2026-12-01T00:0${i}:00Z` };
+      });
+  });
+}
+
 const texts = (tg: MockTelegram) => tg.calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.params.text));
 const answers = (tg: MockTelegram) => tg.calls.filter((c) => c.method === 'answerCallbackQuery').map((c) => String(c.params.text ?? ''));
 function button(tg: MockTelegram, label: string) {
@@ -58,6 +76,7 @@ function button(tg: MockTelegram, label: string) {
 /** Фиктивные Tavily и OpenAI: ответ по имени JSON-схемы запроса. */
 function fakeApis(opts: { scriptsValid?: boolean } = {}) {
   let scriptCalls = 0;
+  let storyIdx = 1;
   const m = mockFetch((url, init) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
     if (url.includes('api.tavily.com/search')) {
@@ -75,8 +94,8 @@ function fakeApis(opts: { scriptsValid?: boolean } = {}) {
         scriptCalls++;
         const input = JSON.parse(body.input);
         const n = (input.problems ?? []).length;
-        const scripts = Array.from({ length: n }, (_, i) => {
-          const sb = fakeStoryboard(scriptCalls + i);
+        const scripts = Array.from({ length: n }, () => {
+          const sb = fakeStoryboard(storyIdx++);
           if (opts.scriptsValid === false && !input.task) sb.descriptions.youtube.description = 'Купи курс за 1 993 ₽ — гарантируем повышение!';
           return sb;
         });
@@ -192,14 +211,14 @@ describe('исследование и пул проблем', () => {
     expect(r.found).toBe(6);
     expect(r.problems).toHaveLength(26);
     expect(r.problems.every((p) => p.sources.every((x) => x.url.startsWith('https://news.example/')))).toBe(true);
-    expect(r.errors.join()).toMatch(/без подтверждённых источников: 1/);
+    expect(r.errors.join()).toMatch(/без подтверждённых свежих источников: 1/);
   });
 });
 
 describe('библиотека сценариев', () => {
   it('план недели: 25 основных + 3 дополнительных = 28', () => {
     const e = emptyEditorial();
-    mergeProblems(e, fakeProblems(25), { week: 'W', origin: 'demo', now: 'n' }, 25);
+    mergeProblems(e, fakeProblems(25), { week: 'W', origin: 'research', now: 'n' }, 25);
     const plan = planLibrary(e, 'W', 28, 25);
     expect(plan).toHaveLength(28);
     expect(plan.filter((p) => p.angle === 'extra')).toHaveLength(3);
@@ -284,10 +303,10 @@ describe('Telegram: согласование бюджета и утренний 
   it('дневной лимит: генерация переносится на завтра, а не обрывается', async () => {
     fakeApis();
     // журнал расходов пишет реальное время — часы теста тоже реальные
-    const s = setup({ ...PRICES, PAID_OPERATIONS_ALLOWED: 'true', BUDGET_DAILY_RUB: '3', LIBRARY_TARGET: '6' }, { now: new Date() });
+    const s = setup({ ...PRICES, PAID_OPERATIONS_ALLOWED: 'true', BUDGET_DAILY_RUB: '0.8', LIBRARY_TARGET: '6' }, { now: new Date() });
     await s.store.tx((st) => {
       st.editorial = emptyEditorial();
-      mergeProblems(st.editorial, fakeProblems(6), { week: isoWeek(zoned(new Date(), 'Europe/Moscow').date), origin: 'demo', now: 'n' }, 25);
+      mergeProblems(st.editorial, fakeProblems(6), { week: isoWeek(zoned(new Date(), 'Europe/Moscow').date), origin: 'research', now: 'n' }, 25);
     });
     await s.editorial.propose('library', {});
     const b = button(s.tg, 'Запустить за');
@@ -301,7 +320,7 @@ describe('Telegram: согласование бюджета и утренний 
 
   it('09:00 МСК: пакет из 4 сценариев один раз; «утвердить все» создаёт 4 мультфильма без дублей', async () => {
     const s = setup();
-    await s.editorial.fillDemo();
+    await seedReal(s);
     s.tg.clear();
     s.clock.now = msk('2026-12-01 08:59');
     await s.editorial.tick();
@@ -327,7 +346,7 @@ describe('Telegram: согласование бюджета и утренний 
 
   it('отдельное утверждение, замена темы, отложить и повторная отправка через 2 ч', async () => {
     const s = setup({}, { now: msk('2026-12-01 10:00') });
-    await s.editorial.fillDemo();
+    await seedReal(s);
     await s.editorial.sendDigest({ force: true });
     const pkg0 = Object.values(s.store.snapshot().editorial!.packages)[0]!;
     const one = button(s.tg, '✅ 1');
@@ -351,7 +370,7 @@ describe('Telegram: согласование бюджета и утренний 
 
   it('правка описания создаёт новую версию и снимает утверждение', async () => {
     const s = setup({}, { now: msk('2026-12-01 10:00') });
-    await s.editorial.fillDemo();
+    await seedReal(s);
     await s.editorial.sendDigest({ force: true });
     const pkg = Object.values(s.store.snapshot().editorial!.packages)[0]!;
     const sid = pkg.scriptIds[0]!;
@@ -371,7 +390,7 @@ describe('Telegram: согласование бюджета и утренний 
 
   it('«Доработать» → предложение новой версии с оценкой (без тарифов — заблокировано)', async () => {
     const s = setup({}, { now: msk('2026-12-01 10:00') });
-    await s.editorial.fillDemo();
+    await seedReal(s);
     await s.editorial.sendDigest({ force: true });
     const pr = button(s.tg, '✏️ 1');
     await s.app.handleUpdate(s.u.click(pr.data, pr.msgId));

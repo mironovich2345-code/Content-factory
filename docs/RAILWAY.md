@@ -202,7 +202,11 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 | `TELEGRAM_BOT_TOKEN` | — | да | |
 | `TELEGRAM_OWNER_ID` | — | | allowlist владельца |
 | `OPENAI_API_KEY` | — | да | |
-| `OPENAI_MODEL`, `OPENAI_PRICE_*`, `OPENAI_MAX_OUTPUT_TOKENS` | —, —, `2000` | | без тарифов генерация блокируется |
+| `OPENAI_MODEL` | `gpt-6-luna` (по умолчанию в коде) | | основная модель; gpt-5-mini запрещена (отключение 11.12.2026) |
+| `OPENAI_MODEL_RESEARCH` / `_SCRIPTS` / `_QC` | = `OPENAI_MODEL` | | модели задач; автоматического переключения нет |
+| `OPENAI_PRICES` | — | | тарифы других моделей `model=in/out;…`; тариф gpt-6-luna встроен ($0,10 / $0,50) |
+| `OPENAI_REASONING_EFFORT` | — | | reasoning.effort; пусто — не передаётся |
+| `OPENAI_PRICE_*`, `OPENAI_MAX_OUTPUT_TOKENS` | —, `2000` | | устаревшие тарифы (только для `OPENAI_MODEL`); без тарифа генерация блокируется |
 | `TAVILY_API_KEY` | — | да | |
 | `TAVILY_PRICE_USD_PER_CREDIT`, `USD_RUB_RATE` | — | | |
 | `PAID_OPERATIONS_ALLOWED` | `false` | | общий выключатель платных операций |

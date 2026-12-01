@@ -313,15 +313,27 @@ export class RenderWorker {
         info.compare = { ok: false, summary: `сверка не выполнена: ${redact((e as Error).message).slice(0, 120)}` };
       }
     }
-    await this.d.store.tx((s) => {
+    const current = await this.d.store.tx((s) => {
       const job = s.jobs[j.jobId]!;
-      job.status = 'done';
-      job.finishedAt = this.d.store.nowIso();
-      delete job.diagnosis;
       const p = s.projects[j.projectId]!;
+      job.finishedAt = this.d.store.nowIso();
+      // пока шёл рендер, сценарий могли изменить: устаревшая версия не выдаётся
+      if (p.status !== 'rendering' || p.supersededAt) {
+        job.status = 'cancelled';
+        job.error = 'версия сценария устарела во время рендера';
+        return false;
+      }
+      job.status = 'done';
+      delete job.diagnosis;
       p.video = info;
       this.d.store.transition(p, 'rendered', `видео ${info.sha256.slice(0, 12)}`);
+      return true;
     });
+    if (!current) {
+      this.log(`${j.jobId}: версия устарела во время рендера — видео не отправляется`);
+      if (msgId !== undefined) await this.d.messenger.edit(chat, msgId, `⚪ Рендер «${esc(j.title)}» v${j.version} завершён, но сценарий уже изменён — эта версия не выдаётся.`).catch(() => {});
+      return;
+    }
     this.log(
       `${j.jobId} готово: ${(outcome.ms / 1000).toFixed(0)} с, ${info.frames} кадров, sha256 ${info.sha256.slice(0, 12)}, пик памяти рендера ${info.stats!.peakGroupRssMb} МБ, ` +
         `контейнера ${info.stats!.peakContainerMb} МБ (с кешем ${info.stats!.peakContainerWithCacheMb} МБ), сегментов ${outcome.segments}, OOM ${outcome.oomKills ?? '—'}`,

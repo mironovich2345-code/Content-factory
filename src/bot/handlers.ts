@@ -659,6 +659,8 @@ export class BotApp {
  * отказ; с утверждением — всё равно проверка общей политики публикации (сейчас всегда отказ).
  */
 export function assertCanPublish(env: Env, p: Project, platform: 'youtube' | 'instagram'): void {
+  if (p.demo) throw new CfError('демонстрационный мультфильм не публикуется', 'PUBLISH_DEMO');
+  if (p.supersededAt) throw new CfError(`версия устарела: ${p.supersededNote ?? 'сценарий изменён'}`, 'PUBLISH_SUPERSEDED');
   if (p.status !== 'video_approved' || !p.approvedVideoSha256 || p.approvedVideoSha256 !== p.video?.sha256) {
     throw new CfError('видео не утверждено владельцем (нужно утверждение конкретного sha256)', 'PUBLISH_NOT_APPROVED');
   }

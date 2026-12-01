@@ -120,6 +120,14 @@ export const EnvSchema = z.object({
   OPENAI_TIMEOUT_MS: num(60_000),
   OPENAI_PRICE_INPUT_USD_PER_1M: optionalNum,
   OPENAI_PRICE_OUTPUT_USD_PER_1M: optionalNum,
+  /** Отдельные модели для задач (по умолчанию — OPENAI_MODEL, затем gpt-6-luna). */
+  OPENAI_MODEL_RESEARCH: optionalSecret,
+  OPENAI_MODEL_SCRIPTS: optionalSecret,
+  OPENAI_MODEL_QC: optionalSecret,
+  /** Переопределение тарифов: "gpt-6-luna=0.10/0.50;model=in/out" ($ за 1 млн токенов). */
+  OPENAI_PRICES: optionalSecret,
+  /** reasoning.effort для моделей с рассуждением (minimal | low | medium | high). Пусто — не передаётся. */
+  OPENAI_REASONING_EFFORT: optionalSecret,
 
   // --- Tavily ---
   TAVILY_API_KEY: optionalSecret,

@@ -15,9 +15,9 @@ export function currentVersion(s: LibraryScript): ScriptVersionE {
 }
 
 /** Подбор N готовых сценариев: прошедшие проверку, разные проблемы, по убыванию перспективности проблемы. */
-export function selectForDigest(ed: EditorialState, size: number, exclude: string[] = []): string[] {
+export function selectForDigest(ed: EditorialState, size: number, exclude: string[] = [], opts: { demo?: boolean } = {}): string[] {
   const ready = Object.values(ed.scripts)
-    .filter((s) => s.status === 'ready' && currentVersion(s).validation.ok && !exclude.includes(s.id))
+    .filter((s) => s.status === 'ready' && currentVersion(s).validation.ok && !exclude.includes(s.id) && !!s.demo === !!opts.demo)
     .sort((a, b) => (ed.problems[b.problemId]?.score ?? 0) - (ed.problems[a.problemId]?.score ?? 0) || a.createdAt.localeCompare(b.createdAt));
   const out: string[] = [];
   const usedProblems = new Set<string>();
@@ -56,7 +56,7 @@ const rub = (v: number) => (Number.isFinite(v) ? `${v.toFixed(2).replace('.', ',
 
 export function digestText(env: Env, ed: EditorialState, pkg: DigestPackage, spent: { today: number; month: number }): string {
   const b = packageBudget(ed, pkg.scriptIds);
-  const head = pkg.mode === 'variants' ? '🎭 <b>Четыре варианта одной темы</b>' : `☀️ <b>Пакет на ${pkg.date.split('-').reverse().join('.')}</b> · ${pkg.scriptIds.length} сценар${pkg.scriptIds.length === 1 ? 'ий' : 'ия'}`;
+  const head = pkg.mode === 'demo' ? `🧪 <b>ДЕМО-пакет</b> (демонстрационные сценарии; не попадут в расписание и публикацию) · ${pkg.scriptIds.length} сцен.` : pkg.mode === 'variants' ? '🎭 <b>Четыре варианта одной темы</b>' : `☀️ <b>Пакет на ${pkg.date.split('-').reverse().join('.')}</b> · ${pkg.scriptIds.length} сценар${pkg.scriptIds.length === 1 ? 'ий' : 'ия'}`;
   const rows = pkg.scriptIds.map((id, i) => {
     const s = ed.scripts[id]!;
     const v = currentVersion(s);

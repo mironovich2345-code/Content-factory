@@ -39,7 +39,7 @@ export const TRANSITIONS: Record<ProjectStatus, readonly ProjectStatus[]> = {
   script_approved: ['voicing', 'rendering', 'needs_attention', 'rejected'],
   voicing: ['voiced', 'needs_attention'],
   voiced: ['rendering', 'needs_attention'],
-  rendering: ['rendered', 'script_approved', 'needs_attention'],
+  rendering: ['rendered', 'script_approved', 'needs_attention', 'rejected'],
   rendered: ['video_approved', 'script_approved', 'rejected'],
   video_approved: [],
   rejected: [],
@@ -128,6 +128,11 @@ export interface Project {
   history: { at: string; from: ProjectStatus | null; to: ProjectStatus; note?: string }[];
   /** Токен кнопок: меняется при каждом переходе, поэтому кнопки старых сообщений перестают работать. */
   token: string;
+  /** Мультфильм из демо-сценария — не публикуется. */
+  demo?: boolean;
+  /** Сценарий изменён после утверждения: эта версия устарела, производство и публикация запрещены. */
+  supersededAt?: string;
+  supersededNote?: string;
   createdAt: string;
   updatedAt: string;
 }

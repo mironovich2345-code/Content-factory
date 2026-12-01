@@ -43,6 +43,9 @@ export interface Problem extends ProblemInput {
   createdAt: string;
 }
 
+/** Демо-данные отделены от реальных: не попадают в расписание, платную генерацию и публикацию. */
+export const isDemoOrigin = (o: { origin?: string; source?: string }) => o.origin === 'demo' || o.source === 'demo';
+
 export type ScriptStatus = 'ready' | 'invalid' | 'in_package' | 'approved' | 'rejected' | 'postponed';
 
 export interface ScriptVersionE {
@@ -69,6 +72,8 @@ export interface LibraryScript {
   current: number;
   /** Прогноз расходов на производство (озвучка и пр.), ₽; NaN — не рассчитан (тариф неизвестен). */
   forecastRub: number;
+  /** Демонстрационный сценарий (кнопка «демо-данные»): только для пробы интерфейса. */
+  demo?: boolean;
   /** Мультфильм, созданный после утверждения. */
   projectId?: string;
   approvedHash?: string;
@@ -94,7 +99,7 @@ export type PackageStatus = 'sent' | 'approved' | 'partial' | 'postponed' | 'clo
 export interface DigestPackage {
   id: string;
   date: string;
-  mode: 'mixed' | 'variants';
+  mode: 'mixed' | 'variants' | 'demo';
   scriptIds: string[];
   status: PackageStatus;
   token: string;
@@ -115,6 +120,22 @@ export interface PaidProposal {
   token: string;
   status: 'proposed' | 'approved' | 'declined' | 'expired';
   createdAt: string;
+  /** Учёт расходов задания под согласованным потолком (Volume). */
+  budget?: JobBudget;
+}
+
+export interface JobBudget {
+  approvedRub: number;
+  spentRub: number;
+  reservedRub: number;
+  /** Запросы с неопределённым исходом (тайм-аут, обрыв) — считаются потраченными до сверки. */
+  uncertainRub: number;
+  requests: number;
+  /** Кредиты Tavily по ответам поиска (потребление, не списание). */
+  tavilyCredits: number;
+  openaiInputTokens: number;
+  openaiOutputTokens: number;
+  lastError?: string;
 }
 
 export interface EditorialState {

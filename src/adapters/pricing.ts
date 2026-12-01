@@ -1,4 +1,5 @@
 import type { Env } from '../config/env.js';
+import { modelFor, priceFor } from './openaiModels.js';
 
 /**
  * Оценка стоимости платных операций в рублях.
@@ -16,23 +17,17 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 2);
 }
 
-export function estimateOpenAiRub(env: Env, inputText: string, maxOutputTokens: number): number {
-  if (env.OPENAI_PRICE_INPUT_USD_PER_1M === undefined || env.OPENAI_PRICE_OUTPUT_USD_PER_1M === undefined) {
-    return Number.NaN;
-  }
-  const usd =
-    (estimateTokens(inputText) * env.OPENAI_PRICE_INPUT_USD_PER_1M + maxOutputTokens * env.OPENAI_PRICE_OUTPUT_USD_PER_1M) /
-    1_000_000;
-  return usdToRub(env, usd);
+export function estimateOpenAiRub(env: Env, inputText: string, maxOutputTokens: number, model: string = modelFor(env)): number {
+  const p = priceFor(env, model);
+  if (!p) return Number.NaN;
+  // max_output_tokens в Responses API включает и токены рассуждения — оценка остаётся верхней границей
+  return usdToRub(env, (estimateTokens(inputText) * p.inputUsdPer1M + maxOutputTokens * p.outputUsdPer1M) / 1_000_000);
 }
 
-export function actualOpenAiRub(env: Env, inputTokens: number, outputTokens: number): number {
-  if (env.OPENAI_PRICE_INPUT_USD_PER_1M === undefined || env.OPENAI_PRICE_OUTPUT_USD_PER_1M === undefined) {
-    return Number.NaN;
-  }
-  const usd =
-    (inputTokens * env.OPENAI_PRICE_INPUT_USD_PER_1M + outputTokens * env.OPENAI_PRICE_OUTPUT_USD_PER_1M) / 1_000_000;
-  return usdToRub(env, usd);
+export function actualOpenAiRub(env: Env, inputTokens: number, outputTokens: number, model: string = modelFor(env)): number {
+  const p = priceFor(env, model);
+  if (!p) return Number.NaN;
+  return usdToRub(env, (inputTokens * p.inputUsdPer1M + outputTokens * p.outputUsdPer1M) / 1_000_000);
 }
 
 export function estimateTavilyRub(env: Env, credits: number): number {

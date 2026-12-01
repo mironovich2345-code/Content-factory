@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { Env } from '../config/env.js';
 import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
+import { modelFor } from '../adapters/openaiModels.js';
+import { isDemoOrigin } from './types.js';
 import type { TavilyResult, TavilySearchOptions } from '../adapters/tavily.js';
 import type { GenerateOptions } from '../adapters/openai.js';
 import type { EditorialState, Problem, ProblemInput } from './types.js';
@@ -101,7 +103,7 @@ export const RESEARCH_INSTRUCTIONS = `Ты — исследователь ред
 export function researchCostEstimate(env: Env, queries = RESEARCH_QUERIES.length): { tavilyRub: number; openaiRub: number; totalRub: number } {
   const tavilyRub = estimateTavilyRub(env, queries);
   // вход: ~5 результатов × 700 символов на запрос + инструкции
-  const openaiRub = estimateOpenAiRub(env, RESEARCH_INSTRUCTIONS + 'x'.repeat(queries * 5 * 700 + 3000), env.OPENAI_RESEARCH_MAX_OUTPUT_TOKENS);
+  const openaiRub = estimateOpenAiRub(env, RESEARCH_INSTRUCTIONS + 'x'.repeat(queries * 5 * 700 + 3000), env.OPENAI_RESEARCH_MAX_OUTPUT_TOKENS, modelFor(env, 'research'));
   return { tavilyRub, openaiRub, totalRub: tavilyRub + openaiRub };
 }
 
@@ -130,8 +132,11 @@ export function mergeProblems(ed: EditorialState, found: ProblemInput[], meta: {
   let added = 0;
   let merged = 0;
   for (const p of found) {
+    // проблема без подтверждённого источника в пул не допускается
+    if (!p.sources.length) continue;
     const fp = fingerprint(p.title);
-    const dup = Object.values(ed.problems).find((x) => x.fingerprint === fp || similarity(x.fingerprint, fp) >= DUPLICATE_THRESHOLD);
+    const demo = meta.origin === 'demo';
+    const dup = Object.values(ed.problems).find((x) => isDemoOrigin(x) === demo && (x.fingerprint === fp || similarity(x.fingerprint, fp) >= DUPLICATE_THRESHOLD));
     if (dup) {
       merged++;
       dup.score = Math.max(dup.score, p.score);
@@ -145,10 +150,13 @@ export function mergeProblems(ed: EditorialState, found: ProblemInput[], meta: {
     ed.problems[id] = { ...p, id, week: meta.week, fingerprint: fp, status: 'new', origin: meta.origin, createdAt: meta.now, score: clamp(p.score, 0, 100), humorPotential: clamp(Math.round(p.humorPotential), 1, 5) };
     added++;
   }
-  const active = Object.values(ed.problems)
-    .filter((x) => x.status === 'new')
-    .sort((a, b) => b.score - a.score);
-  for (const x of active.slice(poolSize)) x.status = 'archived';
+  // пул считается отдельно для реальных и демо-проблем
+  for (const demo of [false, true]) {
+    const active = Object.values(ed.problems)
+      .filter((x) => x.status === 'new' && isDemoOrigin(x) === demo)
+      .sort((a, b) => b.score - a.score);
+    for (const x of active.slice(poolSize)) x.status = 'archived';
+  }
   return { added, merged };
 }
 
@@ -164,11 +172,21 @@ export interface ResearchDeps {
   log?: (l: string) => void;
 }
 
+/** Источник считается свежим, если дата публикации известна и не старше FRESH_DAYS. */
+export const FRESH_DAYS = 30;
+export function isFresh(date: string | undefined, today: string, days = FRESH_DAYS): boolean {
+  if (!date) return false;
+  const t = Date.parse(date);
+  if (Number.isNaN(t)) return false;
+  const age = (Date.parse(`${today}T23:59:59Z`) - t) / 86_400_000;
+  return age >= -1 && age <= days;
+}
+
 export async function runResearch(
   d: ResearchDeps,
   known: Problem[],
   today: string,
-): Promise<{ problems: ProblemInput[]; found: number; costRub: number; errors: string[] }> {
+): Promise<{ problems: ProblemInput[]; found: number; costRub: number; errors: string[]; rejected: number; stale: number }> {
   const errors: string[] = [];
   const results: (TavilyResult & { query: string })[] = [];
   for (const q of d.queries ?? RESEARCH_QUERIES) {
@@ -178,11 +196,15 @@ export async function runResearch(
     } catch (e) {
       errors.push(`Tavily «${q}»: ${(e as Error).message.slice(0, 160)}`);
       // лимит бюджета — дальше не продолжаем
-      if (/лимит|PAID_OPERATIONS|стоп|тариф/i.test((e as Error).message)) break;
+      if (/лимит|PAID_OPERATIONS|стоп|тариф|остаток|согласованн/i.test((e as Error).message)) break;
     }
   }
-  const unique = [...new Map(results.map((r) => [r.url, r])).values()];
-  if (!unique.length) return { problems: [], found: 0, costRub: 0, errors: [...errors, 'поиск не дал результатов'] };
+  const all = [...new Map(results.map((r) => [r.url, r])).values()];
+  // только актуальные материалы: дата публикации известна и не старше FRESH_DAYS дней
+  const unique = all.filter((r) => isFresh(r.published_date, today));
+  const stale = all.length - unique.length;
+  if (stale) errors.push(`отброшено материалов без даты или старше ${FRESH_DAYS} дней: ${stale}`);
+  if (!unique.length) return { problems: [], found: 0, costRub: 0, errors: [...errors, 'поиск не дал свежих материалов'], rejected: 0, stale };
   const input = JSON.stringify({
     date: today,
     knownProblems: known.map((k) => k.title),
@@ -196,6 +218,7 @@ export async function runResearch(
     jsonSchema: { name: 'problems', schema: PROBLEMS_JSON_SCHEMA },
     maxOutputTokens: d.env.OPENAI_RESEARCH_MAX_OUTPUT_TOKENS,
     operation: 'research.analyze',
+    task: 'research',
   });
   const parsed = ProblemsZ.safeParse(safeJson(out.text));
   if (!parsed.success) throw new Error(`ответ анализа не соответствует схеме: ${parsed.error.issues[0]?.message ?? ''}`);
@@ -213,8 +236,9 @@ export async function runResearch(
     score: p.score,
   }));
   const withSources = problems.filter((p) => p.sources.length > 0);
-  if (withSources.length < problems.length) errors.push(`отброшено проблем без подтверждённых источников: ${problems.length - withSources.length}`);
-  return { problems: withSources, found: unique.length, costRub: out.costRub, errors };
+  const rejected = problems.length - withSources.length;
+  if (rejected) errors.push(`отброшено проблем без подтверждённых свежих источников: ${rejected}`);
+  return { problems: withSources, found: unique.length, costRub: out.costRub, errors, rejected, stale };
 }
 
 export function safeJson(text: string): unknown {
