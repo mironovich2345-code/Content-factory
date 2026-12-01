@@ -220,13 +220,14 @@ export async function runResearch(
   d: ResearchDeps,
   known: Problem[],
   today: string,
-): Promise<{ problems: ProblemInput[]; found: number; costRub: number; errors: string[]; rejected: number; stale: number; agenda?: number }> {
+): Promise<{ problems: ProblemInput[]; found: number; costRub: number; errors: string[]; rejected: number; stale: number; agenda?: number; raw?: number }> {
   const errors: string[] = [];
   const results: (TavilyResult & { query: string; agenda: boolean })[] = [];
   const agendaSet = new Set<string>(AGENDA_QUERIES);
   for (const q of d.queries ?? researchQueries(d.env)) {
     try {
-      const r = await d.search({ query: q, depth: 'basic', maxResults: 5, timeRange: 'week', allowPaid: true });
+      // «Повестка» ищется по новостям: только там Tavily возвращает дату публикации (CF-04.1)
+      const r = await d.search({ query: q, depth: 'basic', maxResults: 5, timeRange: 'week', allowPaid: true, ...(agendaSet.has(q) ? { topic: 'news' as const } : {}) });
       results.push(...r.map((x) => ({ ...x, query: q, agenda: agendaSet.has(q) })));
     } catch (e) {
       errors.push(`Tavily «${q}»: ${(e as Error).message.slice(0, 160)}`);
@@ -235,11 +236,25 @@ export async function runResearch(
     }
   }
   const all = [...new Map(results.map((r) => [r.url, r])).values()];
-  // только актуальные материалы: дата публикации известна и не старше FRESH_DAYS дней
-  const unique = all.filter((r) => isFresh(r.published_date, today));
+  // Актуальность (CF-04.1). Обычный поиск Tavily не возвращает published_date, поэтому раньше отбрасывалось ВСЁ.
+  //  - дата есть: свежая (не старше FRESH_DAYS) — принимается, старая — отбрасывается;
+  //  - даты нет, запрос обычный: ответ получен с фильтром time_range=week → принимается как «по фильтру поиска»;
+  //  - даты нет, запрос «Повестки» (новости): отбрасывается — для инфоповода дата обязательна.
+  const noDate: string[] = [];
+  const unique = all.filter((r) => {
+    if (r.published_date) return isFresh(r.published_date, today);
+    if (r.agenda) return false;
+    noDate.push(r.url);
+    return true;
+  });
+  const dateless = new Set(noDate);
   const stale = all.length - unique.length;
-  if (stale) errors.push(`отброшено материалов без даты или старше ${FRESH_DAYS} дней: ${stale}`);
-  if (!unique.length) return { problems: [], found: 0, costRub: 0, errors: [...errors, 'поиск не дал свежих материалов'], rejected: 0, stale };
+  if (stale) errors.push(`отброшено материалов старше ${FRESH_DAYS} дней или инфоповодов без даты: ${stale}`);
+  if (dateless.size) errors.push(`материалов без даты принято по фильтру поиска «за неделю»: ${dateless.size}`);
+  if (!unique.length) {
+    const why = all.length ? `получено ${all.length} материалов, все отброшены как устаревшие или без даты` : errors.some((e) => /Tavily/.test(e)) ? 'запросы поиска завершились ошибкой' : 'поиск не вернул ни одного материала';
+    return { problems: [], found: 0, costRub: 0, errors: [...errors, `поиск не дал свежих материалов: ${why}`], rejected: 0, stale, raw: all.length };
+  }
   const input = JSON.stringify({
     date: today,
     knownProblems: known.map((k) => k.title),
@@ -279,7 +294,7 @@ export async function runResearch(
     description: p.description,
     audience: p.audience,
     // источники — только реально найденные ссылки (защита от выдуманных URL)
-    sources: p.sourceUrls.filter((u) => byUrl.has(u)).map((u) => ({ url: u, title: byUrl.get(u)!.title, date: byUrl.get(u)!.published_date ?? today })),
+    sources: p.sourceUrls.filter((u) => byUrl.has(u)).map((u) => ({ url: u, title: byUrl.get(u)!.title, date: byUrl.get(u)!.published_date ?? today, dateBasis: byUrl.get(u)!.published_date ? ('published' as const) : ('search-filter' as const) })),
     evidence: p.evidence,
     trigger: p.trigger,
     humorPotential: p.humorPotential,

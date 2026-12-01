@@ -466,7 +466,9 @@ export class RenderWorker {
     );
 
     // Доставка — отдельная очередь: ошибка или медленный Telegram не останавливают следующие рендеры.
-    const q = await this.d.delivery?.enqueue(j.projectId, 'auto');
+    // CF-05: ролик автопилота выдаётся владельцу после оценки (критический дефект / автодоработка), а не сразу после рендера
+    const held = this.d.store.snapshot().projects[j.projectId]?.autopilot;
+    const q = held && !held.released ? undefined : await this.d.delivery?.enqueue(j.projectId, 'auto');
     this.d.onProjectRendered?.(j.projectId);
     void progressSent.then(async () => {
       await editing;

@@ -266,7 +266,7 @@ describe('бот: производство пакета со звуком', () =
     expect(Object.values(s.store.snapshot().jobs)).toHaveLength(0);
     // подтверждение расходов — коротко: сумма, лимит дня, кнопка; состав — в «Подробнее»
     const prop = texts(s.tg).at(-1)!;
-    expect(prop).toMatch(/Озвучка 4 роликов: ≈ <b>\d+,\d+ ₽<\/b>.*Лимит дня 50 ₽/s);
+    expect(prop).toMatch(/Озвучка 4 роликов: ≈ <b>\d+,\d+ ₽<\/b>.*Лимит дня 20 ₽/s);
     const det = s.store.snapshot().details![button(s.tg, 'Подробнее').data.split('|')[1]!]!.text;
     expect(det).toMatch(/Производство 4 мультфильмов со звуком.*Озвучка SpeechKit.*реплик, из кеша 0 — ≈ \d+,\d+ ₽/s);
     const go = button(s.tg, 'Запустить за');

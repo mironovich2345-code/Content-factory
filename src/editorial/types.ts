@@ -13,6 +13,11 @@ export interface Source {
   url: string;
   title: string;
   date: string;
+  /**
+   * Чем подтверждена дата (CF-04.1): published — дата публикации из ответа поиска; search-filter — ответ без даты,
+   * но получен с фильтром «за неделю» (Tavily отдаёт published_date только для topic=news).
+   */
+  dateBasis?: 'published' | 'search-filter';
 }
 
 /** Проблема сотрудников из недельного исследования. */
@@ -98,6 +103,8 @@ export interface LibraryScript {
   /** Мультфильм, созданный после утверждения. */
   projectId?: string;
   approvedHash?: string;
+  /** CF-05: сценарий создан и авто-утверждён автопилотом (id цикла). */
+  autopilotRun?: string;
   createdAt: string;
 }
 
@@ -136,7 +143,7 @@ export interface DigestPackage {
 /** Предложение платной операции, ожидающее согласования бюджета кнопкой. */
 export interface PaidProposal {
   id: string;
-  kind: 'research' | 'library' | 'rewrite' | 'variants' | 'production' | 'cycle';
+  kind: 'research' | 'library' | 'rewrite' | 'variants' | 'production' | 'cycle' | 'autopilot';
   estimateRub: number;
   /** Параметры операции (scriptId, problemId, количество и т. п.). */
   params: Record<string, string | number>;

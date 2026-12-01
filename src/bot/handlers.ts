@@ -23,6 +23,7 @@ import { volumeUsage } from '../editorial/volume.js';
 import { DELIVERY_LABEL, latestDelivery } from './delivery.js';
 import { qcCaption, qcDetails, type QcSummary } from '../qc/summary.js';
 import type { PublishDesk } from '../publish/queue.js';
+import type { AutopilotController } from '../autopilot/controller.js';
 import type { QcReport } from '../qc/types.js';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -45,12 +46,13 @@ export const MENU = {
   plan: '🗓 Контент-план',
   chars: '👥 Персонажи',
   costs: '💰 Расходы',
+  autopilot: '🤖 Автопилот',
   settings: '⚙️ Настройки',
 } as const;
 
 export function menuKeyboard(): ReplyKeyboard {
   return {
-    keyboard: [[{ text: MENU.create }, { text: MENU.ideas }], [{ text: MENU.mine }, { text: MENU.plan }], [{ text: MENU.chars }, { text: MENU.costs }], [{ text: MENU.settings }]],
+    keyboard: [[{ text: MENU.create }, { text: MENU.ideas }], [{ text: MENU.mine }, { text: MENU.plan }], [{ text: MENU.chars }, { text: MENU.costs }], [{ text: MENU.autopilot }, { text: MENU.settings }]],
     resize_keyboard: true,
     is_persistent: true,
   };
@@ -72,6 +74,8 @@ export interface BotDeps {
   delivery?: { enqueue(projectId: string, requestedBy: 'auto' | 'owner', method?: 'video' | 'document'): Promise<{ created: boolean; reason?: string }> };
   /** CF-04: публикация утверждённых видео и статистика. */
   publish?: PublishDesk;
+  /** CF-05: автопилот контент-завода. */
+  autopilot?: AutopilotController;
   log?: (line: string) => void;
   now?: () => Date;
 }
@@ -200,6 +204,9 @@ export class BotApp {
       switch (action) {
         case 'scr':
           return await this.onScreen(q, args[0] ?? '');
+        case 'ap':
+          if (!this.d.autopilot) return await this.d.messenger.answerCallback(q.id, 'Автопилот не подключён');
+          return await this.d.autopilot.onCallback(q, args);
         case 'pb':
           if (!this.d.publish) return await this.d.messenger.answerCallback(q.id, 'Публикация не подключена');
           return await this.d.publish.onCallback(q, args);
@@ -666,6 +673,9 @@ export class BotApp {
           text: '🎬 Выберите сценарий — запуск бесплатный, озвучка только после вашего подтверждения цены.',
           keyboard: READY_SCRIPTS.filter((r) => isReadyScript(r.id)).map((r) => [{ text: `▶️ ${r.title}`, callback_data: `new|${r.id}` }]),
         };
+      case 'autopilot':
+        if (this.d.autopilot) return this.d.autopilot.screen();
+        return { text: '🤖 Автопилот не подключён.' };
       case 'ideas':
         if (this.d.editorial) return this.d.editorial.ideasScreen();
         return {

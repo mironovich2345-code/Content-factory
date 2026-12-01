@@ -62,7 +62,7 @@ describe('блок Railway Raw Editor', () => {
       YOUTUBE_UPLOAD_ENABLED: 'false',
       TELEGRAM_SEND_ENABLED: 'false',
       BUDGET_PER_OPERATION_RUB: '5',
-      BUDGET_DAILY_RUB: '50',
+      BUDGET_DAILY_RUB: '20',
       BUDGET_MONTHLY_RUB: '300',
       CF_DATA_DIR: '/data',
       YOUTUBE_CHANNEL_ID: 'UCg2ZExnaILzh-tX7nOXObKw',

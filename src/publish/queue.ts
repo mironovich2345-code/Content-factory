@@ -26,6 +26,9 @@ export type StatPoint = 'h24' | 'h72' | 'd7';
 export const STAT_POINTS: Record<StatPoint, { hours: number; label: string }> = { h24: { hours: 24, label: '24 ч' }, h72: { hours: 72, label: '72 ч' }, d7: { hours: 168, label: '7 дней' } };
 export const PLATFORM_LABEL: Record<Platform, string> = { youtube: 'YouTube', instagram: 'Instagram' };
 
+/** Признаки ограничения площадки в тексте ошибки: квота, лимит запросов, блокировка, ограничение аккаунта. */
+export const PLATFORM_LIMIT_RE = /(quota|rate.?limit|too many|429|\b(403|368|613)\b|spam|restricted|suspend|blocked|policy|ограничен|лимит)/i;
+
 export type PublicationStatus = 'scheduled' | 'publishing' | 'published' | 'failed' | 'uncertain' | 'cancelled';
 
 export interface Publication {
@@ -77,6 +80,8 @@ export function publishable(st: BotState, platform: Platform, ids?: string[]): P
       !p.demo &&
       !!p.video &&
       p.approvedVideoSha256 === p.video.sha256 &&
+      // CF-05: критический дефект автопилота блокирует публикацию именно этого файла
+      !(p.autopilot?.blocked && p.autopilot.blocked.sha === p.video.sha256) &&
       !pubs.some((x) => x.key === pubKey(platform, p.video!.sha256) && ACTIVE.includes(x.status)),
   );
 }
@@ -199,6 +204,16 @@ export class PublishDesk {
   async onCallback(q: TgCallbackQuery, args: string[]): Promise<void> {
     const [op = '', id = '', token = ''] = args;
     const answer = (t?: string) => this.d.messenger.answerCallback(q.id, t);
+    if (op === 'resume') {
+      const had = await this.d.store.tx((s) => {
+        const h = !!s.publishPaused;
+        delete s.publishPaused;
+        return h;
+      });
+      await answer(had ? 'Публикации продолжены' : 'Уже продолжены');
+      if (had) void this.tick();
+      return;
+    }
     if (op === 'retry') {
       const res = await this.d.store.tx((s) => {
         const p = s.publications?.[id];
@@ -252,6 +267,8 @@ export class PublishDesk {
 
   private async loop(): Promise<void> {
     for (;;) {
+      // публикации приостановлены из-за ограничения площадки — до кнопки «Продолжить»
+      if (this.d.store.snapshot().publishPaused) break;
       const nowIso = this.now().toISOString();
       const pub = await this.d.store.tx((s) => {
         const due = Object.values(s.publications ?? {})
@@ -275,6 +292,9 @@ export class PublishDesk {
   }
 
   private captionFor(st: BotState, p: Project, platform: Platform): { title: string; caption: string; tags: string[] } {
+    // CF-05: подпись автопилота — ровно та, что показана владельцу (отдельные описания и CTA площадок)
+    const apCap = p.autopilot?.captions?.[platform];
+    if (apCap) return { title: apCap.title, caption: platform === 'youtube' && !/#shorts/i.test(apCap.caption) ? `${apCap.caption} #Shorts` : apCap.caption, tags: apCap.tags };
     const script = Object.values(st.editorial?.scripts ?? {}).find((s) => s.projectId === p.id);
     const d = script ? currentVersion(script).descriptions[platform] : undefined;
     if (!d) return { title: p.title, caption: `${p.title}\n\n#офис #работа #нейросети`, tags: ['офис', 'работа', 'нейросети'] };
@@ -292,6 +312,11 @@ export class PublishDesk {
         x.error = msg.slice(0, 300);
       });
       this.log(`${pub.id} ${pub.platform}: ${kind} ${msg}`);
+      // ограничение площадки (квота, лимит запросов, блокировка) — остановить очередь, а не бить в стену остальными роликами
+      if (PLATFORM_LIMIT_RE.test(msg)) {
+        await this.d.store.tx((s) => void (s.publishPaused = { reason: `${PLATFORM_LABEL[pub.platform]}: ${msg.slice(0, 120)}`, at: this.now().toISOString() }));
+        await this.d.messenger.send(this.d.ownerChatId, `⏸ Публикации остановлены: ${PLATFORM_LABEL[pub.platform]} ограничил запросы. Остальное в очереди сохранено.`, { inline_keyboard: [[{ text: '▶️ Продолжить', callback_data: 'pb|resume' }]] }).catch(() => {});
+      }
       const text = kind === 'definite' ? `⚠️ ${qt(pub.title)} — ${PLATFORM_LABEL[pub.platform]} не опубликован: ${esc(msg.slice(0, 110))}` : `⚠️ ${qt(pub.title)} — ${PLATFORM_LABEL[pub.platform]}: статус неизвестен. Проверьте площадку, автоповтора нет.`;
       await this.d.messenger.send(this.d.ownerChatId, text.slice(0, 250), { inline_keyboard: [[{ text: kind === 'definite' ? '🔁 Повторить' : '🔁 Повторить всё равно', callback_data: `pb|retry|${pub.id}` }]] }).catch(() => {});
     };

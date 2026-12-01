@@ -55,6 +55,8 @@ const env = parseEnv({
   YANDEX_FOLDER_ID: 'fake-folder',
   USD_RUB_RATE: '100',
   TAVILY_PRICE_USD_PER_CREDIT: '0.008',
+  // аудит имитирует последовательность платных шагов в одном дне: лимит поднят только в этом сценарии (в боевых настройках 20 ₽)
+  BUDGET_DAILY_RUB: '60',
 });
 const tg = new MockTelegram();
 const store = new BotStore(env.CF_DATA_DIR);

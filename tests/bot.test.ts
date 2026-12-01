@@ -116,7 +116,7 @@ describe('бот: доступ только владельцу', () => {
 });
 
 describe('бот: меню и экраны', () => {
-  it('/start показывает приветствие и постоянное меню из 7 пунктов', async () => {
+  it('/start показывает приветствие и постоянное меню из 8 пунктов (с «Автопилотом»)', async () => {
     const s = setup();
     await s.app.handleUpdate(s.u.text('/start'));
     const kb = s.tg.calls[0]!.params.reply_markup as { keyboard: { text: string }[][] };
@@ -507,7 +507,7 @@ describe('бот: перезапуск, очередь и бюджет', () => {
     const s = setup();
     await s.app.handleUpdate(s.u.text(MENU.costs));
     const t = texts(s.tg)[0]!;
-    expect(t).toContain('из 50 ₽');
+    expect(t).toContain('из 20 ₽');
     expect(t).toContain('из 300 ₽');
     expect(t).toContain('Платные операции выключены');
     expect(visibleLength(t)).toBeLessThanOrEqual(NOTICE_MAX);

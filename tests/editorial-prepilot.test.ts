@@ -361,7 +361,10 @@ describe('качество редакции', () => {
         ],
         generate: async (o) => {
           const urls = JSON.parse(o.input).results.map((x: { url: string }) => x.url);
-          expect(urls.every((u: string) => u.startsWith('https://fresh.example/'))).toBe(true);
+          // CF-04.1: ответ без даты принимается по фильтру «за неделю», старый — нет
+          expect(urls.some((u: string) => u.startsWith('https://old.example/'))).toBe(false);
+          expect(urls.some((u: string) => u.startsWith('https://nodate.example/'))).toBe(true);
+          urls.sort((a: string, b: string) => (a.startsWith('https://fresh') ? -1 : 1) - (b.startsWith('https://fresh') ? -1 : 1));
           const p = fakeProblems(2);
           return { text: JSON.stringify({ problems: [{ ...p[0]!, sourceUrls: [urls[0]] }, { ...p[1]!, sourceUrls: ['https://old.example/0'] }] }), costRub: 0 };
         },
@@ -372,7 +375,7 @@ describe('качество редакции', () => {
     );
     expect(r.problems).toHaveLength(1);
     expect(r.rejected).toBe(1);
-    expect(r.stale).toBe(2);
+    expect(r.stale).toBe(1);
     // пул из 1 проблемы явно помечается неполным
     const s = setup();
     await s.store.tx((st) => mergeProblems((st.editorial ??= emptyEditorial()), r.problems, { week: 'W', origin: 'research', now: 'n' }, 25));

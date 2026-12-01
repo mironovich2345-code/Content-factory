@@ -56,6 +56,8 @@ export interface PlanItem {
   problemId: string;
   angle: LibraryScript['angle'];
   feedback?: string;
+  /** CF-05: указание редактора автопилота (слот 70/20/10, тип хука, формат подачи). */
+  directive?: string;
 }
 
 /** План библиотеки на неделю: недостающие основные сценарии для пула + дополнительные к лучшим проблемам. */
@@ -262,6 +264,7 @@ function problemBrief(p: Problem, item: PlanItem, siblings: string[]): Record<st
     angle: item.angle === 'main' ? 'основной сценарий' : item.angle === 'extra' ? 'дополнительный оригинальный сценарий: другой сюжет и другой поворот, чем у уже написанных' : 'вариант той же темы с другим сюжетом',
     avoidTitles: siblings,
     ownerFeedback: item.feedback ?? null,
+    ...(item.directive ? { editorDirective: item.directive } : {}),
     ...(p.agenda ? { agenda: agendaBrief(p) } : {}),
   };
 }
