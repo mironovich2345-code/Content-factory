@@ -1,3 +1,5 @@
+import type { ExpertPlan } from '../expert/plan.js';
+import type { ExpertScriptT } from '../expert/script.js';
 import type { EpisodeT } from '../video/engine/schema.js';
 import type { DescriptionSet } from './descriptions.js';
 import type { Storyboard } from './storyboard.js';
@@ -54,6 +56,9 @@ export interface ScriptVersionE {
   hash: string;
   storyboard: Storyboard;
   episode?: EpisodeT;
+  /** GENNADY 3.0 (EDITORIAL_FORMAT=expert): редакторский план OpenAI и сценарий с визуальными инструкциями. */
+  expertPlan?: ExpertPlan;
+  expert?: ExpertScriptT;
   descriptions: DescriptionSet;
   validation: { ok: boolean; errors: string[]; warnings: string[] };
   source: 'openai' | 'owner' | 'demo';

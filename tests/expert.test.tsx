@@ -41,12 +41,13 @@ describe('GENNADY 3.0: экспертный сценарий и редактор
     expect(r.modeShare.story).toBeLessThanOrEqual(35);
   });
 
-  it('текст эталона — дословно предложенный владельцем', () => {
+  it('текст эталона — предложенный владельцем, с минимальными сокращениями под финал с призывом (CF-03.3.3)', () => {
     const text = script.segments.flatMap((s) => (s.lines ? s.lines.map((l) => l.text) : [s.text!])).join(' ');
     expect(text.startsWith('Ты освоил искусственный интеллект и теперь выполняешь часовую задачу за пять минут.')).toBe(true);
-    expect(text).toContain('ИИ сам по себе не гарантирует повышения зарплаты.');
+    expect(text).toContain('ИИ не гарантирует повышения зарплаты.');
+    expect(text).toContain('Что произошло дальше? Повышение зарплаты? Нет.');
     expect(text.endsWith('Геннадий понял это после четвёртого отчёта.')).toBe(true);
-    expect(wordCount(script)).toBe(117);
+    expect(wordCount(script)).toBe(111);
   });
 
   it('проверка ловит: исследование без источника, обещание повышения, непомеченные условные цифры, привязку к несуществующим словам', () => {
@@ -61,10 +62,11 @@ describe('GENNADY 3.0: экспертный сценарий и редактор
     expect(bad((s) => ((s.segments[0]!.visual.blocks as { cue?: string }[])[1]!.cue = 'миллион долларов'))).toMatch(/нет слов «миллион долларов»/);
   });
 
-  it('раскадровка: 11 сцен, привязки к словам превращены во время, эпизод проходит проверку качества', () => {
+  it('раскадровка: 11 сцен + финал с призывом, привязки к словам превращены во время, эпизод проходит проверку качества', () => {
     expect(ep.kind).toBe('expert');
     expect(ep.subtitles.style).toBe('expert');
-    expect(ep.scenes).toHaveLength(11);
+    expect(ep.scenes).toHaveLength(12);
+    expect(ep.scenes.at(-1)!.mode).toBe('cta');
     expect(JSON.stringify(ep)).not.toContain('"cue"');
     const r = checkEpisode(ep);
     expect(r.errors).toEqual([]);
@@ -86,7 +88,7 @@ describe('GENNADY 3.0: экспертный сценарий и редактор
     let switches = 0;
     for (let i = 1; i < ep.scenes.length; i++) if (isDarkScene(ep.scenes[i]!) !== isDarkScene(ep.scenes[i - 1]!)) switches++;
     expect(switches).toBeGreaterThanOrEqual(5);
-    expect(new Set(ep.scenes.map((s) => s.mode))).toEqual(new Set(['typography', 'presenter', 'story', 'infographic', 'instruction', 'demonstration']));
+    expect(new Set(ep.scenes.map((s) => s.mode))).toEqual(new Set(['typography', 'presenter', 'story', 'infographic', 'instruction', 'demonstration', 'cta']));
   });
 
   it('эталон доступен в Telegram первым в списке готовых сценариев', () => {
@@ -125,7 +127,7 @@ describe('GENNADY 3.0: субтитры', () => {
 });
 
 describe('GENNADY 3.0: связная озвучка рассказчика', () => {
-  it('реплики рассказчика объединяются в запросы ≤ 250 символов: 4 запроса вместо 19 — ≈ 1 ₽ вместо 4,75 ₽', () => {
+  it('реплики рассказчика (с озвученным призывом) объединяются в запросы ≤ 250 символов: 4 запроса вместо 20 — ≈ 1 ₽ вместо 5 ₽', () => {
     const env = speechEnv();
     const chunks = planNarrationChunks(ep);
     expect(chunks).toHaveLength(4);
@@ -133,7 +135,7 @@ describe('GENNADY 3.0: связная озвучка рассказчика', ()
     expect(chunks.flatMap((c) => c.lines)).toHaveLength(episodeLines(ep).length);
     const perLine = episodeLines(ep).reduce((a, l) => a + estimateSpeechkitRequestRub(env, l.text), 0);
     const chunked = chunks.reduce((a, c) => a + estimateSpeechkitRequestRub(env, c.text), 0);
-    expect(perLine).toBeCloseTo(4.75, 6);
+    expect(perLine).toBeCloseTo(5, 6);
     expect(chunked).toBeCloseTo(1, 6);
   });
 
@@ -163,12 +165,12 @@ describe('GENNADY 3.0: связная озвучка рассказчика', ()
     const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
     const tts = new FakeTtsTransport();
     const sk = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), tts);
-    expect(voicingForecast(env, ep, sk)).toMatchObject({ rub: 1, requests: 4, lines: 19, cachedLines: 0 });
+    expect(voicingForecast(env, ep, sk)).toMatchObject({ rub: 1, requests: 4, lines: 20, cachedLines: 0 });
     const deps = { env, speechkit: sk, dataDir: env.CF_DATA_DIR, hasRubberband: true, projectId: 'p1' };
     const v = await voiceEpisode(ep, deps);
     expect(tts.calls).toHaveLength(4);
     expect(tts.calls.every((c) => c.voice === 'vasily' && c.role === 'sales')).toBe(true);
-    expect(v.lines).toHaveLength(19);
+    expect(v.lines).toHaveLength(20);
     expect(v.costRub).toBeCloseTo(1, 6);
     expect(ledger.spentRub({ videoId: 'p1' })).toBeCloseTo(1, 6);
     expect(v.lines.every((l) => l.align === 'silence' || l.align === 'single')).toBe(true);
@@ -183,7 +185,7 @@ describe('GENNADY 3.0: связная озвучка рассказчика', ()
     const again = await voiceEpisode(ep, deps);
     expect(tts.calls).toHaveLength(4);
     expect(again.costRub).toBe(0);
-    expect(again.cachedLines).toBe(19);
+    expect(again.cachedLines).toBe(20);
   }, 120_000);
 
   it('синхронизация: паузы рассказчика, графика внутри сцен, реплики без наложения', () => {

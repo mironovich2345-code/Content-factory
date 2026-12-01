@@ -103,15 +103,16 @@ export const Line = z.object({
 });
 
 /** Иконки инфографики (GENNADY 3.0). */
-export const ICONS = ['person', 'money', 'doc', 'time', 'task', 'chart', 'ai', 'boss', 'check', 'cross', 'up', 'down', 'question', 'mail'] as const;
+export const ICONS = ['person', 'money', 'doc', 'time', 'task', 'chart', 'ai', 'boss', 'check', 'cross', 'up', 'down', 'question', 'mail', 'bell', 'bookmark', 'comment'] as const;
 
 /**
  * Блоки GENNADY 3.0 — графика поверх кадра в координатах экрана (не зависят от камеры):
  *  typography: headline; infographic: bigNumber, bars, line, beforeAfter, timer, flow, icons;
- *  demonstration: aiChat, table; instruction: steps, checklist, card; служебные: note (пометка «цифры условные»), stamp.
+ *  demonstration: aiChat, table; instruction: steps, checklist, card; служебные: note (пометка «цифры условные»), stamp;
+ *  финал: callout — крупная надпись призыва, строки появляются вместе с речью, ключевое действие красным (CF-03.3.3).
  * Элементы внутри блока раскрываются по своим временам (items[].t), подсветка — highlight[].
  */
-export const BLOCK_TYPES = ['headline', 'bigNumber', 'bars', 'line', 'beforeAfter', 'timer', 'flow', 'icons', 'aiChat', 'table', 'steps', 'checklist', 'card', 'note', 'stamp'] as const;
+export const BLOCK_TYPES = ['headline', 'bigNumber', 'bars', 'line', 'beforeAfter', 'timer', 'flow', 'icons', 'aiChat', 'table', 'steps', 'checklist', 'card', 'note', 'stamp', 'callout'] as const;
 
 export const BlockItem = z.object({
   t,
@@ -236,7 +237,7 @@ export const Scene = z.object({
   glows: z.array(Glow).default([]),
   screens: z.array(ScreenInsert).default([]),
   /** GENNADY 3.0: режим визуализации сцены (для проверок и раскадровки) и графические блоки. */
-  mode: z.enum(['presenter', 'infographic', 'demonstration', 'instruction', 'story', 'typography']).optional(),
+  mode: z.enum(['presenter', 'infographic', 'demonstration', 'instruction', 'story', 'typography', 'cta']).optional(),
   blocks: z.array(Block).default([]),
 });
 
@@ -298,6 +299,8 @@ export const Episode = z
       .prefault({}),
     scenes: z.array(Scene).min(1),
     cta: Cta.prefault({}),
+    /** GENNADY 3.0: какой призыв озвучен в финале и почему (если вместо «КАК» — запасной). */
+    finale: z.object({ type: z.enum(['subscribe', 'comment', 'save', 'keyword']), usedFallback: z.boolean(), reason: z.string().optional() }).optional(),
   })
   .superRefine((ep, ctx) => {
     const cast = new Set(ep.cast.map((c) => c.id));

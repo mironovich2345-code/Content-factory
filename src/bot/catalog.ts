@@ -3,6 +3,7 @@ import path from 'node:path';
 import { PROJECT_ROOT } from '../config/env.js';
 import { type EpisodeT, parseEpisode } from '../video/engine/schema.js';
 import { compileExpert, ExpertScript } from '../expert/script.js';
+import type { CtaContext } from '../expert/cta.js';
 
 /**
  * Каталог утверждённых концепций (docs/CONCEPTS-CF02.md) в порядке производства, утверждённом владельцем.
@@ -82,8 +83,9 @@ export function loadExpertScript(id: string) {
   return ExpertScript.parse(JSON.parse(readFileSync(expertFile(id), 'utf8')));
 }
 
-export function loadEpisode(id: string): EpisodeT {
-  if (existsSync(expertFile(id))) return compileExpert(loadExpertScript(id));
+/** ctx — правила призыва площадки (по умолчанию безопасные: без «КАК»). */
+export function loadEpisode(id: string, ctx?: CtaContext): EpisodeT {
+  if (existsSync(expertFile(id))) return compileExpert(loadExpertScript(id), ctx);
   return parseEpisode(JSON.parse(readFileSync(episodeFile(id), 'utf8')));
 }
 

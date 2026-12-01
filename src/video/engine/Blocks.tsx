@@ -138,6 +138,26 @@ export function Icon({ name, size = 80, color = P.ink, bg = P.creamLight, onRed 
     case 'question':
       g = <path d="M -16 -16 Q -16 -36 4 -36 Q 22 -36 22 -18 Q 22 -4 2 4 L 2 14 M 2 30 L 2 32" {...st} stroke={red} strokeWidth={9} />;
       break;
+    case 'bell':
+      g = (
+        <>
+          <path d="M -30 22 Q -26 -30 0 -32 Q 26 -30 30 22 Z" {...st} fill={bg} />
+          <path d="M -38 22 L 38 22" {...st} />
+          <circle cx={0} cy={34} r={8} fill={red} />
+        </>
+      );
+      break;
+    case 'bookmark':
+      g = <path d="M -24 -38 L 24 -38 L 24 40 L 0 20 L -24 40 Z" {...st} fill={bg} />;
+      break;
+    case 'comment':
+      g = (
+        <>
+          <path d="M -38 -28 L 38 -28 L 38 18 L -6 18 L -24 36 L -22 18 L -38 18 Z" {...st} fill={bg} />
+          <path d="M -22 -8 L 22 -8 M -22 4 L 8 4" {...st} strokeWidth={5} />
+        </>
+      );
+      break;
     case 'mail':
       g = (
         <>
@@ -622,7 +642,51 @@ function Stamp({ b, age }: Ctx) {
   );
 }
 
+/**
+ * Финальный призыв (CF-03.3.3): иконка действия и крупные строки, каждая появляется в момент, когда Геннадий её
+ * произносит (items[].t). Ключевое действие (accent) — красным, с мягкой пульсацией, чтобы взгляд остановился на нём.
+ */
+function Callout({ b, t, age, ink }: Ctx) {
+  const n = Math.max(1, b.items.length);
+  const icon = b.items.find((i) => i.icon)?.icon;
+  const lineFs = b.items.map((it) => Math.min(it.accent ? 160 : 104, (b.w - 40) / (Math.max(1, [...(it.text ?? '')].length) * charW)));
+  const gap = 22;
+  const iconH = icon ? 170 : 0;
+  const total = iconH + lineFs.reduce((a, f) => a + f * 1.1, 0) + gap * (n - 1);
+  let y = b.y - total / 2;
+  const els: React.ReactNode[] = [];
+  if (icon) {
+    const s = spring(age, 0.4);
+    els.push(
+      <g key="icon" transform={`translate(${b.x} ${y + 70}) scale(${s})`}>
+        <circle cx={0} cy={0} r={74} fill={P.red} stroke={P.ink} strokeWidth={STROKE.main} />
+        <Icon name={icon} size={92} color={P.creamLight} bg={P.red} onRed />
+      </g>,
+    );
+    y += iconH;
+  }
+  b.items.forEach((it, i) => {
+    const fs = lineFs[i]!;
+    const at = y + fs * 0.9;
+    y += fs * 1.1 + gap;
+    if (t < it.t) return;
+    const k = spring(t - it.t, 0.3);
+    const pulse = it.accent ? 1 + Math.sin(Math.max(0, t - it.t - 0.4) * 5) * 0.025 * Math.min(1, Math.max(0, t - it.t - 0.4)) : 1;
+    const w = [...(it.text ?? '')].length * fs * charW + 60;
+    els.push(
+      <g key={i} transform={`translate(${b.x} ${at - fs * 0.35}) scale(${k * pulse}) translate(${-b.x} ${-(at - fs * 0.35)})`}>
+        {it.accent && <rect x={b.x - w / 2} y={at - fs * 0.92} width={w} height={fs * 1.2} rx={fs * 0.24} fill={P.red} stroke={P.ink} strokeWidth={STROKE.main} />}
+        <text x={b.x} y={at} textAnchor="middle" fontSize={fs} fontWeight={800} fontFamily={FONT_FAMILY} fill={it.accent ? P.creamLight : ink}>
+          {it.text}
+        </text>
+      </g>,
+    );
+  });
+  return <g>{els}</g>;
+}
+
 const RENDER: Record<BlockT['type'], (c: Ctx) => React.ReactNode> = {
+  callout: Callout,
   headline: Headline,
   bigNumber: BigNumber,
   bars: Bars,
@@ -660,7 +724,7 @@ export function BlockLayer({ scene, t, dark }: { scene: SceneT; t: number; dark:
         const k = ease(age / 0.3);
         if (b.anim === 'slide') tr = `translate(${(1 - k) * 160} 0)`;
         else if (b.anim === 'fade') op *= k;
-        else if (b.anim === 'pop' && !['headline', 'stamp', 'beforeAfter', 'flow', 'steps', 'checklist', 'icons'].includes(b.type)) {
+        else if (b.anim === 'pop' && !['headline', 'stamp', 'beforeAfter', 'flow', 'steps', 'checklist', 'icons', 'callout'].includes(b.type)) {
           const s = spring(age);
           tr = `translate(${b.x} ${b.y}) scale(${s}) translate(${-b.x} ${-b.y})`;
         }

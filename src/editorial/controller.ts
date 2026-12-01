@@ -11,7 +11,7 @@ import type { BotState } from '../bot/types.js';
 import { applyOwnerEdit, checkDescriptions, type PublishPlatform } from './descriptions.js';
 import { currentVersion, digestText, scriptFullText, selectForDigest } from './digest.js';
 import { fakeProblems, fakeStoryboard } from './fixtures.js';
-import { batchCostEstimate, generateBatch, libraryCostEstimate, planLibrary, type PlanItem, productionForecastRub, validateScript } from './library.js';
+import { batchCostEstimate, generateBatch, libraryCostEstimate, planLibrary, type PlanItem, productionForecastRub, revalidate, validateExpert, validateScript } from './library.js';
 import { mergeProblems, RESEARCH_QUERIES, researchCostEstimate, runResearch } from './research.js';
 import { isDue, isoWeek, validHhmm, zoned } from './schedule.js';
 import { type DigestPackage, type EditorialState, emptyEditorial, isDemoOrigin, type JobBudget, type LibraryScript, type PaidProposal, type PendingEditorialInput } from './types.js';
@@ -557,10 +557,10 @@ export class EditorialController {
             const s = x.scripts[String(prop.params.scriptId)]!;
             if (!res.storyboard) return;
             const v = s.versions.length + 1;
-            const val = validateScript(this.env, res.storyboard, s.id, v);
+            const val = revalidate(this.env, res, s.id, v);
             s.versions.push({ ...val.version!, source: 'openai', feedback: String(prop.params.feedback ?? ''), createdAt: this.d.store.nowIso() });
             s.current = v;
-            s.forecastRub = productionForecastRub(this.env, res.storyboard);
+            s.forecastRub = productionForecastRub(this.env, res.storyboard, val.version!.episode);
             if (s.status !== 'in_package') s.status = val.version!.validation.ok ? 'ready' : 'invalid';
             this.supersede(st, s, v);
             createdIds.push(s.id);
@@ -572,7 +572,7 @@ export class EditorialController {
             this.log(`сценарий для ${res.item.problemId} отклонён проверкой: ${res.errors.slice(0, 3).join('; ')}`);
             return;
           }
-          const val = validateScript(this.env, res.storyboard, id, 1);
+          const val = revalidate(this.env, res, id, 1);
           x.scripts[id] = {
             id,
             problemId: res.item.problemId,
@@ -581,7 +581,7 @@ export class EditorialController {
             status: 'ready',
             versions: [{ ...val.version!, source: 'openai', createdAt: this.d.store.nowIso() }],
             current: 1,
-            forecastRub: productionForecastRub(this.env, res.storyboard),
+            forecastRub: productionForecastRub(this.env, res.storyboard, val.version!.episode),
             createdAt: this.d.store.nowIso(),
           };
           const pr = x.problems[res.item.problemId];
@@ -859,7 +859,8 @@ export class EditorialController {
       const x = ed(st).scripts[s.id]!;
       const base = currentVersion(x);
       const sb = { ...base.storyboard, descriptions: edited };
-      const val = validateScript(this.env, sb, x.id, x.versions.length + 1);
+      // правка описания не меняет формат сценария: экспертный перепроверяется по своему плану
+      const val = base.expertPlan ? validateExpert(this.env, { ...base.expertPlan, descriptions: edited }, x.id, x.versions.length + 1) : validateScript(this.env, sb, x.id, x.versions.length + 1);
       x.versions.push({ ...val.version!, source: 'owner', createdAt: this.d.store.nowIso() });
       x.current = x.versions.length;
       if (x.status === 'approved') x.status = 'ready';

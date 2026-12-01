@@ -3,6 +3,7 @@ import { CHARACTER_IDS } from '../video/characters/specs.js';
 import { STYLE_ID } from '../video/style/tokens.js';
 import { EPISODE_SCHEMA_VERSION, type EpisodeT, parseEpisode } from '../video/engine/schema.js';
 import { FORBIDDEN_IN_VIDEO } from '../video/engine/validate.js';
+import { CTA_ICON, checkExpertCta, type CtaContext, type CtaSpecT, ExpertCta, resolveExpertCta, SAFE_CTA_CONTEXT } from './cta.js';
 
 /**
  * Экспертный сценарий GENNADY 3.0 (формат expert-1).
@@ -16,8 +17,8 @@ import { FORBIDDEN_IN_VIDEO } from '../video/engine/validate.js';
  * графика остаётся синхронной с голосом при любом темпе.
  */
 
-export const MODES = ['presenter', 'infographic', 'demonstration', 'instruction', 'story', 'typography'] as const;
-export const ROLES = ['hook', 'problem', 'cause', 'practice', 'conclusion', 'joke'] as const;
+export const MODES = ['presenter', 'infographic', 'demonstration', 'instruction', 'story', 'typography', 'cta'] as const;
+export const ROLES = ['hook', 'problem', 'cause', 'practice', 'conclusion', 'joke', 'cta'] as const;
 
 export const ExpertLine = z.object({
   actor: z.string().optional(),
@@ -58,7 +59,8 @@ export const ExpertScript = z.object({
   facts: z.array(Fact).default([]),
   triggers: z.array(z.string()).default([]),
   segments: z.array(Segment).min(4),
-  cta: z.record(z.string(), z.unknown()).default({}),
+  /** Один основной призыв в финале (CF-03.3.3), тематический; «КАК» — только с запасным призывом. */
+  cta: ExpertCta,
 });
 
 export type ExpertScriptT = z.infer<typeof ExpertScript>;
@@ -115,6 +117,17 @@ function layout(seg: SegmentT, narrator: string): Laid {
 export function cueTime(laid: Laid, cue: string, segId: string): number {
   if (cue === '@start') return 0;
   if (cue === '@end') return laid.duration;
+  // @cN — позиция символа в речи фрагмента (якоря ритма режиссёра)
+  const pos = /^@c(\d+)$/.exec(cue);
+  if (pos) {
+    let n = Number(pos[1]);
+    for (const l of laid.lines) {
+      const len = [...l.text].length + 1;
+      if (n < len) return Math.round((l.t + (n / len) * l.d) * 1000) / 1000;
+      n -= len;
+    }
+    return laid.duration;
+  }
   const [word, offRaw] = cue.split('+');
   const off = offRaw ? Number(offRaw) : 0;
   const needle = word!.trim().toLowerCase();
@@ -140,9 +153,62 @@ function resolveCues(v: unknown, laid: Laid, segId: string): unknown {
   return v;
 }
 
-/** Раскадровка: экспертный сценарий → эпизод движка (одна сцена на смысловой фрагмент). */
-export function compileExpert(script: ExpertScriptT): EpisodeT {
-  const scenes = script.segments.map((seg, i) => {
+/** Минимум и максимум финала с призывом, с. */
+export const CTA_SCENE = { min: 4, max: 7, hold: 1.1 } as const;
+
+/**
+ * Финальная сцена с призывом: Геннадий обращается к зрителю, рядом — крупная надпись; строки появляются на словах
+ * речи, ключевое действие красным. Фон контрастирует с предыдущей сценой. Субтитры скрыты — надпись и есть текст.
+ */
+export function ctaSegment(spec: CtaSpecT, prevDark: boolean): SegmentT {
+  const speech = [...spec.say].length / DRAFT_CPS;
+  const extra = Math.max(CTA_SCENE.hold, CTA_SCENE.min + 0.2 - speech - LEAD - TAIL);
+  const accentCue = spec.headline.find((h) => h.accent)!;
+  return Segment.parse({
+    id: 'cta',
+    role: 'cta',
+    mode: 'cta',
+    text: spec.say,
+    extra: Math.min(extra, 4),
+    visual: {
+      location: prevDark ? 'studio' : 'studioDark',
+      transitionIn: 'zoom',
+      camera: [{ t: 0, zoom: 1 }, { cue: accentCue.cue ?? accentCue.text, zoom: 1.04, x: 560 }],
+      actors: [
+        {
+          ref: 'gennady',
+          track: [
+            { t: 0, x: 250, y: 1720, scale: 0.64, emotion: 'confident', pose: 'explain', lookX: 0, headTurn: 0 },
+            { cue: accentCue.cue ?? accentCue.text, pose: 'point', emotion: 'pleased', pop: true },
+            // после последней строки — ухмылка в камеру: акцент, пока зритель дочитывает надпись
+            { cue: `${(spec.headline.at(-1)!.cue ?? spec.headline.at(-1)!.text)}+1.2`, emotion: 'sarcastic', pose: 'explain' },
+          ],
+        },
+      ],
+      blocks: [
+        {
+          id: 'cta',
+          type: 'callout',
+          t: 0,
+          x: 540,
+          y: 700,
+          w: 960,
+          h: 760,
+          hideSubtitles: true,
+          items: spec.headline.map((h, i) => ({ cue: h.cue ?? h.text, text: h.text, accent: h.accent, ...(i === 0 ? { icon: CTA_ICON[spec.type] } : {}) })),
+        },
+      ],
+    },
+  });
+}
+
+/** Раскадровка: экспертный сценарий → эпизод движка (одна сцена на смысловой фрагмент + финал с призывом). */
+export function compileExpert(script: ExpertScriptT, ctx: CtaContext = SAFE_CTA_CONTEXT): EpisodeT {
+  const cta = resolveExpertCta(script.cta, ctx);
+  const lastVisual = script.segments.at(-1)!.visual as { location?: string; lighting?: string };
+  const prevDark = lastVisual.location === 'studioDark' || lastVisual.lighting === 'night';
+  const segments = [...script.segments, ctaSegment(cta.spec, prevDark)];
+  const scenes = segments.map((seg, i) => {
     const laid = layout(seg, script.narrator);
     const visual = resolveCues(seg.visual, laid, seg.id) as Record<string, unknown>;
     return {
@@ -167,7 +233,9 @@ export function compileExpert(script: ExpertScriptT): EpisodeT {
     subtitles: { enabled: true, style: 'expert' },
     strategy: { audience: 'employees', triggers: script.triggers, gennadyWithinSec: 3 },
     scenes,
-    cta: { layout: 'overlay', duration: 2, ...script.cta },
+    // призыв — озвученная сцена, отдельная плашка финала не нужна
+    cta: { enabled: false },
+    finale: { type: cta.spec.type, usedFallback: cta.usedFallback, ...(cta.reason ? { reason: cta.reason } : {}) },
   });
 }
 
@@ -181,7 +249,8 @@ export interface ExpertCheck {
   modeShare: Record<string, number>;
 }
 
-const RESEARCH = /исследовани|статистик|по данным|учён|доказан|опрос|согласно отчёт/i;
+// границы слов вручную: \b в JS не работает с кириллицей («Попроси» не должно совпадать с «опрос»)
+const RESEARCH = /(?<![а-яё])(исследовани|статистик|по данным|учён(ые|ых|ым|ыми)(?![а-яё])|доказан|опрос(?!и)|согласно отчёт)/i;
 /** Обещания, которые нельзя давать: рост зарплаты, повышение, сохранение работы. Отрицание «не гарантирует» допустимо. */
 const PROMISE = /(?<!не\s)(гарантир\S*|обеспеч\S*|точно получишь|обязательно получишь)\s+(\S+\s+)?(повышени|рост|прибав|зарплат|сохранени|должност)/i;
 
@@ -204,6 +273,18 @@ export function checkExpertScript(script: ExpertScriptT, cps = 14): ExpertCheck 
     if (!hasNote) errors.push('условные цифры не помечены в кадре (блок note «цифры условные»)');
   }
   if (script.segments[0]!.role !== 'hook') errors.push('первый фрагмент должен быть хуком');
+  if (script.segments.some((s) => s.role === 'cta' || s.mode === 'cta')) errors.push('призыв задаётся в поле cta, а не отдельным фрагментом (в ролике один призыв)');
+  errors.push(...checkExpertCta(script.cta));
+  // финал с призывом входит в 60 с: оценка по самому длинному варианту призыва
+  const ctaChars = Math.max(...[script.cta.primary, script.cta.fallback].filter(Boolean).map((c) => [...c!.say].length));
+  const ctaSec = Math.max(CTA_SCENE.min, ctaChars / cps + CTA_SCENE.hold + LEAD + TAIL);
+  if (ctaSec > CTA_SCENE.max) errors.push(`финал с призывом ≈ ${ctaSec.toFixed(1)} с — нужно 4–7 с`);
+  const speechSec = chars / cps;
+  const fixedSec = estimatedSec - speechSec + ctaSec;
+  const totalSec = speechSec + fixedSec;
+  // речь можно мягко ускорить до ×1,18 (LiveTTS без подсказки скорости); дальше — сокращать текст
+  if (speechSec / 1.18 + fixedSec > 60) errors.push(`текст с финалом ≈ ${totalSec.toFixed(0)} с не помещается в 60 с даже с ускорением ×1,18 — сократите на ${Math.ceil(((speechSec / 1.18 + fixedSec - 60) * cps) / 7)} слов`);
+  else if (totalSec > 60) warnings.push(`по расчётному темпу ${cps} симв./с ролик ≈ ${totalSec.toFixed(0)} с — понадобится ускорение речи ×${(speechSec / (60 - fixedSec)).toFixed(2)}`);
   for (const r of ['problem', 'practice', 'conclusion'] as const) if (!script.segments.some((s) => s.role === r)) errors.push(`нет фрагмента «${r}»`);
   // доля режимов по оценке длительности
   const dur: Record<string, number> = {};
@@ -226,5 +307,5 @@ export function checkExpertScript(script: ExpertScriptT, cps = 14): ExpertCheck 
       errors.push((e as Error).message);
     }
   }
-  return { ok: errors.length === 0, errors, warnings, words, chars, estimatedSec: Math.round(estimatedSec * 10) / 10, modeShare };
+  return { ok: errors.length === 0, errors, warnings, words, chars, estimatedSec: Math.round(totalSec * 10) / 10, modeShare };
 }
