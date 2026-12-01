@@ -31,6 +31,22 @@ export interface ProblemInput {
   productLink: string;
   /** Оценка перспективности, 0–100. */
   score: number;
+  /** Направление редакции (GENNADY 3.1): pains — боли сотрудников (по умолчанию), agenda — «Повестка». */
+  direction?: 'pains' | 'agenda';
+  /** Подтверждённые данные темы «Повестки». */
+  agenda?: AgendaInfo;
+}
+
+export interface AgendaInfo {
+  kind: 'founder_quote' | 'ai_news' | 'work_case';
+  speaker?: string;
+  /** Цитата дословно (проверено: встречается в тексте источника). */
+  quote?: string;
+  quoteUrl?: string;
+  /** Что это значит для сотрудника. */
+  employeeAngle: string;
+  /** Источник из списка проверяемых изданий (иначе — подтверждён двумя сайтами). */
+  trustedSource: boolean;
 }
 
 export type ProblemStatus = 'new' | 'scripted' | 'used' | 'archived';

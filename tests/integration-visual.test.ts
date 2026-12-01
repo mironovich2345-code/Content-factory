@@ -1,3 +1,4 @@
+import { CHARACTERS } from '../src/video/characters/specs.js';
 import { rmSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
@@ -78,7 +79,7 @@ describe('CF-03.3.1: синхронизация эталона с озвучко
   it('значок над головой лежащего героя — над головой, а не на часах у кровати', () => {
     const s = ep.scenes[0]!;
     const g = s.actors[0]!.track[0]!;
-    const m = markAnchor('cat', g.scale!, g.rotate!);
+    const m = markAnchor(CHARACTERS.gennady!, g.scale!, g.rotate!);
     const mark = { x: g.x! + m.x, y: g.y! + m.y };
     const clock = s.props.find((p) => p.type === 'digitalClock')!;
     const cw = 120 * clock.scale + 80 * g.scale!;

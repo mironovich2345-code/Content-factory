@@ -1,4 +1,5 @@
-import { CHARACTERS, type CharacterSpec } from '../characters/specs.js';
+import { type CharacterSpec, specFor } from '../characters/specs.js';
+import { actorGagEffect } from './gagMath.js';
 import type { MotionState } from '../characters/Character.js';
 import { EMOTION_PARAMS, type Emotion, type FaceParams, mixFace } from '../rig/emotions.js';
 import { mixPose, POSE_HANDS, POSE_PARAMS, type Hand, type Pose, type PoseParams } from '../rig/poses.js';
@@ -107,6 +108,8 @@ export interface ActorState {
   x: number;
   y: number;
   scale: number;
+  /** GENNADY 3.1: сплющивание гэгом «гиря», 0…0,4. */
+  squash: number;
   facing: 1 | -1;
   /** Наклон всего персонажа вокруг ступней, ° (лежит, падает, отшатывается). */
   rotate: number;
@@ -127,13 +130,15 @@ export interface ActorState {
 
 export function sampleActor(ep: EpisodeT, scene: SceneT, actor: ActorT, t: number, envelope?: Parameters<typeof talkAt>[3]): ActorState {
   const castEntry = ep.cast.find((c) => c.id === actor.ref);
-  const spec = CHARACTERS[castEntry?.character ?? 'gennady']!;
+  const spec = specFor(castEntry?.character ?? 'gennady', ep.look);
   const tr = actor.track;
   const emo = sampleDiscrete<Emotion>(tr, 'emotion', t, 'neutral');
   const pose = sampleDiscrete<Pose>(tr, 'pose', t, 'stand');
   const walk = sampleDiscrete<boolean>(tr, 'walk', t, false);
   const facing = sampleDiscrete<1 | -1>(tr, 'facing', t, 1);
   const talk = talkAt(scene.lines, actor.ref, t, envelope);
+  const gag = actorGagEffect(scene, actor.ref, t);
+  const face0 = mixFace(EMOTION_PARAMS[emo.prev], EMOTION_PARAMS[emo.cur], emo.k);
   const poofKeys = tr.filter((k) => k.poof && k.t <= t);
   const lastPoof = poofKeys.length ? poofKeys[poofKeys.length - 1]! : null;
   return {
@@ -141,11 +146,12 @@ export function sampleActor(ep: EpisodeT, scene: SceneT, actor: ActorT, t: numbe
     spec,
     x: sampleNumber(tr, 'x', t, 540),
     y: sampleNumber(tr, 'y', t, 1600),
-    scale: sampleNumber(tr, 'scale', t, 0.78),
+    scale: sampleNumber(tr, 'scale', t, 0.78) * gag.scaleMul,
     facing: facing.cur,
     rotate: sampleNumber(tr, 'rotate', t, 0),
     opacity: sampleNumber(tr, 'opacity', t, 1),
-    face: mixFace(EMOTION_PARAMS[emo.prev], EMOTION_PARAMS[emo.cur], emo.k),
+    face: gag.face ? gag.face(face0) : face0,
+    squash: gag.squash,
     pose: mixPose(POSE_PARAMS[pose.prev], POSE_PARAMS[pose.cur], pose.k),
     hands: pose.k < 0.5 ? POSE_HANDS[pose.prev] : POSE_HANDS[pose.cur],
     motion: {
@@ -157,6 +163,7 @@ export function sampleActor(ep: EpisodeT, scene: SceneT, actor: ActorT, t: numbe
       lookX: sampleNumber(tr, 'lookX', t, 0),
       lookY: sampleNumber(tr, 'lookY', t, 0),
       browBounce: talk.line ? Math.max(0, 1 - (t - talk.line.t) / 0.25) : 0,
+      ...(gag.headMul !== 1 ? { headMul: gag.headMul } : {}),
     },
     talkSource: talk.source,
     poofAge: lastPoof ? t - lastPoof.t : null,

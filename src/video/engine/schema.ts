@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CHARACTER_IDS } from '../characters/specs.js';
+import { CHARACTER_IDS, GENNADY_LOOKS } from '../characters/specs.js';
 import { SFX_IDS } from './sfxIds.js';
 import { LOCATIONS } from '../locations/Locations.js';
 import { PROP_TYPES } from '../props/Props.js';
@@ -49,6 +49,35 @@ export const Effect = z.object({
   d: z.number().positive().max(5).default(0.5),
   x: xy.default(540),
   y: yy.default(900),
+});
+
+/**
+ * GENNADY 3.1: гиперболизированные анимации (гэги). Привязываются ко времени сцены (в экспертном сценарии — к словам
+ * через cue) и, для реакций и абсурдных пропорций, к персонажу (actor). Рисуются в мире сцены — двигаются с камерой.
+ */
+export const GAG_TYPES = [
+  // огромные предметы
+  'giantDrop', 'giantStack', 'giantClock',
+  // абсурдные пропорции (меняют персонажа)
+  'inflateHead', 'shrink',
+  // преувеличенные реакции
+  'jawDrop', 'steam', 'sweatRain', 'shockLines',
+  // визуальные метафоры
+  'wingedMoney', 'brainGears', 'weight', 'brokenLadder', 'bigBulb',
+] as const;
+export const Gag = z.object({
+  type: z.enum(GAG_TYPES),
+  t,
+  d: z.number().positive().max(8).default(1.4),
+  /** Персонаж, к голове которого привязан гэг (реакции, пропорции, лампа, шестерёнки, гиря). */
+  actor: z.string().optional(),
+  x: xy.default(540),
+  y: yy.default(1500),
+  scale: z.number().min(0.3).max(3).default(1),
+  /** Предмет для giantDrop (по умолчанию — стопка документов). */
+  object: z.enum(PROP_TYPES).optional(),
+  /** Короткая надпись на предмете (гиря «ДЕДЛАЙН», лестница «КАРЬЕРА»). */
+  text: z.string().max(24).optional(),
 });
 
 export const Actor = z.object({
@@ -228,7 +257,8 @@ export const Scene = z.object({
   captions: z.array(Caption).default([]),
   counters: z.array(Counter).default([]),
   effects: z.array(Effect).default([]),
-  transitionIn: z.enum(['cut', 'fade', 'wipe', 'zoom']).default('cut'),
+  /** Переход входа. GENNADY 3.1 — комедийные: whip (рывок вбок), smash (удар-зум со вспышкой), iris (диафрагма), spin (вращение). */
+  transitionIn: z.enum(['cut', 'fade', 'wipe', 'zoom', 'whip', 'smash', 'iris', 'spin']).default('cut'),
   /** Позиция субтитров: снизу (над интерфейсом площадки) или сверху (для сцен со столом). */
   subtitlePosition: z.enum(['bottom', 'top']).default('bottom'),
   /** Звуковые эффекты сцены (CF-03.3). Дополняют автоматическую расстановку по действию. */
@@ -239,6 +269,8 @@ export const Scene = z.object({
   /** GENNADY 3.0: режим визуализации сцены (для проверок и раскадровки) и графические блоки. */
   mode: z.enum(['presenter', 'infographic', 'demonstration', 'instruction', 'story', 'typography', 'cta']).optional(),
   blocks: z.array(Block).default([]),
+  /** GENNADY 3.1: гиперболизированные анимации. Поле необязательное: старые раскадровки не меняются. */
+  gags: z.array(Gag).optional(),
 });
 
 export const CtaPlatformOverride = z.object({
@@ -274,6 +306,8 @@ export const Episode = z
       .object({ width: z.literal(FRAME.width), height: z.literal(FRAME.height), fps: z.literal(FRAME.fps) })
       .default({ width: FRAME.width, height: FRAME.height, fps: FRAME.fps }),
     cast: z.array(z.object({ id: z.string(), character: z.enum(CHARACTER_IDS as [string, ...string[]]) })).min(1),
+    /** GENNADY 3.1: образ Геннадия (без поля — классический; другие — только после выбора владельцем). */
+    look: z.enum(GENNADY_LOOKS).optional(),
     audio: z
       .object({
         src: z.string(),

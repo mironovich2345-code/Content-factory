@@ -39,7 +39,18 @@ export function planSfx(ep: EpisodeT): SfxCue[] {
   let start = 0;
   ep.scenes.forEach((s, si) => {
     const add = (id: SfxIdT, t: number, reason: string, gainDb = DEFAULT_GAIN[id]) => cues.push({ id, atSec: Math.max(0, Math.round((start + t) * 1000) / 1000), gainDb, reason });
-    if (si > 0 && (s.transitionIn === 'wipe' || s.transitionIn === 'zoom')) add('whoosh', 0, `переход ${s.transitionIn}`);
+    if (si > 0 && (s.transitionIn === 'wipe' || s.transitionIn === 'zoom' || s.transitionIn === 'whip' || s.transitionIn === 'spin' || s.transitionIn === 'iris')) add('whoosh', 0, `переход ${s.transitionIn}`);
+    if (si > 0 && s.transitionIn === 'smash') add('impact', 0, 'переход smash', DEFAULT_GAIN.impact - 2);
+    // GENNADY 3.1: гэги — короткие комедийные акценты (не громче речи)
+    for (const g of s.gags ?? []) {
+      if (g.type === 'giantDrop' || g.type === 'weight') {
+        add('whoosh', g.t, `гэг ${g.type}: падение`, -10);
+        add('impact', g.t + 0.3, `гэг ${g.type}: удар`);
+      } else if (g.type === 'inflateHead' || g.type === 'bigBulb' || g.type === 'jawDrop') add('pop', g.t, `гэг ${g.type}`, -6);
+      else if (g.type === 'shrink' || g.type === 'wingedMoney') add('whoosh', g.t, `гэг ${g.type}`, -10);
+      else if (g.type === 'steam') add('sigh', g.t, 'гэг: пар из ушей', -6);
+      else add('pop', g.t, `гэг ${g.type}`, -12);
+    }
     for (const e of s.effects) add(e.type === 'impact' ? 'impact' : 'pop', e.t, `эффект ${e.type}`);
     for (const p of s.props) {
       if (p.appear.anim === 'none' && p.appear.t === 0) continue;

@@ -1,3 +1,4 @@
+import type { LookId } from '../video/characters/specs.js';
 import type { EpisodeT } from '../video/engine/schema.js';
 import type { EditorialState, PendingEditorialInput } from '../editorial/types.js';
 import type { Delivery } from './delivery.js';
@@ -214,6 +215,8 @@ export interface BotState {
   details?: Record<string, { text: string; at: string }>;
   /** CF-03.3.4: один живой прогресс на запуск производства (пакет или один мультфильм). */
   batches?: Record<string, ProductionBatch>;
+  /** GENNADY 3.1: образ Геннадия, выбранный владельцем (без поля — классический). Применяется к новым роликам. */
+  look?: { id: LookId; at: string };
 }
 
 export interface ProductionBatch {

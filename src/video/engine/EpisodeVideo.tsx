@@ -1,7 +1,7 @@
 import type React from 'react';
 import { AbsoluteFill, Audio, Freeze, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Character } from '../characters/Character.js';
-import { CHARACTERS } from '../characters/specs.js';
+import { CHARACTERS, specFor } from '../characters/specs.js';
 import { Location } from '../locations/Locations.js';
 import { Prop, wrapText } from '../props/Props.js';
 import { EMOTION_PARAMS } from '../rig/emotions.js';
@@ -14,6 +14,7 @@ import { type ActorState, easeInOut, sampleActor, sampleCamera, sceneStarts } fr
 import type { EpisodeT, PropItemT, SceneT } from './schema.js';
 import { ScreenInserts, screenAt } from './Screens.js';
 import { facesAt, markAnchor, overlaps } from './faces.js';
+import { comedicTransition, GagLayer } from './Gags.js';
 import { BlockLayer, blockActive, blockBox } from './Blocks.js';
 import { EXPERT_SUB, linePhrases, phraseLines } from './phrases.js';
 
@@ -116,7 +117,11 @@ function ActorView({ s, uid }: { s: ActorState; uid: string }) {
     sy = 1 + amp;
     sx = 1 - amp * 0.6;
   }
-  const anchor = markAnchor(s.spec.species, s.scale, s.rotate, sy, s.pose.sit * (s.spec.build.leg - 34) * 0.62);
+  if (s.squash > 0) {
+    sy *= 1 - s.squash;
+    sx *= 1 + s.squash * 0.6;
+  }
+  const anchor = markAnchor(s.spec, s.scale, s.rotate, sy, s.pose.sit * (s.spec.build.leg - 34) * 0.62 * (s.spec.look?.bodyY ?? 1));
   return (
     <g transform={`translate(${s.x} ${s.y})`}>
       {opacity > 0.01 && (
@@ -448,10 +453,13 @@ export function SceneView({ ep, scene, startSec, envelope, noSubtitles }: { ep: 
     enterScale = interpolate(tf, [0, 14], [1.18, 1], { extrapolateRight: 'clamp' });
   }
   if (scene.transitionIn === 'wipe' && tf < 14) wipe = easeInOut(tf / 14);
+  // GENNADY 3.1: комедийные переходы
+  const ct = comedicTransition(scene.transitionIn, tf);
+  enterScale *= ct.scale;
 
   const content = (
     <svg viewBox="0 0 1080 1920" width="100%" height="100%" style={{ display: 'block' }}>
-      <g transform={`translate(540 960) scale(${enterScale}) translate(-540 -960)`}>
+      <g transform={`translate(${540 + ct.dx} 960) rotate(${ct.rotate}) scale(${enterScale}) translate(-540 -960)`}>
         <g transform={`translate(${540 + shakeX} ${960 + shakeY}) rotate(${cam.rotate}) scale(${cam.zoom}) translate(${-cam.x} ${-cam.y})`}>
           <Location id={scene.location} t={t} />
           {LIGHT[scene.lighting][0] > 0 && <rect x={-400} y={-400} width={1880} height={2800} fill={P.ink} opacity={LIGHT[scene.lighting][0]} />}
@@ -469,6 +477,7 @@ export function SceneView({ ep, scene, startSec, envelope, noSubtitles }: { ep: 
           {scene.effects.map((e, i) => (
             <StageEffect key={i} e={e} t={t} />
           ))}
+          <GagLayer scene={scene} actors={actors} t={t} />
         </g>
       </g>
       {scene.counters.map((c, i) => {
@@ -504,6 +513,14 @@ export function SceneView({ ep, scene, startSec, envelope, noSubtitles }: { ep: 
   return (
     <AbsoluteFill style={{ backgroundColor: P.cream, opacity: enterOpacity }}>
       {content}
+      {(ct.flash > 0 || ct.iris !== null || ct.streaks > 0) && (
+        <svg viewBox="0 0 1080 1920" width="100%" height="100%" style={{ position: 'absolute', inset: 0 }}>
+          {ct.flash > 0 && <rect width={1080} height={1920} fill={P.creamLight} opacity={ct.flash} />}
+          {ct.iris !== null && <path d={`M -10 -10 H 1090 V 1930 H -10 Z M ${540 - ct.iris} 960 a ${ct.iris} ${ct.iris} 0 1 0 ${ct.iris * 2} 0 a ${ct.iris} ${ct.iris} 0 1 0 ${-ct.iris * 2} 0 Z`} fill={P.ink} fillRule="evenodd" />}
+          {ct.streaks > 0 &&
+            Array.from({ length: 9 }, (_, i) => <rect key={i} x={-200 + ((i * 337) % 1080)} y={120 + i * 200} width={900} height={14 + (i % 3) * 8} rx={8} fill={i % 3 ? P.ink : P.red} opacity={0.55 * ct.streaks} />)}
+        </svg>
+      )}
       {wipe !== null && (
         <svg viewBox="0 0 1080 1920" width="100%" height="100%" style={{ position: 'absolute', inset: 0 }}>
           <rect x={-600 + wipe * 2400} y={-200} width={420} height={2400} fill={P.red} transform="skewX(-12)" />
@@ -522,7 +539,7 @@ function CtaCard({ ep, platform, chatplaceConfirmed }: { ep: EpisodeT; platform:
   const t = frame / fps;
   const cta = resolveCta(ep, platform, { chatplaceConfirmed });
   const pop = spring({ frame, fps, config: { damping: 11, stiffness: 120 } });
-  const gennady = CHARACTERS.gennady!;
+  const gennady = specFor('gennady', ep.look);
   const funnel = cta.mechanism === 'chatplace';
   const lines = wrapText(cta.text, 20);
   const textY = funnel ? 330 : 300;

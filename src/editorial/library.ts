@@ -1,3 +1,4 @@
+import { agendaBrief } from './agenda.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Env } from '../config/env.js';
@@ -241,6 +242,7 @@ function problemBrief(p: Problem, item: PlanItem, siblings: string[]): Record<st
     angle: item.angle === 'main' ? 'основной сценарий' : item.angle === 'extra' ? 'дополнительный оригинальный сценарий: другой сюжет и другой поворот, чем у уже написанных' : 'вариант той же темы с другим сюжетом',
     avoidTitles: siblings,
     ownerFeedback: item.feedback ?? null,
+    ...(p.agenda ? { agenda: agendaBrief(p) } : {}),
   };
 }
 
