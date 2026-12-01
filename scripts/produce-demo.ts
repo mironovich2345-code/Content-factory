@@ -54,6 +54,7 @@ const summary = {
   durationSec: r.durationSec,
   meta,
   lines: r.lines.map((l) => ({ character: l.character, text: l.text, sec: l.durationSec, cached: l.cached, rub: l.costRub })),
+  scenes: r.episode.scenes.map((s) => ({ id: s.id, duration: s.duration, lines: s.lines.map((l) => [l.t, l.d, l.text]), screens: s.screens.map((x) => ({ t: x.t, d: x.d, items: x.items.map((i) => i.t) })) })),
   timeline: r.timeline.map((t) => ({ scene: t.scene, line: t.line, start: t.startSec, dur: t.durationSec })),
   sfx: r.sfx,
   audio: r.audio,

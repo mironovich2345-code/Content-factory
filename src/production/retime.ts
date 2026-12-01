@@ -50,6 +50,30 @@ function isCloseup(scene: SceneT, t: number): boolean {
   return !!before && before.zoom >= 1.5;
 }
 
+/**
+ * Моменты действия сцены без речи (Visual 2.0): ключи персонажей, предметы, вибрация, вставки экранов, свет, эффекты,
+ * надписи, звуки, смена плана. Промежуток между репликами, в котором есть действие, не сжимается до паузы —
+ * иначе уведомления на телефоне или набор текста на ноутбуке «схлопнулись» бы.
+ */
+export function sceneEventTimes(scene: SceneT): number[] {
+  const ts: number[] = [];
+  for (const a of scene.actors) for (const k of a.track) ts.push(k.t);
+  for (const p of scene.props) {
+    ts.push(p.appear.t);
+    if (p.disappear) ts.push(p.disappear.t);
+    if (p.params.alertAt !== undefined) ts.push(p.params.alertAt);
+    ts.push(...(p.params.vibrate ?? []));
+  }
+  for (const sc of scene.screens ?? []) ts.push(sc.t, sc.t + sc.d, ...sc.items.map((i) => i.t), ...(sc.vibrate ?? []));
+  for (const g of scene.glows ?? []) ts.push(g.t);
+  for (const e of scene.effects) ts.push(e.t);
+  for (const c of scene.captions) ts.push(c.t);
+  for (const c of scene.counters) ts.push(c.t);
+  for (const x of scene.sfx ?? []) ts.push(x.t);
+  for (const c of scene.camera) if (c.t > 0.01 && c.t < scene.duration - 0.01) ts.push(c.t);
+  return ts.filter((t) => t > 0.01 && t < scene.duration - 0.01).sort((a, b) => a - b);
+}
+
 export function retimeEpisode(ep: EpisodeT, timings: LineTiming[], opts: { pauseScale?: number } = {}): { episode: EpisodeT; lines: RetimedLine[] } {
   const k = opts.pauseScale ?? 1;
   const out = structuredClone(ep);
@@ -59,15 +83,23 @@ export function retimeEpisode(ep: EpisodeT, timings: LineTiming[], opts: { pause
     const orig = ep.scenes[si]!;
     const order = orig.lines.map((l, li) => ({ l, li })).sort((a, b) => a.l.t - b.l.t);
     const anchors: Anchor[] = [[0, 0]];
+    const events = sceneEventTimes(orig);
+    const hasAction = (a: number, b: number) => events.some((t) => t > a + 0.05 && t < b - 0.05);
+    // действие без слов сохраняет свою длительность; при нехватке места (k < 1) сжимается не более чем до 60 %
+    const act = (span: number) => r3(span * Math.max(0.6, Math.min(1, k)));
     let cursor = order.length ? Math.min(Math.max(order[0]!.l.t, PAUSE.lead), 1.0) : 0;
+    if (order.length && hasAction(0, order[0]!.l.t)) cursor = Math.max(cursor, act(order[0]!.l.t));
     let prevSpeaker: string | undefined;
     order.forEach(({ l, li }, idx) => {
       const tm = timings.find((x) => x.scene === si && x.line === li);
       const dur = tm ? tm.durationSec : l.d;
       if (idx > 0) {
-        let gap = PAUSE.base;
+        let gap: number = PAUSE.base;
         if (prevSpeaker && prevSpeaker !== l.actor) gap += PAUSE.speakerChange * k;
         if (idx === order.length - 1 && order.length > 1 && isCloseup(orig, l.t)) gap += PAUSE.punch * k;
+        const prev = order[idx - 1]!.l;
+        const og = l.t - (prev.t + prev.d);
+        if (og > 0 && hasAction(prev.t + prev.d, l.t)) gap = Math.max(gap, act(og));
         cursor += gap;
       }
       const start = r3(cursor);
@@ -80,7 +112,17 @@ export function retimeEpisode(ep: EpisodeT, timings: LineTiming[], opts: { pause
       prevSpeaker = l.actor;
     });
     const origTail = Math.max(PAUSE.tail, orig.duration - (order.length ? Math.max(...order.map(({ l }) => l.t + l.d)) : 0));
-    const newDuration = r3(order.length ? cursor + PAUSE.hold + Math.max(0.35, Math.min(origTail, 1.5) * Math.max(k, 0.4)) : orig.duration);
+    let newDuration = r3(order.length ? cursor + PAUSE.hold + Math.max(0.35, Math.min(origTail, 1.5) * Math.max(k, 0.4)) : orig.duration);
+    if (order.length) {
+      // действие после последней реплики (вставка экрана, реакция) переносится без сжатия
+      const lastEnd = Math.max(...order.map(({ l }) => l.t + l.d));
+      const after = events.filter((t) => t > lastEnd + 0.05);
+      if (after.length) {
+        const span = Math.max(...after) - lastEnd;
+        anchors.push([lastEnd + span, r3(cursor + act(span))]);
+        newDuration = Math.max(newDuration, r3(cursor + act(span) + Math.min(Math.max(0.3, orig.duration - lastEnd - span), 1.0)));
+      }
+    }
     anchors.push([orig.duration, newDuration]);
     // опорные точки должны возрастать по исходному времени
     const mono: Anchor[] = [];
@@ -112,6 +154,17 @@ export function retimeEpisode(ep: EpisodeT, timings: LineTiming[], opts: { pause
     });
     scene.effects = scene.effects.map((e) => ({ ...e, t: w(e.t) }));
     if (scene.sfx) scene.sfx = scene.sfx.map((x) => ({ ...x, t: w(x.t) }));
+    // Visual 2.0: вибрация предметов, вставки экранов (с уведомлениями внутри), пятна света
+    scene.props = scene.props.map((p) => (p.params.vibrate ? { ...p, params: { ...p.params, vibrate: p.params.vibrate.map(w) } } : p));
+    scene.screens = scene.screens.map((sc) => {
+      const t0 = w(sc.t);
+      const t1 = Math.max(t0 + 0.3, w(sc.t + sc.d));
+      return { ...sc, t: t0, d: r3(Math.min(newDuration, t1) - t0), items: sc.items.map((i) => ({ ...i, t: Math.min(w(i.t), r3(t1 - 0.05)) })), ...(sc.vibrate ? { vibrate: sc.vibrate.map(w) } : {}) };
+    });
+    scene.glows = scene.glows.map((g) => {
+      const t0 = w(g.t);
+      return { ...g, t: t0, ...(g.d !== undefined ? { d: Math.max(0.1, r3(w(g.t + g.d) - t0)) } : {}) };
+    });
     sceneStart += newDuration;
   });
   return { episode: out, lines };
@@ -129,5 +182,30 @@ export function checkSpeechLayout(ep: EpisodeT, lines: RetimedLine[]): string[] 
     const sc = ep.scenes[l.scene]!;
     if (l.sceneT + l.durationSec > sc.duration + 1e-6) errors.push(`реплика обрезана концом сцены ${l.scene + 1}`);
   }
+  return errors;
+}
+
+/**
+ * Проверка (Visual 2.0): после переноса времени экраны, уведомления, вибрация и свет остаются внутри своей сцены,
+ * уведомления — внутри окна вставки и в исходном порядке.
+ */
+export function checkTimedVisuals(orig: EpisodeT, ep: EpisodeT): string[] {
+  const errors: string[] = [];
+  ep.scenes.forEach((s, si) => {
+    const o = orig.scenes[si]!;
+    const end = s.duration + 1e-6;
+    s.screens.forEach((sc, k) => {
+      if (sc.t < 0 || sc.t + sc.d > end) errors.push(`${s.id}: вставка экрана ${k + 1} выходит за сцену`);
+      const its = sc.items.map((i) => i.t);
+      if (its.some((t) => t < sc.t - 1e-6 || t > sc.t + sc.d + 1e-6)) errors.push(`${s.id}: уведомление вне окна вставки экрана`);
+      const origOrder = o.screens[k]!.items.map((i, n) => [i.t, n] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      for (let n = 1; n < origOrder.length; n++) if (its[origOrder[n]!]! < its[origOrder[n - 1]!]! - 1e-6) errors.push(`${s.id}: порядок уведомлений нарушен`);
+    });
+    for (const p of s.props) {
+      if ((p.params.vibrate ?? []).some((t) => t < 0 || t > end)) errors.push(`${s.id}: вибрация ${p.id} вне сцены`);
+      if (p.appear.t > end) errors.push(`${s.id}: ${p.id} появляется после конца сцены`);
+    }
+    for (const g of s.glows) if (g.t > end) errors.push(`${s.id}: свет включается после конца сцены`);
+  });
   return errors;
 }

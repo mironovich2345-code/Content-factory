@@ -4,7 +4,7 @@ import { computeEnvelope } from '../video/engine/envelope.js';
 import { checkEpisode } from '../video/engine/validate.js';
 import type { EpisodeT } from '../video/engine/schema.js';
 import { buildVoiceTrack, hasRubberband, type MixLevels, type MixResult, mixAudio, muxAudio } from './mix.js';
-import { checkSpeechLayout, retimeEpisode, type RetimedLine } from './retime.js';
+import { checkSpeechLayout, checkTimedVisuals, retimeEpisode, type RetimedLine } from './retime.js';
 import { planSfx, type SfxCue } from './sfxPlan.js';
 import { voiceEpisode, type VoicedLine, type VoicingDeps } from './voicing.js';
 
@@ -62,7 +62,7 @@ export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
   let errors: string[] = [];
   for (const pauseScale of [1, 0.6, 0.3, 0]) {
     ({ episode, lines: timeline } = retimeEpisode(o.episode, timings, { pauseScale }));
-    errors = [...checkSpeechLayout(episode, timeline), ...checkEpisode(episode).errors];
+    errors = [...checkSpeechLayout(episode, timeline), ...checkTimedVisuals(o.episode, episode), ...checkEpisode(episode).errors];
     if (!errors.length) break;
   }
   if (errors.length) throw new Error(`после синхронизации с озвучкой: ${errors.slice(0, 3).join('; ')}`);

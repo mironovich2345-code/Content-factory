@@ -4,6 +4,7 @@ import { getEnv } from '../config/env.js';
 import { cgroupMemory, cgroupOomKills } from '../core/sysmon.js';
 import { createApp } from '../server/app.js';
 import { MockTelegram, UpdateFactory } from '../bot/mockTransport.js';
+import { MENU } from '../bot/handlers.js';
 import { startBot } from '../bot/runner.js';
 import { fakeProblems, fakeStoryboard } from '../editorial/fixtures.js';
 import { validateScript } from '../editorial/library.js';
@@ -16,7 +17,11 @@ import { FakeTtsTransport } from './fakeTts.js';
  * 4 мультфильма со звуком (тестовая озвучка FakeTtsTransport, настоящий рендер, эффекты, музыка, нормализация) →
  * доставка (тестовый Telegram). Замер времени от запуска производства до последнего видео и пиковой памяти.
  *   docker run --cpus=2 --memory=4g … node dist/production/pilot.js
+ * Режим эталона (CF-03.3.1): `node dist/production/pilot.js reference` — «🎬 Создать мультфильм» → «Срочно. 23:47» →
+ * «Утвердить» → «Запустить за ≈ X ₽» → один мультфильм со звуком, как это сделает владелец в Telegram.
  */
+const REFERENCE = process.argv.includes('reference');
+const EXPECTED = REFERENCE ? 1 : 4;
 const OWNER = 700000001;
 Object.assign(process.env, {
   TELEGRAM_BOT_TOKEN: '1234567890:AAFakeFakeFakeFakeFakeFakeFakeFake_x', // cf-allow-fake-secret
@@ -40,7 +45,7 @@ const u = new UpdateFactory(OWNER);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // реальная (не демо) библиотека из 4 разных сценариев
-await bot.store.tx((st) => {
+if (!REFERENCE) await bot.store.tx((st) => {
   const e = (st.editorial ??= emptyEditorial());
   mergeProblems(e, fakeProblems(4), { week: 'W', origin: 'research', now: new Date().toISOString() }, 25);
   Object.values(e.problems).forEach((p, i) => {
@@ -71,25 +76,37 @@ const mem = setInterval(() => {
   if (c) peakWs = Math.max(peakWs, c.workingSet);
 }, 2000);
 
-tg.pushUpdates([u.click('eT', 1)]);
-await waitFor(() => tg.calls.some((c) => JSON.stringify(c.params).includes('Утвердить все')), 30_000);
-const all = lastButton('Утвердить все');
-tg.pushUpdates([u.click(all.data, all.msgId)]);
+if (REFERENCE) {
+  tg.pushUpdates([u.text(MENU.create)]);
+  await waitFor(() => tg.calls.some((c) => JSON.stringify(c.params).includes('Срочно. 23:47')), 30_000);
+  const create = lastButton('Срочно. 23:47');
+  tg.pushUpdates([u.click(create.data, create.msgId)]);
+  await waitFor(() => tg.calls.some((c) => JSON.stringify(c.params).includes('Утвердить')), 30_000);
+  const approve = lastButton('Утвердить');
+  tg.pushUpdates([u.click(approve.data, approve.msgId)]);
+} else {
+  tg.pushUpdates([u.click('eT', 1)]);
+  await waitFor(() => tg.calls.some((c) => JSON.stringify(c.params).includes('Утвердить все')), 30_000);
+  const all = lastButton('Утвердить все');
+  tg.pushUpdates([u.click(all.data, all.msgId)]);
+}
 await waitFor(() => tg.calls.some((c) => JSON.stringify(c.params).includes('Запустить за')), 30_000);
 const go = lastButton('Запустить за');
 const started = Date.now();
-log('=== производство 4 мультфильмов запущено ===');
+log(`=== производство ${EXPECTED} мультфильм(ов) запущено ===`);
 tg.pushUpdates([u.click(go.data, go.msgId)]);
 const done = await waitFor(() => {
   const ps = Object.values(bot.store.snapshot().projects);
-  return ps.length === 4 && ps.every((p) => ['rendered', 'needs_attention'].includes(p.status));
+  return ps.length === EXPECTED && ps.every((p) => ['rendered', 'needs_attention'].includes(p.status));
 }, 60 * 60_000);
 const productionMin = (Date.now() - started) / 60000;
-await waitFor(() => Object.values(bot.store.snapshot().deliveries ?? {}).filter((d) => d.status === 'delivered').length >= 4, 120_000);
+await waitFor(() => Object.values(bot.store.snapshot().deliveries ?? {}).filter((d) => d.status === 'delivered').length >= EXPECTED, 120_000);
 clearInterval(mem);
 const st = bot.store.snapshot();
 const report = {
+  mode: REFERENCE ? 'reference' : 'package',
   finished: done,
+  forecast: tg.calls.map((c) => String(c.params.text ?? '')).find((t) => /Запустить|прогноз|Озвучка SpeechKit/i.test(t))?.slice(0, 400),
   productionMinutes: Math.round(productionMin * 10) / 10,
   projects: Object.values(st.projects).map((p) => ({
     id: p.id,

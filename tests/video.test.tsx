@@ -86,9 +86,9 @@ describe('визуальный стандарт gennady-editorial-v1', () => {
     expect(base).not.toMatch(/fill="#E07A73"/);
   });
 
-  it('10 эмоций и 8 поз', () => {
-    expect(EMOTIONS).toHaveLength(10);
-    expect(POSES).toHaveLength(8);
+  it('15 эмоций и 9 поз (GENNADY VISUAL 2.0)', () => {
+    expect(EMOTIONS).toHaveLength(15);
+    expect(POSES).toHaveLength(9);
   });
 });
 

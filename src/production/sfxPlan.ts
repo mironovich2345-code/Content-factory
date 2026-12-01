@@ -7,6 +7,8 @@ import type { SfxIdT } from '../video/engine/sfxIds.js';
  *  - эффект удара — удар; вспышка — щелчок;
  *  - появление телефона или сообщения — уведомление; другого предмета — тихий щелчок;
  *  - персонаж садится за компьютер — клавиатура; идёт — шаги; устал без реплики — вздох;
+ *  - Visual 2.0: вибрация предмета (params.vibrate) — вибрация телефона; уведомление на экране телефона — сигнал
+ *    уведомления (срочное — с вибрацией); будильник — вибрация и звонок; «Не беспокоить» — щелчок; набор текста — клавиатура;
  *  - явные эффекты сцены (scene.sfx) добавляются как есть.
  * Громкость каждого эффекта — относительная (дБ); общая громкость эффектов задаётся отдельно (AUDIO_SFX_GAIN_DB).
  */
@@ -43,6 +45,21 @@ export function planSfx(ep: EpisodeT): SfxCue[] {
       if (p.appear.anim === 'none' && p.appear.t === 0) continue;
       if (p.type === 'phone' || p.type === 'message') add('notification', p.appear.t, `появился предмет ${p.type}`);
       else add('pop', p.appear.t, `появился предмет ${p.type}`);
+    }
+    for (const p of s.props) for (const v of p.params.vibrate ?? []) add('phone_vibrate', v, `вибрирует ${p.type}`);
+    for (const sc of s.screens ?? []) {
+      for (const v of sc.vibrate ?? []) add('phone_vibrate', v, 'вибрация на экране');
+      for (const it of sc.items) {
+        if (it.kind === 'msg') add('notification', it.t, `уведомление «${it.text.slice(0, 20)}»`);
+        else if (it.kind === 'urgent') {
+          add('notification', it.t, `срочное «${it.text.slice(0, 20)}»`);
+          if (sc.kind === 'phone') add('phone_vibrate', it.t, 'вибрация при срочном', DEFAULT_GAIN.phone_vibrate - 4);
+        } else if (it.kind === 'alarm') {
+          add('phone_vibrate', it.t - 0.1, 'вибрация будильника');
+          add('alarm', it.t, 'будильник');
+        } else if (it.kind === 'dnd') add('pop', it.t + 0.2, 'включён «Не беспокоить»', -6);
+        else if (it.kind === 'typing') add('keyboard', it.t, 'набор текста');
+      }
     }
     for (const a of s.actors) {
       let keyboardDone = false;
