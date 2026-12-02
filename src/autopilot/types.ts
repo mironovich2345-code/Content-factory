@@ -242,7 +242,10 @@ export const STAGE_LABEL_RU: Record<RunStage, string> = {
 export type RunStatus = 'proposed' | 'running' | 'interrupted' | 'waiting_budget' | 'stopped' | 'done' | 'failed' | 'declined';
 
 export interface RunBudget {
+  /** Максимальная согласуемая сумма цикла (потолок): ожидаемая стоимость + резерв на исправления. */
   totalRub: number;
+  /** Ожидаемая стоимость цикла: только операции, которые реально будут выполнены (верхняя граница токенов), без резерва на исправления. */
+  expectedRub?: number;
   researchRub: number;
   trendseeRub: number;
   annotateRub: number;
@@ -305,6 +308,8 @@ export interface AutopilotState {
   seq: number;
   /** Дата (МСК) последнего предложения цикла по расписанию. */
   lastScheduledDate?: string;
+  /** Настройки из Mini App (не секреты и не лимиты): роликов в цикле и время ежедневного предложения (ЧЧ:ММ МСК). */
+  settings?: { videos?: number; scheduleTime?: string };
   runs: Record<string, AutopilotRun>;
 }
 

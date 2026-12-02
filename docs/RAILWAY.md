@@ -218,9 +218,10 @@ Invoke-RestMethod -Method Post -Uri "https://<домен>/admin/checks" -Headers
 | `TRENDSEE_ENABLED` | `false` | | CF-05.1: Trendsee — дополнительный модуль, выключен; без `true` не вызывается и в цену цикла не входит |
 | `RESERVE_MIN_UNUSED`, `RESERVE_REFILL_TARGET`, `RESERVE_REFILL_BATCH` | `10`, `30`, `25` | | резерв тем: порог автопополнения (неиспользованных меньше 10), до скольких пополнять, тем за один запрос |
 | `NEWS_EVERY_DAYS`, `NEWS_QUERIES_PER_RUN` | `3`, `3` | | Tavily периодически: новости обновляются раз в N дней, N запросов за обновление; в промежутке — кеш |
-| `AUTOPILOT_SCRIPT_BATCH`, `REUSE_COOLDOWN_DAYS` | `4`, `14` | | сценарии пачками; через сколько дней к теме можно вернуться с другим углом |
+| `AUTOPILOT_SCRIPT_BATCH`, `REUSE_COOLDOWN_DAYS` | `2`, `14` | | сценарии пачками; через сколько дней к теме можно вернуться с другим углом |
 | `AI_CAREER_DIR` | `$CF_DATA_DIR/knowledge/ai-career` | | JSON-материалы AI Career на Volume (вне git); нет каталога — встроенные принципы |
 | `AUTOPILOT_SCHEDULE_TIME` | пусто | | `ЧЧ:ММ` МСК: раз в сутки присылать предложение цикла (платное — только после подтверждения) |
+| `MINIAPP_ENABLED` | `true` | | CF-05.2: Mini App на `/app`; кнопка в боте появляется, когда известен публичный https-адрес (`PUBLIC_BASE_URL` / `RAILWAY_PUBLIC_DOMAIN`). Доступ — только владельцы из `TELEGRAM_OWNER_ID` по подписи initData |
 | `GENNADY_LOOK` | `chibi` | | образ Геннадия по умолчанию (А — большая голова); `/look` меняет выбор |
 | `EDITORIAL_AGENDA_SHARE` | `0.25` | | доля «Повестки» в пуле тем |
 | `PUBLISHING_ENABLED`, `INSTAGRAM_PUBLISH_ENABLED`, `YOUTUBE_UPLOAD_ENABLED`, `TELEGRAM_SEND_ENABLED` | `false` | | на CF-01 публикация запрещена кодом в любом случае |

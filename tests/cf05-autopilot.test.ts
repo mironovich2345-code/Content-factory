@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SpeechKitAdapter } from '../src/adapters/speechkit/speechkit.js';
-import { AutopilotController } from '../src/autopilot/controller.js';
+import { ANNOTATE_MAX_OUT, AutopilotController } from '../src/autopilot/controller.js';
 import { KnowledgeBase } from '../src/autopilot/kb.js';
 import { TrendseeClient } from '../src/autopilot/trendsee.js';
 import { BotApp } from '../src/bot/handlers.js';
@@ -14,7 +14,7 @@ import { NOTICE_MAX, visibleLength } from '../src/bot/ui.js';
 import { DeliveryWorker } from '../src/bot/delivery.js';
 import { type RenderFn, RenderWorker } from '../src/bot/worker.js';
 import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
-import { BudgetError } from '../src/core/errors.js';
+import { BudgetError, CfError } from '../src/core/errors.js';
 import { Ledger } from '../src/core/ledger.js';
 import { EXPERT_PLAN_FIXTURES } from '../src/expert/fixtures.js';
 import { FakeTtsTransport } from '../src/production/fakeTts.js';
@@ -99,7 +99,7 @@ function setup(o: Opts = {}) {
   const messenger = new Messenger(env, tg);
   const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
   const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), new FakeTtsTransport());
-  const calls = { search: 0, research: 0, annotate: 0, scripts: 0, scriptInputs: [] as string[], renders: [] as string[] };
+  const calls = { search: 0, research: 0, annotate: 0, scripts: 0, scriptInputs: [] as string[], limits: [] as [string, number | undefined][], renders: [] as string[] };
   let fixture = 0;
   let firstTitle: string | undefined;
   const probs = o.problems ?? problems();
@@ -109,7 +109,8 @@ function setup(o: Opts = {}) {
     if (o.searchResults) return o.searchResults(q) as never;
     return (q.topic === 'news' ? [NEWS] : GENERAL) as never;
   };
-  const generate = async (g: { operation?: string; input: string }) => {
+  const generate = async (g: { operation?: string; input: string; maxOutputTokens?: number }) => {
+    calls.limits.push([g.operation ?? '?', g.maxOutputTokens]);
     if (g.operation === 'research.analyze') {
       calls.research++;
       return { text: JSON.stringify({ problems: probs }), costRub: 0.2 };
@@ -692,4 +693,83 @@ describe('CF-05.1: цикл без внешних трендов', () => {
     clock.now = new Date('2026-12-02T08:00:00Z');
     expect(await s.ap.maybeScheduled()).toBe(true);
   });
+});
+
+
+// ---------------------------------------------------------------- CF-05.2: неполный ответ OpenAI, экономика, резерв
+
+describe('CF-05.2: неполный ответ OpenAI и устойчивость цикла', () => {
+  const incomplete = () => new CfError('ответ OpenAI неполный (max_output_tokens), оплачено 0.4683 ₽', 'OPENAI_INCOMPLETE');
+
+  it('пачка сценариев оборвана лимитом токенов: цикл не падает, пачка делится на одиночные запросы, четыре ролика готовы, повторной оплаты готового нет', async () => {
+    let n = 0;
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '4', AUTOPILOT_SCRIPT_BATCH: '2' }, scriptFail: () => (++n === 1 ? incomplete() : undefined) });
+    await start(s);
+    await s.drive();
+    const run = s.run()!;
+    expect(run.status).toBe('done');
+    expect(Object.values(run.items).filter((i) => i.state === 'ready')).toHaveLength(4);
+    expect(run.limitations.join()).toMatch(/оборван лимитом токенов — пачка из 2 разделена/);
+    expect(s.calls.scripts).toBe(4); // 1 оборванная + 2 одиночных + 1 пачка
+    expect(new Set(run.scriptIds).size).toBe(4);
+    const before = s.calls.scripts + s.calls.search + s.calls.research + s.calls.annotate;
+    await s.ap.tick();
+    expect(s.calls.scripts + s.calls.search + s.calls.research + s.calls.annotate).toBe(before);
+    const b = s.store.snapshot().editorial!.proposals[run.proposalId!]!.budget!;
+    expect(b.spentRub + b.reservedRub).toBeLessThanOrEqual(run.budget.totalRub + 1e-6);
+    expect(b.reservedRub).toBe(0);
+  }, 300_000);
+
+  it('все запросы сценариев оборваны: цикл завершается управляемо (без падения), деньги не тратятся сверх согласованной суммы, число запросов ограничено', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '4', AUTOPILOT_SCRIPT_BATCH: '2' }, scriptFail: () => incomplete() });
+    await start(s);
+    await s.drive();
+    const run = s.run()!;
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(/ни один сценарий не прошёл проверку/);
+    expect(s.calls.scripts).toBeLessThanOrEqual(12);
+    const b = s.store.snapshot().editorial!.proposals[run.proposalId!]!.budget!;
+    expect(b.spentRub + b.reservedRub).toBeLessThanOrEqual(run.budget.totalRub + 1e-6);
+    expect(Object.values(s.kb.read().topics).filter((t) => t.status === 'selected')).toHaveLength(0); // темы возвращены в резерв
+    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(0);
+  }, 300_000);
+
+  it('исследование падает целиком (поиск и ИИ-анализ): производство не останавливается — четыре ролика из резерва', async () => {
+    const s = setup({ searchResults: () => { throw new Error('Tavily 500'); }, annotateFail: () => incomplete(), over: { AUTOPILOT_VIDEOS: '4' } });
+    await start(s);
+    await s.drive();
+    const run = s.run()!;
+    expect(run.status).toBe('done');
+    expect(Object.values(run.items).filter((i) => i.state === 'ready')).toHaveLength(4);
+    expect(run.selected.every((x) => x.origin === 'reserve')).toBe(true);
+  }, 300_000);
+
+  it('бесплатный резерв из 50 тем создаётся до платных операций и не попадает в смету; смета делится на ожидаемую стоимость, резерв на исправления и максимум', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '4' } });
+    expect(Object.keys(s.kb.read().topics)).toHaveLength(0);
+    await s.ap.propose();
+    expect(Object.values(s.kb.read().topics).filter((t) => t.origin === 'reserve')).toHaveLength(50);
+    expect(s.calls.search + s.calls.research + s.calls.annotate + s.calls.scripts).toBe(0);
+    const d = det(s);
+    expect(d).not.toMatch(/пополнение на \d+ тем/);
+    expect(d).toMatch(/Ожидаемая стоимость: \d+,\d{2} ₽/);
+    expect(d).toMatch(/Резерв на исправления: \d+,\d{2} ₽ — не расход/);
+    expect(d).toMatch(/Максимум к согласованию: \d+,\d{2} ₽/);
+    const b = s.ap.forecast().budget;
+    expect(b.expectedRub! + b.reworkReserveRub).toBeCloseTo(b.totalRub, 1);
+    expect(b.expectedRub!).toBeLessThan(b.totalRub);
+    expect(b.refillRub).toBe(0);
+  });
+
+  it('лимиты выходных токенов в запросах совпадают с параметрами прогноза', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '2', AUTOPILOT_SCRIPT_BATCH: '2' } });
+    await start(s);
+    await s.drive();
+    const lim = Object.fromEntries(s.calls.limits.map(([op, t]) => [op, t]));
+    expect(lim['autopilot.annotate']).toBe(ANNOTATE_MAX_OUT);
+    expect(lim['research.analyze']).toBe(s.env.OPENAI_RESEARCH_MAX_OUTPUT_TOKENS);
+    const scriptOps = s.calls.limits.filter(([op]) => !['autopilot.annotate', 'research.analyze', 'reserve.refill'].includes(op));
+    for (const [, t] of scriptOps) expect(t).toBeLessThanOrEqual(s.env.OPENAI_SCRIPT_MAX_OUTPUT_TOKENS);
+    expect(scriptOps.length).toBeGreaterThan(0);
+  }, 300_000);
 });

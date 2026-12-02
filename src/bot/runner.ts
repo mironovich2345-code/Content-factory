@@ -16,6 +16,7 @@ import { OpenAiAdapter } from '../adapters/openai.js';
 import { TavilyAdapter } from '../adapters/tavily.js';
 import { EditorialController, type EditorialDeps } from '../editorial/controller.js';
 import { redact } from '../core/redact.js';
+import { MiniAppService } from '../miniapp/service.js';
 import { BotApp } from './handlers.js';
 import { BotStore } from './store.js';
 import { esc, HttpTelegramTransport, Messenger, type TgTransport, type TgUpdate } from './telegram.js';
@@ -81,6 +82,8 @@ export interface RunningBot {
   stop(): Promise<void>;
   store: BotStore;
   worker: RenderWorker;
+  /** CF-05.2: данные и действия Mini App (поверх того же состояния, без второго конвейера). */
+  miniApp: MiniAppService;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -130,6 +133,7 @@ export async function startBot(
     log: (l) => log(`[render] ${l}`),
   });
 
+  const apKb = new KnowledgeBase(env.CF_DATA_DIR);
   const apGuard = new BudgetGuard(limitsFromEnv(env), ledger);
   const apTavily = new TavilyAdapter(env, ledger, apGuard);
   const apOpenai = new OpenAiAdapter(env, ledger, apGuard);
@@ -138,7 +142,7 @@ export async function startBot(
     store,
     messenger,
     ledger,
-    kb: new KnowledgeBase(env.CF_DATA_DIR),
+    kb: apKb,
     ownerChatId,
     search: opts.editorialAdapters?.search ?? ((o) => apTavily.search(o)),
     generate: opts.editorialAdapters?.generate ?? ((o) => apOpenai.generate(o)),
@@ -218,9 +222,11 @@ export async function startBot(
   log(
     `бот запущен (long polling, владелец ${ownerChatId}); рендер: отдельный процесс, параллельность ${env.RENDER_CONCURRENCY}, GL ${env.RENDER_GL}, сегмент ${env.RENDER_SEGMENT_FRAMES} кадров, тайм-аут кадра ${env.RENDER_FRAME_TIMEOUT_MS / 1000} с, задачи ${env.RENDER_JOB_TIMEOUT_MIN} мин, сборка Remotion: ${env.REMOTION_BUNDLE_DIR ?? 'webpack при рендере'}`,
   );
+  const kb = apKb;
   return {
     store,
     worker,
+    miniApp: new MiniAppService({ env, store, ledger, kb, autopilot }),
     async stop() {
       stopped = true;
       clearInterval(redeliver);

@@ -3,6 +3,7 @@ import { PROJECT_ROOT } from '../config/env.js';
 import { GENNADY_LOOKS, LOOK_VARIANTS, type LookId } from '../video/characters/specs.js';
 import type { Env } from '../config/env.js';
 import { isOwner } from '../adapters/telegram.js';
+import { miniAppUrl } from '../miniapp/auth.js';
 import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
 import type { Ledger } from '../core/ledger.js';
 import { assertPublishingAllowed, CURRENT_STAGE } from '../core/publishing.js';
@@ -50,9 +51,16 @@ export const MENU = {
   settings: '⚙️ Настройки',
 } as const;
 
-export function menuKeyboard(): ReplyKeyboard {
+/** CF-05.2: постоянная клавиатура — одна кнопка запуска и (после готовности) Mini App. Прежние разделы доступны по команде и тексту. */
+export const LAUNCH = '▶️ Запустить производство';
+export const MINI_APP = '📱 Открыть Mini App';
+
+/** Прежняя клавиатура CF-03…CF-05 (разделы сохранены в логике; в постоянное меню не выводятся). */
+export const LEGACY_MENU_ROWS = [[MENU.create, MENU.ideas], [MENU.mine, MENU.plan], [MENU.chars, MENU.costs], [MENU.autopilot, MENU.settings]];
+
+export function menuKeyboard(miniAppUrl?: string): ReplyKeyboard {
   return {
-    keyboard: [[{ text: MENU.create }, { text: MENU.ideas }], [{ text: MENU.mine }, { text: MENU.plan }], [{ text: MENU.chars }, { text: MENU.costs }], [{ text: MENU.autopilot }, { text: MENU.settings }]],
+    keyboard: [[{ text: LAUNCH }], ...(miniAppUrl ? [[{ text: MINI_APP, web_app: { url: miniAppUrl } }]] : [])],
     resize_keyboard: true,
     is_persistent: true,
   };
@@ -89,6 +97,11 @@ export class BotApp {
   constructor(private readonly d: BotDeps) {
     this.log = d.log ?? (() => {});
     this.now = d.now ?? (() => new Date());
+  }
+
+  /** Постоянная клавиатура: «Запустить производство» и, когда Mini App готов, «Открыть Mini App». */
+  private menu(): ReplyKeyboard {
+    return menuKeyboard(miniAppUrl(this.env));
   }
 
   private get env(): Env {
@@ -128,7 +141,7 @@ export class BotApp {
 
     if (text === '/start' || text === '/menu') {
       await this.d.store.tx((s) => void delete s.pending);
-      await this.d.messenger.send(chat, this.welcome(), menuKeyboard());
+      await this.d.messenger.send(chat, this.welcome(), this.menu());
       return;
     }
     if (text === '/publish') {
@@ -146,7 +159,13 @@ export class BotApp {
         delete s.pending;
         return p;
       });
-      await this.d.messenger.send(chat, had ? 'Отменено.' : 'Нечего отменять.', menuKeyboard());
+      await this.d.messenger.send(chat, had ? 'Отменено.' : 'Нечего отменять.', this.menu());
+      return;
+    }
+    if (text === LAUNCH) {
+      await this.d.store.tx((s) => void delete s.pending);
+      if (this.d.autopilot) await this.d.autopilot.propose();
+      else await this.d.messenger.send(chat, 'Автопилот не подключён.', this.menu());
       return;
     }
     const screen = (Object.entries(MENU) as [keyof typeof MENU, string][]).find(([, label]) => label === text)?.[0];
@@ -161,7 +180,7 @@ export class BotApp {
       else await this.acceptFeedback(chat, text);
       return;
     }
-    await this.d.messenger.send(chat, 'Выберите действие в меню ниже.', menuKeyboard());
+    await this.d.messenger.send(chat, 'Выберите действие в меню ниже.', this.menu());
   }
 
   private async acceptFeedback(chat: number, text: string): Promise<void> {
@@ -181,7 +200,7 @@ export class BotApp {
       return { ok: true as const, p: structuredClone(p), kind: pend.kind };
     });
     if (!res.ok) {
-      await this.d.messenger.send(chat, res.msg, menuKeyboard());
+      await this.d.messenger.send(chat, res.msg, this.menu());
       return;
     }
     const p = res.p;
@@ -663,7 +682,7 @@ export class BotApp {
   // ---------------------------------------------------------------- экраны меню
 
   welcome(): string {
-    return '👋 Пульт мультфильмов о Геннадии.\nКаждое утро пришлю 4 темы на утверждение. Платное — только после вашей кнопки.\nВыберите действие в меню.';
+    return '👋 Пульт мультфильмов о Геннадии.\nНажмите «▶️ Запустить производство»: покажу число роликов и стоимость, после одного подтверждения система сама доведёт всё до готовых роликов. Платное — только после вашей кнопки.';
   }
 
   screen(name: keyof typeof MENU): Reply {

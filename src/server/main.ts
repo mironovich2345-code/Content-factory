@@ -21,11 +21,11 @@ log(`публикация: запрещена (этап ${CURRENT_STAGE}); пл�
 log(`админ-эндпоинты: ${env.ADMIN_TOKEN && env.ADMIN_TOKEN.length >= MIN_ADMIN_TOKEN_LENGTH ? 'включены' : 'выключены (нет ADMIN_TOKEN)'}`);
 log(`публичный адрес: ${publicBaseUrl(env) ?? 'не определён'}`);
 
-const server = createApp(env, { log });
+let bot: RunningBot | undefined;
+const server = createApp(env, { log, miniApp: () => bot?.miniApp });
 server.listen(env.PORT, env.HOST, () => log(`HTTP слушает ${env.HOST}:${env.PORT}`));
 
 // Бот (CF-03.1): запускается только при BOT_ENABLED=true и TELEGRAM_SEND_ENABLED=true.
-let bot: RunningBot | undefined;
 if (env.BOT_ENABLED) {
   startBot(env, { log })
     .then((b) => {

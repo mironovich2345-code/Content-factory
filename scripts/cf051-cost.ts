@@ -75,9 +75,9 @@ function month(m: Model) {
 
 const scenarios: Model[] = [
   { name: 'CF-05 (было): новости каждый цикл, 9 запросов, сценарии по одному', videosPerMonth: 120, perCycle: 4, batch: 1, newsEvery: 1, newsQueries: 9, reserve: false },
-  { name: 'CF-05.1: новости раз в 3 дня × 3 запроса, сценарии пачками по 4, резерв', videosPerMonth: 120, perCycle: 4, batch: 4, newsEvery: 3, newsQueries: 3, reserve: true },
+  { name: 'CF-05.1: новости раз в 3 дня × 3 запроса, сценарии пачками по 2 (CF-05.2), резерв', videosPerMonth: 120, perCycle: 4, batch: 2, newsEvery: 3, newsQueries: 3, reserve: true },
   { name: 'CF-05 (было): новости каждый цикл, 9 запросов, сценарии по одному', videosPerMonth: 300, perCycle: 10, batch: 1, newsEvery: 1, newsQueries: 9, reserve: false },
-  { name: 'CF-05.1: новости раз в 3 дня × 3 запроса, сценарии пачками по 4, резерв', videosPerMonth: 300, perCycle: 10, batch: 4, newsEvery: 3, newsQueries: 3, reserve: true },
+  { name: 'CF-05.1: новости раз в 3 дня × 3 запроса, сценарии пачками по 2 (CF-05.2), резерв', videosPerMonth: 300, perCycle: 10, batch: 2, newsEvery: 3, newsQueries: 3, reserve: true },
 ];
 
 const limits = parseEnv({ ...base });

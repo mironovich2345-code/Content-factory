@@ -229,6 +229,11 @@ export const EnvSchema = z.object({
    * Цена запроса неизвестна → TRENDSEE_PRICE_RUB_PER_REQUEST не задан → платный запрос не выполняется (неизвестное ≠ 0).
    */
   /** Trendsee — дополнительный модуль, ВЫКЛЮЧЕН по умолчанию: без TRENDSEE_ENABLED=true не вызывается ни при каких настройках. */
+  /** CF-05.2: Telegram Mini App; выключается явным MINIAPP_ENABLED=false. Кнопка появляется, когда известен публичный HTTPS-адрес. */
+  MINIAPP_ENABLED: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim().toLowerCase() !== 'false'),
   TRENDSEE_ENABLED: boolFlag,
   TRENDSEE_API_URL: optionalSecret,
   TRENDSEE_API_KEY: optionalSecret,
@@ -261,7 +266,7 @@ export const EnvSchema = z.object({
   RESERVE_REFILL_BATCH: num(25),
   NEWS_EVERY_DAYS: num(3),
   NEWS_QUERIES_PER_RUN: num(3),
-  AUTOPILOT_SCRIPT_BATCH: num(4),
+  AUTOPILOT_SCRIPT_BATCH: num(2),
   REUSE_COOLDOWN_DAYS: num(14),
   AI_CAREER_DIR: optionalSecret,
   AUTOPILOT_SCHEDULE_TIME: str(''),

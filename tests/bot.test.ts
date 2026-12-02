@@ -116,11 +116,23 @@ describe('бот: доступ только владельцу', () => {
 });
 
 describe('бот: меню и экраны', () => {
-  it('/start показывает приветствие и постоянное меню из 8 пунктов (с «Автопилотом»)', async () => {
+  it('CF-05.2: /start показывает только «Запустить производство»; «Открыть Mini App» — когда Mini App готов (https-адрес и токен бота); прежние разделы работают по тексту', async () => {
     const s = setup();
     await s.app.handleUpdate(s.u.text('/start'));
-    const kb = s.tg.calls[0]!.params.reply_markup as { keyboard: { text: string }[][] };
-    expect(kb.keyboard.flat().map((b) => b.text)).toEqual(Object.values(MENU));
+    const kb = s.tg.calls[0]!.params.reply_markup as { keyboard: { text: string; web_app?: { url: string } }[][] };
+    expect(kb.keyboard.flat().map((b) => b.text)).toEqual(['▶️ Запустить производство']);
+    const ready = setup({ PUBLIC_BASE_URL: 'https://cf.example.app' });
+    await ready.app.handleUpdate(ready.u.text('/start'));
+    const kb2 = ready.tg.calls[0]!.params.reply_markup as { keyboard: { text: string; web_app?: { url: string } }[][] };
+    expect(kb2.keyboard.flat().map((b) => b.text)).toEqual(['▶️ Запустить производство', '📱 Открыть Mini App']);
+    expect(kb2.keyboard[1]![0]!.web_app).toEqual({ url: 'https://cf.example.app/app' });
+    const off = setup({ PUBLIC_BASE_URL: 'https://cf.example.app', MINIAPP_ENABLED: 'false' });
+    await off.app.handleUpdate(off.u.text('/start'));
+    expect((off.tg.calls[0]!.params.reply_markup as { keyboard: unknown[][] }).keyboard.flat()).toHaveLength(1);
+    // бизнес-логика прежних разделов не удалена
+    ready.tg.clear();
+    await ready.app.handleUpdate(ready.u.text(MENU.costs));
+    expect(texts(ready.tg).length).toBeGreaterThan(0);
   });
 
   it('каждый экран отвечает, а все кнопки обрабатываются (нет «мёртвых» кнопок)', async () => {
