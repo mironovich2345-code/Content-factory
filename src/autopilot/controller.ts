@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { GenerateOptions } from '../adapters/openai.js';
 import { modelFor } from '../adapters/openaiModels.js';
 import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
+import { CfError } from '../core/errors.js';
 import type { TavilyResult, TavilySearchOptions } from '../adapters/tavily.js';
 import { loadEpisode } from '../bot/catalog.js';
 import type { BotStore } from '../bot/store.js';
@@ -32,7 +33,8 @@ import { allocateSlots, type Candidate, categorize, selectTopics, slotDirective 
 import { ANGLES, PILLAR_LABEL_RU } from '../generator/matrixLabels.js';
 import { loadKnowledge, selectCards, cardsDigest } from '../generator/knowledge.js';
 import { newsDue, newsQueries, storeNews, cachedUrls } from '../generator/news.js';
-import { addTopics, isReserve, markUsed, nextAngle, planAngle, releaseAngle, reserveStats, reusable, seedReserve, unusedCount } from '../generator/reserve.js';
+import { addTopics, isReserve, markUsed, nextAngle, planAngle, releaseAngle, reserveStats, reserveTopics, reusable, seedReserve, unusedCount } from '../generator/reserve.js';
+import { SEED_TOPICS } from '../generator/seed.js';
 import { generateTopics, refillCostEstimate } from '../generator/refill.js';
 import { scriptQuality, planText } from '../generator/quality.js';
 import type { TrendseeClient } from './trendsee.js';
@@ -131,6 +133,20 @@ interface Annotation {
   trendSignals: string[];
 }
 
+/** Этапы, сбой которых не должен останавливать производство, и этап, на который переходим. */
+const OPTIONAL_STAGES: Partial<Record<RunStage, RunStage>> = { research: 'analyze', analyze: 'reserve' };
+
+/** Лимиты операции «анализ тем»: один и тот же набор параметров в запросе и в прогнозе (CF-05.2). */
+export const ANNOTATE_MAX_OUT = 3000;
+export const ANNOTATE_MAX_PROBLEMS = 8;
+
+/** Результат подготовки предложения цикла (Telegram и Mini App). */
+export type Offer =
+  | { kind: 'active'; run: AutopilotRun; status: string }
+  | { kind: 'unknown'; unknown: string[] }
+  | { kind: 'blocked'; forecast: Forecast; block: string; detail: string }
+  | { kind: 'ok'; run: AutopilotRun; forecast: Forecast; detail: string; spentToday: number };
+
 export interface Forecast {
   budget: RunBudget;
   /** Статьи, цена которых неизвестна: запуск блокируется (неизвестное ≠ 0). */
@@ -175,7 +191,9 @@ export class AutopilotController {
 
   /** Сколько пачек пополнения и тем нужно, чтобы вернуть резерв к целевому размеру. */
   private refillPlan(kb: KbFile, count: number): { topics: number; requests: number } {
-    const after = unusedCount(kb) - count;
+    // резерв ещё не создан — он будет создан бесплатно до платных операций (50 тем), пополнение не закладывается
+    const have = reserveTopics(kb).length ? unusedCount(kb) : SEED_TOPICS.length;
+    const after = have - count;
     if (after >= this.env.RESERVE_MIN_UNUSED) return { topics: 0, requests: 0 };
     const topics = Math.max(this.env.RESERVE_REFILL_TARGET - Math.max(0, after), this.env.RESERVE_MIN_UNUSED);
     return { topics, requests: Math.ceil(topics / this.env.RESERVE_REFILL_BATCH) };
@@ -187,7 +205,7 @@ export class AutopilotController {
    * сценарии считаются пачками. Trendsee — дополнительный модуль, по умолчанию выключен и в цену не входит.
    * Неизвестная цена → статья в unknown, запуск блокируется (неизвестное ≠ 0).
    */
-  forecast(count = this.env.AUTOPILOT_VIDEOS): Forecast {
+  forecast(count = this.videosPerRun()): Forecast {
     const env = this.env;
     const kb = this.d.kb.read();
     const unknown: string[] = [];
@@ -204,7 +222,7 @@ export class AutopilotController {
     const research = due.due ? must('новости: поиск и анализ (тарифы Tavily/OpenAI)', researchCostEstimate(env, nq).totalRub) : 0;
     notes.push(`новости: ${due.reason}`);
     const tr = env.TRENDSEE_ENABLED ? (this.d.trendsee?.forecastRub() ?? { rub: 0, mode: 'none' as const, note: 'Trendsee не подключён' }) : { rub: 0, mode: 'none' as const, note: 'модуль Trendsee выключен (TRENDSEE_ENABLED=false)' };
-    const annotate = due.due ? must('анализ новостных тем (тариф OpenAI)', estimateOpenAiRub(env, ANNOTATE_INSTRUCTIONS + 'x'.repeat(4 * 600 + 1500), 1200, modelFor(env, 'research'))) : 0;
+    const annotate = due.due ? must('анализ новостных тем (тариф OpenAI)', estimateOpenAiRub(env, ANNOTATE_INSTRUCTIONS + 'x'.repeat(ANNOTATE_MAX_PROBLEMS * 700 + 1500), ANNOTATE_MAX_OUT, modelFor(env, 'research'))) : 0;
     const rp = this.refillPlan(kb, count);
     const refill = rp.requests ? must('пополнение резерва тем (тариф OpenAI)', rp.requests * refillCostEstimate(env, Math.ceil(rp.topics / rp.requests))) : 0;
     if (rp.requests) notes.push(`резерв: неиспользованных ${unusedCount(kb)}, после цикла останется меньше ${env.RESERVE_MIN_UNUSED} — пополнение на ${rp.topics} тем`);
@@ -220,7 +238,7 @@ export class AutopilotController {
     const meterRub = research + tr.rub + annotate + refill + scripts;
     const total = meterRub + voice + qc + rework;
     return {
-      budget: { totalRub: round2(total), researchRub: round2(research), trendseeRub: round2(tr.rub), annotateRub: round2(annotate), refillRub: round2(refill), scriptsRub: round2(scripts), voiceRub: round2(voice), qcRub: round2(qc), reworkReserveRub: round2(rework), meterRub: round2(meterRub) },
+      budget: { totalRub: round2(total), expectedRub: round2(total - rework), researchRub: round2(research), trendseeRub: round2(tr.rub), annotateRub: round2(annotate), refillRub: round2(refill), scriptsRub: round2(scripts), voiceRub: round2(voice), qcRub: round2(qc), reworkReserveRub: round2(rework), meterRub: round2(meterRub) },
       unknown,
       trendseeNote: [tr.note, ...notes].filter(Boolean).join('; '),
       lines: [
@@ -267,12 +285,12 @@ export class AutopilotController {
     ].join('\n');
   }
 
-  private currentRun(st: BotState): AutopilotRun | undefined {
+  currentRun(st: BotState): AutopilotRun | undefined {
     const runs = Object.values(st.autopilot?.runs ?? {}).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return runs.find((r) => ACTIVE.includes(r.status) || r.status === 'proposed') ?? runs[0];
   }
 
-  private statusLine(r: AutopilotRun, st: BotState): string {
+  statusLine(r: AutopilotRun, st: BotState): string {
     const ready = Object.values(r.items).filter((i) => i.state === 'ready').length;
     const label: Record<AutopilotRun['status'], string> = { proposed: 'ждёт подтверждения', running: `этап «${STAGE_LABEL_RU[r.stage]}»`, interrupted: 'прерван перезапуском — нужно «Продолжить»', waiting_budget: `ожидает бюджет${r.waitReason ? `: ${r.waitReason}` : ''}`, stopped: 'остановлен', done: 'завершён', failed: 'не удался', declined: 'отменён' };
     return `${label[r.status]}${Object.keys(r.items).length ? ` · готово ${ready} из ${Object.keys(r.items).length}` : ''}${r.status === 'running' || r.status === 'done' ? ` · ${rubs(this.runSpent(st, r))}` : ''}`;
@@ -285,25 +303,35 @@ export class AutopilotController {
     return round2(meter + jobs);
   }
 
-  /** Предложение цикла: стоимость до запуска, одно подтверждение общего бюджета. */
-  async propose(): Promise<void> {
+  /** Роликов в цикле: настройка Mini App (если задана) или AUTOPILOT_VIDEOS. */
+  videosPerRun(): number {
+    return this.snap().autopilot?.settings?.videos ?? this.env.AUTOPILOT_VIDEOS;
+  }
+
+  scheduleTime(): string {
+    return this.snap().autopilot?.settings?.scheduleTime ?? this.env.AUTOPILOT_SCHEDULE_TIME;
+  }
+
+  /**
+   * Предложение цикла: резерв (бесплатно) → прогноз → проверка лимитов → запись предложения. Общая часть для кнопки Telegram и
+   * Mini App; платных операций здесь нет.
+   */
+  async createOffer(): Promise<Offer> {
     const st0 = this.snap();
     const active = Object.values(st0.autopilot?.runs ?? {}).find((r) => ACTIVE.includes(r.status));
-    if (active) {
-      await this.send(`🤖 Цикл ${active.id} уже идёт: ${this.statusLine(active, st0)}.`, [[{ text: '📊 Состояние', callback_data: 'ap|status' }]]);
-      return;
-    }
+    if (active) return { kind: 'active', run: structuredClone(active), status: this.statusLine(active, st0) };
+    // бесплатный резерв из 50 тем создаётся до любых платных операций: прогноз не закладывает его пополнение
+    await this.d.kb.update((kb) => void seedReserve(kb, this.now().toISOString(), (k) => this.d.kb.nextId(k, 'kt')));
     const f = this.forecast();
     const sp = this.spentToday();
-    if (f.unknown.length) {
-      await this.send('⛔ Цена неизвестна — запуск заблокирован. Неизвестная цена не считается нулевой.', [[await this.d.store.detailsButton(`Не заданы: ${f.unknown.map(esc).join('; ')}.\nЗадайте тарифы (OPENAI_PRICES, TAVILY_PRICE_USD_PER_CREDIT, USD_RUB_RATE) и озвучку.`)]]);
-      return;
-    }
+    if (f.unknown.length) return { kind: 'unknown', unknown: f.unknown };
     const block = this.guard().precheckTotal(f.budget.totalRub, true);
     const detail = [
       '<b>🤖 Цикл автопилота: стоимость</b>',
       ...f.lines.map((l) => `${esc(l.label)}: ${rubs(l.rub)}`),
-      `<b>Итого: ${rubs(f.budget.totalRub)}</b>`,
+      `<b>Ожидаемая стоимость: ${rubs(f.budget.expectedRub ?? f.budget.totalRub)}</b> (операции, которые будут выполнены; по максимуму токенов — реально обычно меньше)`,
+      `Резерв на исправления: ${rubs(f.budget.reworkReserveRub)} — не расход, тратится только при дефекте`,
+      `<b>Максимум к согласованию: ${rubs(f.budget.totalRub)}</b> — потолок, выше которого платных запросов нет`,
       '',
       f.trendseeNote ? `Trendsee: ${esc(f.trendseeNote)}` : '',
       `Лимиты: ${this.env.BUDGET_PER_OPERATION_RUB} ₽ / запрос, ${this.env.BUDGET_DAILY_RUB} ₽ / день (сегодня потрачено ${rubs(sp.today)}), ${this.env.BUDGET_MONTHLY_RUB} ₽ / месяц (потрачено ${rubs(sp.month)}).`,
@@ -312,10 +340,7 @@ export class AutopilotController {
     ]
       .filter(Boolean)
       .join('\n');
-    if (block) {
-      await this.send(`⛔ Цикл ≈ ${rubs(f.budget.totalRub)}: сейчас нельзя — ${esc(block)}.`, [[await this.d.store.detailsButton(detail)]]);
-      return;
-    }
+    if (block) return { kind: 'blocked', forecast: f, block, detail };
     const run = await this.d.store.tx((s) => {
       const a = ap(s);
       // непринятое предложение заменяется новым
@@ -326,14 +351,63 @@ export class AutopilotController {
       x.seq += 1;
       const prop = { id: `bp${x.seq}`, kind: 'autopilot' as const, estimateRub: f.budget.totalRub, params: { runId: id }, token: Math.random().toString(36).slice(2, 10), status: 'proposed' as const, createdAt: this.now().toISOString() };
       x.proposals[prop.id] = prop;
-      const r: AutopilotRun = { id, token: Math.random().toString(36).slice(2, 10), status: 'proposed', stage: 'research', createdAt: this.now().toISOString(), proposalId: prop.id, budget: f.budget, count: this.env.AUTOPILOT_VIDEOS, strategyVersion: this.d.kb.read().strategy.version, limitations: [], selected: [], scriptIds: [], items: {}, done: {}, log: [] };
+      const r: AutopilotRun = { id, token: Math.random().toString(36).slice(2, 10), status: 'proposed', stage: 'research', createdAt: this.now().toISOString(), proposalId: prop.id, budget: f.budget, count: this.videosPerRun(), strategyVersion: this.d.kb.read().strategy.version, limitations: [], selected: [], scriptIds: [], items: {}, done: {}, log: [] };
       a.runs[id] = r;
       return structuredClone(r);
     });
-    await this.send(`🤖 Цикл на ${run.count} ролика ≈ ${rubs(f.budget.totalRub)} — одно подтверждение.\nСегодня потрачено ${rubs(sp.today)} из ${this.env.BUDGET_DAILY_RUB} ₽.`, [
+    return { kind: 'ok', run, forecast: f, detail, spentToday: sp.today };
+  }
+
+  /** Предложение цикла в Telegram: стоимость до запуска, одно подтверждение общего бюджета. */
+  async propose(): Promise<void> {
+    const o = await this.createOffer();
+    if (o.kind === 'active') {
+      await this.send(`🤖 Цикл ${o.run.id} уже идёт: ${o.status}.`, [[{ text: '📊 Состояние', callback_data: 'ap|status' }]]);
+      return;
+    }
+    if (o.kind === 'unknown') {
+      await this.send('⛔ Цена неизвестна — запуск заблокирован. Неизвестная цена не считается нулевой.', [[await this.d.store.detailsButton(`Не заданы: ${o.unknown.map(esc).join('; ')}.\nЗадайте тарифы (OPENAI_PRICES, TAVILY_PRICE_USD_PER_CREDIT, USD_RUB_RATE) и озвучку.`)]]);
+      return;
+    }
+    if (o.kind === 'blocked') {
+      await this.send(`⛔ Цикл ≈ ${rubs(o.forecast.budget.totalRub)}: сейчас нельзя — ${esc(o.block)}.`, [[await this.d.store.detailsButton(o.detail)]]);
+      return;
+    }
+    const { run, forecast: f } = o;
+    await this.send(`🤖 Цикл на ${run.count} ролика ≈ ${rubs(f.budget.expectedRub ?? f.budget.totalRub)} — одно подтверждение.\nМаксимум к согласованию ${rubs(f.budget.totalRub)} (в нём резерв на исправления ${rubs(f.budget.reworkReserveRub)}).\nСегодня потрачено ${rubs(o.spentToday)} из ${this.env.BUDGET_DAILY_RUB} ₽.`, [
       [{ text: `▶️ Запустить за ≈ ${rubs(f.budget.totalRub)}`, callback_data: `ap|go|${run.id}|${run.token}` }, { text: 'Отмена', callback_data: `ap|no|${run.id}|${run.token}` }],
-      [await this.d.store.detailsButton(detail)],
+      [await this.d.store.detailsButton(o.detail)],
     ]);
+  }
+
+  /** Подтверждение (go) или отмена (no) предложения: общий путь для Telegram и Mini App. Повторное нажатие безвредно. */
+  async decide(id: string, token: string, op: 'go' | 'no'): Promise<{ ok: true } | { error: string }> {
+    const res = await this.d.store.tx((s) => {
+      const r = ap(s).runs[id];
+      if (!r || r.token !== token || r.status !== 'proposed') return { error: 'Уже обработано' };
+      r.token = Math.random().toString(36).slice(2, 10);
+      const prop = ed(s).proposals[r.proposalId!];
+      if (op === 'no') {
+        r.status = 'declined';
+        if (prop) prop.status = 'declined';
+        return { ok: true as const };
+      }
+      // защита от второго цикла при повторном нажатии из другого сообщения
+      if (Object.values(ap(s).runs).some((x) => x.id !== r.id && ACTIVE.includes(x.status))) return { error: 'Другой цикл уже идёт' };
+      r.status = 'running';
+      r.startedAt = this.now().toISOString();
+      if (prop) {
+        prop.status = 'approved';
+        prop.budget = newJobBudget(r.budget.meterRub);
+      }
+      return { ok: true as const };
+    });
+    if ('error' in res) return res;
+    if (op === 'go') {
+      await this.live(id, true);
+      void this.tick();
+    }
+    return res;
   }
 
   // ------------------------------------------------------------ кнопки
@@ -348,33 +422,10 @@ export class AutopilotController {
         return this.propose();
       case 'go':
       case 'no': {
-        const res = await this.d.store.tx((s) => {
-          const r = ap(s).runs[id];
-          if (!r || r.token !== token || r.status !== 'proposed') return { error: 'Уже обработано' as const };
-          r.token = Math.random().toString(36).slice(2, 10);
-          const prop = ed(s).proposals[r.proposalId!];
-          if (op === 'no') {
-            r.status = 'declined';
-            if (prop) prop.status = 'declined';
-            return { ok: true as const };
-          }
-          // защита от второго цикла при повторном нажатии из другого сообщения
-          if (Object.values(ap(s).runs).some((x) => x.id !== r.id && ACTIVE.includes(x.status))) return { error: 'Другой цикл уже идёт' as const };
-          r.status = 'running';
-          r.startedAt = this.now().toISOString();
-          if (prop) {
-            prop.status = 'approved';
-            prop.budget = newJobBudget(r.budget.meterRub);
-          }
-          return { ok: true as const };
-        });
+        const res = await this.decide(id, token, op);
         if ('error' in res) return void (await answer(res.error));
         await answer(op === 'go' ? 'Запущено' : 'Отменено');
         await this.d.messenger.clearButtons(chat, q.message!.message_id);
-        if (op === 'go') {
-          await this.live(id, true);
-          void this.tick();
-        }
         return;
       }
       case 'stop':
@@ -404,7 +455,8 @@ export class AutopilotController {
     }
   }
 
-  private async stop(q: TgCallbackQuery, id: string, token: string): Promise<void> {
+  /** Остановка цикла (Telegram и Mini App): готовое сохраняется, очередь рендера отменяется. Повторное нажатие безвредно. */
+  async stopRun(id: string, token: string): Promise<{ ok: true; cancelled: number } | { error: string }> {
     const res = await this.d.store.tx((s) => {
       const r = ap(s).runs[id];
       if (!r || r.token !== token || !ACTIVE.includes(r.status)) return undefined;
@@ -418,12 +470,18 @@ export class AutopilotController {
         }
       return { cancelled };
     });
-    if (!res) return void (await this.d.messenger.answerCallback(q.id, 'Уже остановлен или кнопка устарела'));
+    if (!res) return { error: 'Уже остановлен или кнопка устарела' };
     await this.releasePlanned(id).catch(() => {});
-    await this.d.messenger.answerCallback(q.id, 'Остановлено');
-    await this.d.messenger.clearButtons(q.message!.chat.id, q.message!.message_id);
     const st = this.snap();
     await this.send(`⏹ Цикл ${id} остановлен. Уже потрачено ${rubs(this.runSpent(st, st.autopilot!.runs[id]!))}; готовое сохранено.${res.cancelled ? ` Отменено рендеров: ${res.cancelled}.` : ''}`);
+    return { ok: true, cancelled: res.cancelled };
+  }
+
+  private async stop(q: TgCallbackQuery, id: string, token: string): Promise<void> {
+    const res = await this.stopRun(id, token);
+    if ('error' in res) return void (await this.d.messenger.answerCallback(q.id, res.error));
+    await this.d.messenger.answerCallback(q.id, 'Остановлено');
+    await this.d.messenger.clearButtons(q.message!.chat.id, q.message!.message_id);
   }
 
   private async resume(q: TgCallbackQuery, id: string, token: string): Promise<void> {
@@ -525,7 +583,7 @@ export class AutopilotController {
    * цикла с ценой — подтверждается одним нажатием. Без подтверждения ничего платного не запускается.
    */
   async maybeScheduled(): Promise<boolean> {
-    const at = this.env.AUTOPILOT_SCHEDULE_TIME;
+    const at = this.scheduleTime();
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) return false;
     const z = zoned(this.now(), this.env.EDITORIAL_TIMEZONE);
     if (z.hhmm < at) return false;
@@ -575,6 +633,14 @@ export class AutopilotController {
         }
       } catch (e) {
         if (await this.handleBudget(r, e)) return;
+        // необязательное исследование не останавливает производство: этап пропускается, тема берётся из резерва
+        const next = OPTIONAL_STAGES[r.stage];
+        if (next) {
+          this.log(`автопилот ${id}: этап «${r.stage}» пропущен — ${redact(String((e as Error).message)).slice(0, 160)}`);
+          await this.flight(id, undefined);
+          await this.advanceTo(id, r.stage, next, (x) => void x.limitations.push(`этап «${STAGE_LABEL_RU[r.stage]}» пропущен (${redact(String((e as Error).message)).slice(0, 100)}) — выпускается практический контент из резерва`));
+          continue;
+        }
         throw e;
       }
       const after = this.snap().autopilot!.runs[id]!;
@@ -753,7 +819,7 @@ export class AutopilotController {
     const problems = Object.values(this.snap().editorial?.problems ?? {})
       .filter((p) => p.status === 'new' && p.origin !== 'demo' && p.sources.length)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 12);
+      .slice(0, ANNOTATE_MAX_PROBLEMS);
     const fresh = problems.filter((p) => !Object.values(kb0.topics).some((t) => t.problemId === p.id));
     const limits: string[] = [];
     let ann = new Map<string, Annotation>();
@@ -767,7 +833,7 @@ export class AutopilotController {
           competitorFacts: digest.map((d, i) => ({ key: `F${i + 1}`, text: d })),
           problems: fresh.map((p) => ({ problemId: p.id, title: p.title, description: p.description.slice(0, 260), direction: p.direction ?? 'pains', evidence: p.evidence.slice(0, 260), sources: p.sources.slice(0, 2).map((s) => s.url), score: p.score })),
         });
-        const out = await m.generate({ instructions: ANNOTATE_INSTRUCTIONS, input, allowPaid: true, jsonSchema: { name: 'annotations', schema: AnnotateJson as unknown as Record<string, unknown> }, maxOutputTokens: 3000, operation: 'autopilot.annotate', task: 'research' });
+        const out = await m.generate({ instructions: ANNOTATE_INSTRUCTIONS, input, allowPaid: true, jsonSchema: { name: 'annotations', schema: AnnotateJson as unknown as Record<string, unknown> }, maxOutputTokens: ANNOTATE_MAX_OUT, operation: 'autopilot.annotate', task: 'research' });
         const parsed = JSON.parse(out.text) as { items?: Annotation[] };
         ann = new Map((parsed.items ?? []).filter((i) => fresh.some((p) => p.id === i.problemId)).map((i) => [i.problemId, i]));
       } catch (e) {
@@ -1007,8 +1073,10 @@ export class AutopilotController {
       const knowledge = this.knowledge().cards;
       const items: PlanItem[] = pending.map((s) => ({ problemId: s.problemId, angle: 'main' as const, directive: this.directiveFor(s, kb.topics[s.topicId]!, strategy, knowledge) }));
       const batch = Math.max(1, this.env.AUTOPILOT_SCRIPT_BATCH);
-      for (let i = 0; i < items.length; i += batch) {
-        const chunk = items.slice(i, i + batch);
+      const queue: PlanItem[][] = [];
+      for (let i = 0; i < items.length; i += batch) queue.push(items.slice(i, i + batch));
+      while (queue.length) {
+        const chunk = queue.shift()!;
         const est = batchCostEstimate(genEnv, chunk.length);
         const left = remainingRub(this.snap().editorial!.proposals[r.proposalId!]!.budget!);
         if (est > left + 1e-9) {
@@ -1028,6 +1096,28 @@ export class AutopilotController {
             limits.push(`сценарии: ${e.message.slice(0, 100)}`);
             round = 99;
             break;
+          }
+          if (e instanceof CfError && e.code === 'OPENAI_INCOMPLETE') {
+            // ответ оборван лимитом токенов и оплачен: цикл не падает. Пачка делится на одиночные запросы
+            // (по 3500 токенов на сценарий), каждый — под проверкой остатка согласованной суммы; одиночный сбой
+            // отклоняет только свою тему. Уже готовые сценарии не пересоздаются и не оплачиваются повторно.
+            await this.flight(r.id, undefined);
+            if (chunk.length > 1) {
+              limits.push(`сценарии: ответ OpenAI оборван лимитом токенов — пачка из ${chunk.length} разделена на одиночные запросы`);
+              queue.unshift(...chunk.map((x) => [x]));
+              continue;
+            }
+            const bad = chunk[0]!;
+            const sel = this.snap().autopilot!.runs[r.id]!.selected.find((q) => q.problemId === bad.problemId);
+            await this.setRun(r.id, (x) => {
+              (x.failedProblems ??= []).push(bad.problemId);
+              x.log.push(`сценарий для «${(sel?.title ?? bad.problemId).slice(0, 40)}» не получен: ответ OpenAI оборван лимитом токенов`);
+            });
+            if (sel?.angle) {
+              const at0 = this.now().toISOString();
+              await this.d.kb.update((k) => void (k.topics[sel.topicId] && isReserve(k.topics[sel.topicId]!) && releaseAngle(k, sel.topicId, sel.angle!, r.id, at0, false)));
+            }
+            continue;
           }
           throw e;
         }
@@ -1405,6 +1495,7 @@ export class AutopilotController {
     const items = Object.values(r.items);
     const parts = [
       `🤖 Цикл ${r.id}: ${this.statusLine(r, st)}`,
+      `💰 Расходы ${rubs(this.runSpent(st, r))} из ${rubs(r.budget.totalRub)} (согласованный максимум)`,
       items.length ? `Ролики: ${items.map((i) => ({ ready: '✅', blocked: '⛔', failed: '⚠️', queued: '◽', rendering: '⏳' }[i.state])).join('')} · из ${r.count}` : '',
     ].filter(Boolean);
     const text = parts.join('\n').slice(0, 240);

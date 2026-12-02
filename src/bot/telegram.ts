@@ -19,7 +19,7 @@ export interface InlineButton {
 }
 export type InlineKeyboard = InlineButton[][];
 export interface ReplyKeyboard {
-  keyboard: { text: string }[][];
+  keyboard: { text: string; web_app?: { url: string } }[][];
   resize_keyboard: true;
   is_persistent: true;
 }

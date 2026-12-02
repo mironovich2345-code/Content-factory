@@ -7,6 +7,8 @@ import type { Env } from '../config/env.js';
 import { CURRENT_STAGE } from '../core/publishing.js';
 import { redact } from '../core/redact.js';
 import { galleryLink, handleGallery } from './gallery.js';
+import { handleMiniApp } from '../miniapp/http.js';
+import type { MiniAppService } from '../miniapp/service.js';
 import { CALLBACK_PATH, createAuthLink, handleCallback, publicBaseUrl, type WebAuthDeps } from './youtubeWebAuth.js';
 
 /**
@@ -25,6 +27,8 @@ export interface AppOptions {
   runChecks?: (only: readonly IntegrationName[]) => Promise<CheckResult[]>;
   oauthDeps?: WebAuthDeps;
   log?: (line: string) => void;
+  /** CF-05.2: Mini App; сервис появляется после запуска бота. */
+  miniApp?: () => MiniAppService | undefined;
 }
 
 export const MIN_ADMIN_TOKEN_LENGTH = 32;
@@ -197,6 +201,8 @@ export function createApp(env: Env, opts: AppOptions = {}): Server {
         if (!authorize(req, res)) return;
         return send(res, 200, galleryLink(env, publicBaseUrl(env)));
       }
+
+      if (await handleMiniApp({ env, service: opts.miniApp ?? (() => undefined), insecure, ip: clientIp }, req, res, url)) return;
 
       if (handleGallery(env, req, res, url, { secure: env.IS_RAILWAY, insecureRequest: insecure(req) })) return;
 
