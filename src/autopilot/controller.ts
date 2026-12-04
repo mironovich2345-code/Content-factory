@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { GenerateOptions } from '../adapters/openai.js';
+import { estimateScriptRequestRub, type GenerateOptions } from '../adapters/openai.js';
 import { modelFor } from '../adapters/openaiModels.js';
 import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
 import { CfError } from '../core/errors.js';
@@ -16,7 +16,7 @@ import { BudgetError } from '../core/errors.js';
 import type { Ledger } from '../core/ledger.js';
 import { redact } from '../core/redact.js';
 import { tzOffset } from '../editorial/controller.js';
-import { expertEnv, expertForecastRub, generateBatch, libraryCostEstimate, type PlanItem, revalidate, batchCostEstimate } from '../editorial/library.js';
+import { expertEnv, expertForecastRub, generateBatch, libraryCostEstimate, type PlanItem, type BatchResult, revalidate, batchCostEstimate } from '../editorial/library.js';
 import { BudgetCeilingError, BudgetMeter, newJobBudget, remainingRub } from '../editorial/meter.js';
 import { mergeProblems, researchCostEstimate, runResearch } from '../editorial/research.js';
 import { zoned } from '../editorial/schedule.js';
@@ -235,10 +235,14 @@ export class AutopilotController {
     const voice = voiceOne * count;
     const qc = qcOne.rub * count;
     const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub : 0;
-    const meterRub = research + tr.rub + annotate + refill + scripts;
-    const total = meterRub + voice + qc + rework;
+    // Один обрыв пачки может потребовать повторного создания каждого её сценария.
+    const splitReserve = Math.min(count, env.AUTOPILOT_SCRIPT_BATCH) > 1
+      ? must('резерв деления пачки', batchCostEstimate(batchEnv, 1) * Math.min(count, env.AUTOPILOT_SCRIPT_BATCH))
+      : 0;
+    const meterRub = Math.ceil((research + tr.rub + annotate + refill + scripts + splitReserve) * 100 - 1e-9) / 100;
+    const total = meterRub + round2(voice) + round2(qc) + round2(rework);
     return {
-      budget: { totalRub: round2(total), expectedRub: round2(total - rework), researchRub: round2(research), trendseeRub: round2(tr.rub), annotateRub: round2(annotate), refillRub: round2(refill), scriptsRub: round2(scripts), voiceRub: round2(voice), qcRub: round2(qc), reworkReserveRub: round2(rework), meterRub: round2(meterRub) },
+      budget: { totalRub: round2(total), expectedRub: round2(total - round2(rework)), researchRub: round2(research), trendseeRub: round2(tr.rub), annotateRub: round2(annotate), refillRub: round2(refill), scriptsRub: round2(scripts), voiceRub: round2(voice), qcRub: round2(qc), reworkReserveRub: round2(rework), meterRub: round2(meterRub) },
       unknown,
       trendseeNote: [tr.note, ...notes].filter(Boolean).join('; '),
       lines: [
@@ -246,6 +250,7 @@ export class AutopilotController {
         { label: 'Анализ новостных тем (OpenAI)', rub: annotate },
         { label: 'Пополнение резерва тем (OpenAI)', rub: refill },
         { label: `Сценарии ×${count} пачками по ${env.AUTOPILOT_SCRIPT_BATCH} (OpenAI)`, rub: scripts },
+        ...(splitReserve ? [{ label: 'Резерв на деление оборванной пачки', rub: splitReserve }] : []),
         { label: `Озвучка ×${count} (SpeechKit)`, rub: voice },
         ...(tr.rub ? [{ label: 'Trendsee (дополнительный модуль)', rub: tr.rub }] : []),
         { label: 'ИИ-проверка качества', rub: qc },
@@ -398,7 +403,7 @@ export class AutopilotController {
       r.startedAt = this.now().toISOString();
       if (prop) {
         prop.status = 'approved';
-        prop.budget = newJobBudget(r.budget.meterRub);
+        prop.budget = newJobBudget(round2(r.budget.totalRub - r.budget.voiceRub - r.budget.qcRub - r.budget.reworkReserveRub));
       }
       return { ok: true as const };
     });
@@ -494,6 +499,12 @@ export class AutopilotController {
         r.stage = r.inFlight === 'research' ? 'analyze' : r.inFlight === 'analyze' ? 'reserve' : 'select';
         r.limitations.push(`этап «${STAGE_LABEL_RU[r.inFlight]}» прерван перезапуском и пропущен (повтор запроса мог бы оплатиться дважды); использованы ранее сохранённые данные`);
       }
+      const request = r.scriptRequest;
+      if (r.inFlight === 'scripts' && request && this.scriptCharge(request.ledgerId)) {
+        r.failedProblems = [...new Set([...(r.failedProblems ?? []), ...request.problemIds])];
+        r.limitations.push('прерванный оплаченный или неопределённый запрос не повторён; сохранённые сценарии доступны');
+      }
+      delete r.scriptRequest;
       delete r.inFlight;
       delete r.notBefore;
       delete r.waitReason;
@@ -517,6 +528,13 @@ export class AutopilotController {
       for (const r of Object.values(ap(s).runs)) {
         if (r.status !== 'running') continue;
         if (r.inFlight) {
+          const budget = s.editorial?.proposals[r.proposalId!]?.budget;
+          if (budget && budget.reservedRub > 0) {
+            const charge = r.scriptRequest && this.scriptCharge(r.scriptRequest.ledgerId);
+            if (charge?.actualRub !== undefined) budget.spentRub += charge.actualRub;
+            else budget.uncertainRub += budget.reservedRub;
+            budget.reservedRub = 0;
+          }
           r.status = 'interrupted';
           r.token = Math.random().toString(36).slice(2, 10);
           r.log.push(`${this.now().toISOString()}: перезапуск во время этапа «${STAGE_LABEL_RU[r.inFlight]}»`);
@@ -525,6 +543,21 @@ export class AutopilotController {
       }
       return { interrupted, resumed };
     });
+    const state = this.snap();
+    const runs = [...out.resumed, ...out.interrupted].map((id) => state.autopilot!.runs[id]!);
+    if (runs.some((r) => r.scriptIds.length)) {
+      await this.d.kb.update((kb) => {
+        for (const r of runs) {
+          for (const scriptId of r.scriptIds) {
+            const script = state.editorial?.scripts[scriptId];
+            const selected = r.selected.find((item) => item.problemId === script?.problemId);
+            if (!selected?.angle) continue;
+            const angle = kb.topics[selected.topicId]?.angles?.find((a) => a.id === selected.angle);
+            if (angle?.status === 'planned') markUsed(kb, selected.topicId, selected.angle, scriptId, r.id, this.now().toISOString());
+          }
+        }
+      });
+    }
     for (const id of out.interrupted) {
       const r = this.snap().autopilot!.runs[id]!;
       await this.send(`⚠️ Сервер перезапускался во время этапа «${STAGE_LABEL_RU[r.inFlight!]}» цикла ${id}. Повторной оплаты не было.`, [[{ text: '▶️ Продолжить', callback_data: `ap|resume|${id}|${r.token}` }, { text: '⏹ Остановить', callback_data: `ap|stop|${id}|${r.token}` }]]).catch(() => {});
@@ -679,8 +712,14 @@ export class AutopilotController {
 
   // ------------------------------------------------------------ вспомогательное: платные вызовы под потолком
 
+  private scriptCharge(ledgerId: string) {
+    return [...this.d.ledger.reservations().values()].find(
+      (entry) => entry.videoId === ledgerId && entry.operation === 'library.generate' && entry.status !== 'released',
+    );
+  }
+
   private meter(r: AutopilotRun): BudgetMeter {
-    return new BudgetMeter(this.d.store, r.proposalId!);
+    return new BudgetMeter(this.d.store, r.proposalId!, r.id);
   }
 
   private metered(r: AutopilotRun) {
@@ -699,7 +738,9 @@ export class AutopilotController {
       },
       generate: async (o: GenerateOptions) => {
         if (!this.d.generate) throw new Error('OpenAI не настроен');
-        const est = estimateOpenAiRub(env, o.instructions + o.input, o.maxOutputTokens ?? env.OPENAI_MAX_OUTPUT_TOKENS, modelFor(env, o.task));
+        const est = o.operation === 'library.generate'
+          ? estimateScriptRequestRub(env, o)
+          : estimateOpenAiRub(env, o.instructions + o.input, o.maxOutputTokens ?? env.OPENAI_MAX_OUTPUT_TOKENS, modelFor(env, o.task));
         return meter.run(est, () => this.d.generate!(o));
       },
     };
@@ -1066,6 +1107,7 @@ export class AutopilotController {
     let round = 0;
     for (;;) {
       const cur = this.snap().autopilot!.runs[r.id]!;
+      if (cur.status !== 'running') return;
       const kb = this.d.kb.read();
       const have = scriptedProblems();
       const pending = cur.selected.filter((s) => !have.has(s.problemId) && !cur.failedProblems?.includes(s.problemId));
@@ -1076,21 +1118,34 @@ export class AutopilotController {
       const queue: PlanItem[][] = [];
       for (let i = 0; i < items.length; i += batch) queue.push(items.slice(i, i + batch));
       while (queue.length) {
+        if (this.snap().autopilot!.runs[r.id]!.status !== 'running') return;
         const chunk = queue.shift()!;
-        const est = batchCostEstimate(genEnv, chunk.length);
-        const left = remainingRub(this.snap().editorial!.proposals[r.proposalId!]!.budget!);
-        if (est > left + 1e-9) {
-          limits.push(`сценарии: согласованная сумма исчерпана (осталось ${left.toFixed(2)} ₽ при оценке запроса ${est.toFixed(2)} ₽) — цикл продолжен с готовыми`);
-          round = 99;
-          break;
-        }
-        const block = this.guard().precheckTotal(est, true);
-        if (block) throw new BudgetError(block);
-        const ids = await this.d.store.tx((s) => chunk.map(() => `ls${++ed(s).seq}`));
-        await this.flight(r.id, 'scripts');
+        const ids = await this.d.store.tx((s) => new Map(chunk.map((item) => [item.problemId, `ls${++ed(s).seq}`])));
+        const requestId = `script:${r.id}:${ids.values().next().value!}`;
         let res: Awaited<ReturnType<typeof generateBatch>>;
         try {
-          res = await generateBatch({ env: genEnv, generate: m.generate }, this.snap().editorial!, chunk, (k) => ids[k]!, {});
+          res = await generateBatch({
+            env: genEnv,
+            generate: m.generate,
+          }, this.snap().editorial!, chunk, (k) => ids.get(chunk[k]!.problemId)!, {
+            checkPlan: (plan, item) => {
+              const selected = cur.selected.find((topic) => topic.problemId === item.problemId);
+              const urls = selected ? kb.topics[selected.topicId]?.sources.map((source) => source.url) ?? [] : [];
+              return [
+                ...scriptQuality(plan, { sourcedUrls: [...cachedUrls(kb), ...urls], durationAlreadyChecked: true }),
+                ...composeAllCaptions(this.env, plan.descriptions).errors,
+              ];
+            },
+            onAccepted: (results) => this.saveScriptResults(r, results, ids, strategy.version),
+            beforeRequest: async (items, repair) => {
+              const ledgerId = repair ? `${requestId}:repair` : requestId;
+              await this.setRun(r.id, (x) => {
+                x.inFlight = 'scripts';
+                x.scriptRequest = { ledgerId, problemIds: items.map((item) => item.problemId) };
+              });
+              return ledgerId;
+            },
+          });
         } catch (e) {
           if (e instanceof BudgetCeilingError) {
             limits.push(`сценарии: ${e.message.slice(0, 100)}`);
@@ -1121,79 +1176,11 @@ export class AutopilotController {
           }
           throw e;
         }
-        const outcomes: { sel: AutopilotRun['selected'][number]; scriptId?: string; reject?: string; hard?: boolean }[] = [];
-        const trusted = cachedUrls(this.d.kb.read());
-        await this.d.store.tx((s) => {
-          const x = ed(s);
-          // все выпущенные ранее сценарии: смысловой повтор определяется по тексту рассказчика, а не по заголовку
-          const known = Object.values(x.scripts)
-            .filter((q) => !q.demo && q.status !== 'invalid' && q.status !== 'rejected')
-            .map((q) => {
-              const v = q.versions.at(-1)!;
-              return { id: q.id, text: v.expertPlan ? planText(v.expertPlan) : `${v.storyboard.title}. ${v.storyboard.hook}` };
-            });
-          res.results.forEach((rr, k) => {
-            const sel = ap(s).runs[r.id]!.selected.find((q) => q.problemId === rr.item.problemId)!;
-            if (!rr.storyboard) {
-              const run = ap(s).runs[r.id]!;
-              const fp = (run.failedProblems ??= []);
-              fp.push(rr.item.problemId);
-              run.log.push(`сценарий для «${sel.title.slice(0, 40)}» отклонён проверкой: ${rr.errors.slice(0, 1).join('; ').slice(0, 120)}`);
-              outcomes.push({ sel, reject: rr.errors[0] ?? 'не прошёл проверку' });
-              return;
-            }
-            // редакторские ворота: хук, проблема, объяснение, практика, 45–60 с, честность, смысловой повтор
-            if (rr.plan) {
-              const topicSources = (this.d.kb.read().topics[sel.topicId]?.sources ?? []).map((q) => q.url);
-              const q = scriptQuality(rr.plan, { sourcedUrls: [...trusted, ...topicSources], existing: known });
-              if (q.length) {
-                const run = ap(s).runs[r.id]!;
-                (run.failedProblems ??= []).push(rr.item.problemId);
-                run.log.push(`сценарий «${sel.title.slice(0, 40)}» не прошёл редакторские ворота: ${q[0]!.slice(0, 110)}`);
-                outcomes.push({ sel, reject: q[0], hard: /повторяет по смыслу/.test(q[0]!) });
-                return;
-              }
-              known.push({ id: ids[k]!, text: planText(rr.plan) });
-            }
-            const id = ids[k]!;
-            const val = revalidate(genEnv, rr, id, 1);
-            const version = val.version!;
-            const caps = composeAllCaptions(this.env, version.descriptions);
-            if (caps.errors.length) {
-              const run = ap(s).runs[r.id]!;
-              (run.failedProblems ??= []).push(rr.item.problemId);
-              run.log.push(`описания «${sel.title.slice(0, 40)}» не прошли проверку: ${caps.errors[0]!.slice(0, 100)}`);
-              return;
-            }
-            const script: LibraryScript = { id, problemId: rr.item.problemId, week: zoned(this.now(), this.env.EDITORIAL_TIMEZONE).date, angle: 'main', status: 'approved', versions: [{ ...version, source: 'openai', createdAt: this.now().toISOString() }], current: 1, forecastRub: Number.NaN, createdAt: this.now().toISOString(), approvedHash: version.hash, autopilotRun: r.id };
-            x.scripts[id] = script;
-            const pr = x.problems[rr.item.problemId];
-            if (pr) pr.status = 'scripted';
-            // авто-утверждение: мультфильм для производства — та же версия эпизода
-            const proj = this.d.store.createProject(s, { title: version.storyboard.title, episode: version.episode!, source: 'openai' });
-            this.d.store.transition(proj, 'script_approved', `автопилот ${r.id}: сценарий ${id}`);
-            proj.approvedVersion = 1;
-            proj.approvedHash = proj.versions[0]!.hash;
-            script.projectId = proj.id;
-            const topic = this.d.kb.read().topics[sel.topicId]!;
-            proj.autopilot = { runId: r.id, topicId: sel.topicId, slot: sel.slot, traits: this.traitsOf(version.episode!, version.storyboard.hook, topic, sel.slot, strategy.version), captions: caps.captions, reworks: 0 };
-            const run = ap(s).runs[r.id]!;
-            run.scriptIds.push(id);
-            run.items[proj.id] = { projectId: proj.id, topicId: sel.topicId, title: proj.title, category: sel.category, slot: sel.slot, reworks: 0, state: 'queued' };
-            outcomes.push({ sel, scriptId: id });
-          });
+        await this.saveScriptResults(r, res.results, ids, strategy.version);
+        await this.setRun(r.id, (x) => {
+          delete x.inFlight;
+          delete x.scriptRequest;
         });
-        // история резерва: угол использован (с номером сценария) или возвращён / отклонён (с причиной)
-        const at = this.now().toISOString();
-        await this.d.kb.update((k) => {
-          for (const o of outcomes) {
-            const t = k.topics[o.sel.topicId];
-            if (!t || !isReserve(t) || !o.sel.angle) continue;
-            if (o.scriptId) markUsed(k, t.id, o.sel.angle, o.scriptId, r.id, at);
-            else releaseAngle(k, t.id, o.sel.angle, r.id, at, o.hard ? { reason: o.reject ?? 'повтор' } : false);
-          }
-        });
-        await this.flight(r.id, undefined);
         await this.live(r.id, false);
       }
       if (round >= 1) break;
@@ -1207,6 +1194,7 @@ export class AutopilotController {
       if (!extra) break;
     }
     const final = this.snap().autopilot!.runs[r.id]!;
+    if (final.status !== 'running') return;
     const got = Object.keys(final.items).length;
     if (got < final.count) limits.push(`сценариев готово ${got} из ${final.count}`);
     if (!got) {
@@ -1223,6 +1211,84 @@ export class AutopilotController {
       return;
     }
     await this.advanceTo(r.id, 'scripts', 'produce', (x) => void x.limitations.push(...limits));
+  }
+
+  private async saveScriptResults(r: AutopilotRun, results: BatchResult[], ids: ReadonlyMap<string, string>, strategyVersion: number): Promise<void> {
+    if (!results.length) return;
+    const outcomes: { sel: AutopilotRun['selected'][number]; scriptId?: string; reject?: string; hard?: boolean }[] = [];
+    const trusted = cachedUrls(this.d.kb.read());
+    await this.d.store.tx((s) => {
+      const x = ed(s);
+      // все выпущенные ранее сценарии: смысловой повтор определяется по тексту рассказчика, а не по заголовку
+      const known = Object.values(x.scripts)
+        .filter((q) => !q.demo && q.status !== 'invalid' && q.status !== 'rejected')
+        .map((q) => {
+          const v = q.versions.at(-1)!;
+          return { id: q.id, text: v.expertPlan ? planText(v.expertPlan) : `${v.storyboard.title}. ${v.storyboard.hook}` };
+        });
+      results.forEach((rr) => {
+        if (Object.values(x.scripts).some((q) => q.autopilotRun === r.id && q.problemId === rr.item.problemId)) return;
+        const sel = ap(s).runs[r.id]!.selected.find((q) => q.problemId === rr.item.problemId)!;
+        if (!rr.storyboard) {
+          const run = ap(s).runs[r.id]!;
+          const fp = (run.failedProblems ??= []);
+          fp.push(rr.item.problemId);
+          run.log.push(`сценарий для «${sel.title.slice(0, 40)}» отклонён проверкой: ${rr.errors.slice(0, 1).join('; ').slice(0, 120)}`);
+          outcomes.push({ sel, reject: rr.errors[0] ?? 'не прошёл проверку' });
+          return;
+        }
+        // редакторские ворота: хук, проблема, объяснение, практика, 45–60 с, честность, смысловой повтор
+        if (rr.plan) {
+          const topicSources = (this.d.kb.read().topics[sel.topicId]?.sources ?? []).map((q) => q.url);
+          const q = scriptQuality(rr.plan, { sourcedUrls: [...trusted, ...topicSources], existing: known, durationAlreadyChecked: true });
+          if (q.length) {
+            const run = ap(s).runs[r.id]!;
+            (run.failedProblems ??= []).push(rr.item.problemId);
+            run.log.push(`сценарий «${sel.title.slice(0, 40)}» не прошёл редакторские ворота: ${q[0]!.slice(0, 110)}`);
+            outcomes.push({ sel, reject: q[0], hard: /повторяет по смыслу/.test(q[0]!) });
+            return;
+          }
+          known.push({ id: ids.get(rr.item.problemId)!, text: planText(rr.plan) });
+        }
+        const id = ids.get(rr.item.problemId)!;
+        const val = revalidate(expertEnv(this.env), rr, id, 1);
+        const version = val.version!;
+        const caps = composeAllCaptions(this.env, version.descriptions);
+        if (caps.errors.length) {
+          const run = ap(s).runs[r.id]!;
+          (run.failedProblems ??= []).push(rr.item.problemId);
+          run.log.push(`описания «${sel.title.slice(0, 40)}» не прошли проверку: ${caps.errors[0]!.slice(0, 100)}`);
+          outcomes.push({ sel, reject: caps.errors[0] });
+          return;
+        }
+        const script: LibraryScript = { id, problemId: rr.item.problemId, week: zoned(this.now(), this.env.EDITORIAL_TIMEZONE).date, angle: 'main', status: 'approved', versions: [{ ...version, source: 'openai', createdAt: this.now().toISOString() }], current: 1, forecastRub: Number.NaN, createdAt: this.now().toISOString(), approvedHash: version.hash, autopilotRun: r.id };
+        x.scripts[id] = script;
+        const pr = x.problems[rr.item.problemId];
+        if (pr) pr.status = 'scripted';
+        // авто-утверждение: мультфильм для производства — та же версия эпизода
+        const proj = this.d.store.createProject(s, { title: version.storyboard.title, episode: version.episode!, source: 'openai' });
+        this.d.store.transition(proj, 'script_approved', `автопилот ${r.id}: сценарий ${id}`);
+        proj.approvedVersion = 1;
+        proj.approvedHash = proj.versions[0]!.hash;
+        script.projectId = proj.id;
+        const topic = this.d.kb.read().topics[sel.topicId]!;
+        proj.autopilot = { runId: r.id, topicId: sel.topicId, slot: sel.slot, traits: this.traitsOf(version.episode!, version.storyboard.hook, topic, sel.slot, strategyVersion), captions: caps.captions, reworks: 0 };
+        const run = ap(s).runs[r.id]!;
+        run.scriptIds.push(id);
+        run.items[proj.id] = { projectId: proj.id, topicId: sel.topicId, title: proj.title, category: sel.category, slot: sel.slot, reworks: 0, state: 'queued' };
+        outcomes.push({ sel, scriptId: id });
+      });
+    });
+    // история резерва: угол использован (с номером сценария) или возвращён / отклонён (с причиной)
+    const at = this.now().toISOString();
+    await this.d.kb.update((k) => {
+      for (const o of outcomes) {
+        const t = k.topics[o.sel.topicId];
+        if (!t || !isReserve(t) || !o.sel.angle) continue;
+        if (o.scriptId) markUsed(k, t.id, o.sel.angle, o.scriptId, r.id, at);
+        else releaseAngle(k, t.id, o.sel.angle, r.id, at, o.hard ? { reason: o.reject ?? 'повтор' } : false);
+      }
+    });
   }
 
   /** Запасные темы вместо отклонённых сценариев (из резерва и инфоповодов). */
@@ -1291,12 +1357,24 @@ export class AutopilotController {
       if (!this.d.speechkit) throw new Error('озвучка не настроена (SpeechKit)');
       const qcPer = qcForecast(this.env, 60).rub;
       await this.d.store.tx((s) => {
+        const live = ap(s).runs[r.id]!;
+        if (live.status !== 'running') return;
+        const meter = s.editorial?.proposals[r.proposalId!]?.budget;
+        const editorialExposure = meter ? meter.spentRub + meter.reservedRub + meter.uncertainRub : r.budget.meterRub;
+        let available = r.budget.totalRub - editorialExposure - r.budget.reworkReserveRub -
+          Object.values(s.jobs).filter((j) => j.params?.autopilotRun === r.id && !j.params.rework)
+            .reduce((sum, j) => sum + (j.approvedBudgetRub ?? 0), 0);
         const jobs: string[] = [];
         for (const it of toQueue) {
           const p = s.projects[it.projectId]!;
           if (p.status !== 'script_approved') continue;
           const v = voicingForecast(this.env, p.versions[0]!.episode, this.d.speechkit!);
-          const f = round2(v.rub + qcPer);
+          const f = Math.ceil((v.rub + qcPer) * 100 - 1e-9) / 100;
+          if (!Number.isFinite(f) || f > available + 1e-9) {
+            Object.assign(live.items[it.projectId]!, { state: 'failed', note: 'озвучка и QC не помещаются в остаток согласованного бюджета' });
+            continue;
+          }
+          available -= f;
           const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: p.id, version: 1, scriptHash: p.approvedHash!, paid: f > 0, ...(f > 0 ? { approvedBudgetRub: f } : {}) });
           job.params = { voiced: 1, autopilotRun: r.id };
           jobs.push(job.id);
@@ -1391,11 +1469,11 @@ export class AutopilotController {
   private async rework(r: AutopilotRun, it: RunItem, p: Project): Promise<boolean> {
     const f = (() => {
       const v = voicingForecast(this.env, p.versions[0]!.episode, this.d.speechkit!);
-      return round2(v.rub + qcForecast(this.env, 60).rub);
+      return Math.ceil((v.rub + qcForecast(this.env, 60).rub) * 100 - 1e-9) / 100;
     })();
     const st = this.snap();
     const reserveLeft = r.budget.reworkReserveRub - Object.values(st.jobs).filter((j) => j.params?.autopilotRun === r.id && j.params?.rework).reduce((a, j) => a + (j.approvedBudgetRub ?? 0), 0);
-    if (f > reserveLeft + 1e-9) {
+    if (!Number.isFinite(f) || f > reserveLeft + 1e-9) {
       this.log(`автопилот ${r.id}: доработка ${p.id} не выполнена — резерв ${reserveLeft.toFixed(2)} ₽ меньше ${f.toFixed(2)} ₽`);
       return false;
     }
@@ -1403,7 +1481,7 @@ export class AutopilotController {
     copyFileSync(p.video!.file, prevFile);
     const ok = await this.d.store.tx((s) => {
       const x = s.projects[p.id];
-      if (!x?.autopilot || x.status !== 'rendered') return false;
+      if (ap(s).runs[r.id]!.status !== 'running' || !x?.autopilot || x.status !== 'rendered') return false;
       x.autopilot.prevVideos = [...(x.autopilot.prevVideos ?? []), { file: prevFile, sha256: x.video!.sha256, verdict: x.video!.qc?.verdict }];
       x.autopilot.reworks += 1;
       this.d.store.transition(x, 'script_approved', `автодоработка ${r.id}: вердикт ${x.video!.qc?.verdict}`);

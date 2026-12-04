@@ -58,47 +58,12 @@ export const StoryboardZ = z.object({
 });
 export type Storyboard = z.infer<typeof StoryboardZ>;
 
-// ---------- JSON Schema для OpenAI (strict: все поля обязательны, additionalProperties=false) ----------
-const str = { type: 'string' } as const;
-const nstr = { type: ['string', 'null'] } as const;
-const en = (v: readonly string[]) => ({ type: 'string', enum: [...v] });
-const nen = (v: readonly string[]) => ({ type: ['string', 'null'], enum: [...v, null] });
-const obj = (props: Record<string, unknown>) => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });
-const platformDesc = obj({ title: str, description: str, takeaway: str, hashtags: { type: 'array', items: str } });
-
-export const STORYBOARD_JSON_SCHEMA = obj({
-  title: str,
-  hook: str,
-  conflict: str,
-  plot: str,
-  twist: str,
-  ending: str,
-  takeaway: str,
-  triggers: { type: 'array', items: str },
-  scenes: {
-    type: 'array',
-    items: obj({
-      location: en(LOCATIONS),
-      transition: en(TRANSITIONS),
-      cast: { type: 'array', items: en(CHAR_IDS) },
-      beats: {
-        type: 'array',
-        items: obj({
-          speaker: en(CHAR_IDS),
-          text: str,
-          emotion: en(EMOTIONS),
-          pose: en(POSES),
-          camera: en(CAMERA),
-          reactor: nen(CHAR_IDS),
-          reactorEmotion: nen(EMOTIONS),
-          caption: nstr,
-          counter: { anyOf: [{ type: 'null' }, obj({ prefix: str, to: { type: 'number' }, suffix: str })] },
-        }),
-      },
-    }),
-  },
-  descriptions: obj({ youtube: platformDesc, instagram: platformDesc }),
-});
+export const STORYBOARD_BEAT_TEXT_MAX = 78;
+const WireBeat = BeatZ.extend({ text: BeatZ.shape.text.max(STORYBOARD_BEAT_TEXT_MAX) });
+const WireScene = StoryboardZ.shape.scenes.unwrap().extend({ beats: z.array(WireBeat).min(1).max(4) });
+const WireStoryboard = StoryboardZ.extend({ scenes: z.array(WireScene).min(3).max(6) });
+export const STORYBOARD_JSON_SCHEMA = z.toJSONSchema(WireStoryboard);
+delete STORYBOARD_JSON_SCHEMA.$schema;
 
 // ---------- Компилятор раскадровки в JSON эпизода ----------
 export const SPEECH_CPS = 14;

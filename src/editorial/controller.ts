@@ -2,7 +2,7 @@ import type { Env } from '../config/env.js';
 import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
 import type { Ledger } from '../core/ledger.js';
 import { redact } from '../core/redact.js';
-import type { GenerateOptions } from '../adapters/openai.js';
+import { estimateScriptRequestRub, type GenerateOptions } from '../adapters/openai.js';
 import type { TavilyResult, TavilySearchOptions } from '../adapters/tavily.js';
 import type { BotStore } from '../bot/store.js';
 import { newToken } from '../bot/store.js';
@@ -524,7 +524,9 @@ export class EditorialController {
         return r.results;
       },
       generate: async (o) => {
-        const est = estimateOpenAiRub(env, o.instructions + o.input, o.maxOutputTokens ?? env.OPENAI_MAX_OUTPUT_TOKENS, modelFor(env, o.task));
+        const est = o.operation === 'library.generate'
+          ? estimateScriptRequestRub(env, o)
+          : estimateOpenAiRub(env, o.instructions + o.input, o.maxOutputTokens ?? env.OPENAI_MAX_OUTPUT_TOKENS, modelFor(env, o.task));
         return meter.run(est, () => this.d.generate!(o));
       },
     };

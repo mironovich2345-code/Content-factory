@@ -77,7 +77,7 @@ describe('CF-05.2: HTTP API Mini App', () => {
     const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), new FakeTtsTransport());
     const autopilot = new AutopilotController({ env, store, messenger, ledger, kb, ownerChatId: OWNER, speechkit, now: () => new Date(NOW) });
     const svc = new MiniAppService({ env, store, ledger, kb, autopilot, now: () => new Date(NOW) });
-    const app = createApp(env, { log: () => {}, miniApp: () => (withService ? svc : undefined) });
+    const app = createApp(env, { log: () => {}, miniApp: () => (withService ? svc : undefined), now: () => NOW });
     await new Promise<void>((r) => app.listen(0, '127.0.0.1', r));
     servers.push({ close: () => app.close() });
     const base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;

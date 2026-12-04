@@ -720,6 +720,26 @@ describe('CF-05.2: неполный ответ OpenAI и устойчивост�
     expect(b.reservedRub).toBe(0);
   }, 300_000);
 
+  it('на диске уже есть годный сценарий, когда исправление второго обрывается', async () => {
+    let savedDuringRepair: string[] = [];
+    const s = setup({
+      over: { AUTOPILOT_VIDEOS: '2', AUTOPILOT_SCRIPT_BATCH: '2' },
+      badFirst: true,
+      noWorker: true,
+      scriptFail: () => {
+        if (s.calls.scripts !== 2) return undefined;
+        savedDuringRepair = new BotStore(s.dataDir).snapshot().autopilot!.runs.ap1!.scriptIds;
+        return incomplete();
+      },
+    });
+    await start(s);
+    await s.drive(2);
+    expect(savedDuringRepair).toHaveLength(1);
+    const saved = new BotStore(s.dataDir).snapshot();
+    expect(saved.autopilot!.runs.ap1!.scriptIds.filter((id) => id === savedDuringRepair[0])).toHaveLength(1);
+    expect(saved.editorial!.scripts[savedDuringRepair[0]!]).toMatchObject({ status: 'approved', autopilotRun: 'ap1' });
+  });
+
   it('все запросы сценариев оборваны: цикл завершается управляемо (без падения), деньги не тратятся сверх согласованной суммы, число запросов ограничено', async () => {
     const s = setup({ over: { AUTOPILOT_VIDEOS: '4', AUTOPILOT_SCRIPT_BATCH: '2' }, scriptFail: () => incomplete() });
     await start(s);

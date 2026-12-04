@@ -77,9 +77,9 @@ export class BotStore {
     return { ...emptyState(), ...parsed };
   }
 
-  private persist(): void {
+  private persist(state: BotState): void {
     const tmp = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(this.state, null, 1), 'utf8');
+    writeFileSync(tmp, JSON.stringify(state, null, 1), 'utf8');
     renameSync(tmp, this.file);
   }
 
@@ -96,8 +96,8 @@ export class BotStore {
     const run = this.chain.then(() => {
       const draft = structuredClone(this.state);
       const out = fn(draft);
+      this.persist(draft);
       this.state = draft;
-      this.persist();
       return out;
     });
     this.chain = run.catch(() => undefined);

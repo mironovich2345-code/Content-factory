@@ -29,6 +29,7 @@ export interface AppOptions {
   log?: (line: string) => void;
   /** CF-05.2: Mini App; сервис появляется после запуска бота. */
   miniApp?: () => MiniAppService | undefined;
+  now?: () => number;
 }
 
 export const MIN_ADMIN_TOKEN_LENGTH = 32;
@@ -202,7 +203,7 @@ export function createApp(env: Env, opts: AppOptions = {}): Server {
         return send(res, 200, galleryLink(env, publicBaseUrl(env)));
       }
 
-      if (await handleMiniApp({ env, service: opts.miniApp ?? (() => undefined), insecure, ip: clientIp }, req, res, url)) return;
+      if (await handleMiniApp({ env, service: opts.miniApp ?? (() => undefined), insecure, ip: clientIp, now: opts.now }, req, res, url)) return;
 
       if (handleGallery(env, req, res, url, { secure: env.IS_RAILWAY, insecureRequest: insecure(req) })) return;
 

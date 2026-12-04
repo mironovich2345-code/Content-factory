@@ -73,7 +73,7 @@ export const FORBIDDEN_IN_VIDEO: Array<[RegExp, string]> = [
 /** Максимальная скорость субтитров для комфортного чтения, символов в секунду. */
 export const MAX_CPS = 20;
 
-export function checkEpisode(data: unknown): EpisodeCheck {
+export function checkEpisode(data: unknown, options: { deferDuration?: boolean } = {}): EpisodeCheck {
   const parsed = Episode.safeParse(data);
   if (!parsed.success) {
     return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`), warnings: [], summary: '' };
@@ -83,7 +83,7 @@ export function checkEpisode(data: unknown): EpisodeCheck {
   const warnings: string[] = [];
   const dur = episodeDurationSec(ep);
   const range = durationRange(ep);
-  if (dur < range.min || dur > range.max + 0.01) errors.push(`длительность ${Math.round(dur * 10) / 10} с вне диапазона ${range.min}–${range.max} с`);
+  if (!options.deferDuration && (dur < range.min || dur > range.max + 0.01)) errors.push(`длительность ${Math.round(dur * 10) / 10} с вне диапазона ${range.min}–${range.max} с`);
   if (!ep.cast.some((c) => c.character === 'gennady')) errors.push('в эпизоде нет Геннадия — главного героя');
   // Геннадий в кадре в первые N секунд (хук)
   const within = ep.strategy.gennadyWithinSec;

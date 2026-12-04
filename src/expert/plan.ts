@@ -52,7 +52,7 @@ const PlanSegment = z.object({
 
 const PlanCta = z.object({
   type: z.enum(CTA_TYPES),
-  say: z.string().min(20).max(140),
+  say: z.string().min(35).max(110),
   headline: z.array(z.object({ text: z.string().min(1).max(28), cue: z.string().max(40), accent: z.boolean() })).min(1).max(3),
 });
 
@@ -71,50 +71,18 @@ export const ExpertPlanZ = z.object({
 export type ExpertPlan = z.infer<typeof ExpertPlanZ>;
 type PlanSegmentT = ExpertPlan['segments'][number];
 
-// ---------- JSON Schema для OpenAI (strict) ----------
-const str = { type: 'string' } as const;
-const nstr = { type: ['string', 'null'] } as const;
-const num = { type: 'number' } as const;
-const nnum = { type: ['number', 'null'] } as const;
-const bool = { type: 'boolean' } as const;
-const en = (v: readonly string[]) => ({ type: 'string', enum: [...v] });
-const nen = (v: readonly string[]) => ({ type: ['string', 'null'], enum: [...v, null] });
-const arr = (items: unknown) => ({ type: 'array', items });
-const obj = (props: Record<string, unknown>) => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });
-const nobj = (props: Record<string, unknown>) => ({ type: ['object', 'null'], properties: props, required: Object.keys(props), additionalProperties: false });
-const ctaSchema = { type: en(CTA_TYPES), say: str, headline: arr(obj({ text: str, cue: str, accent: bool })) };
-const desc = obj({ title: str, description: str, takeaway: str, hashtags: arr(str) });
+// API strict требует обязательные ключи; для сохранённых планов gag остаётся необязательным.
+const WireSegment = PlanSegment.extend({ gag: PlanSegment.shape.gag.unwrap() });
+const WirePlan = ExpertPlanZ.extend({ segments: z.array(WireSegment).min(6).max(12) });
 
-export const EXPERT_PLAN_JSON_SCHEMA = obj({
-  title: str,
-  topic: str,
-  takeaway: str,
-  triggers: arr(str),
-  facts: arr(obj({ claim: str, kind: en(['illustrative', 'sourced']), source: nstr })),
-  segments: arr(
-    obj({
-      role: en(SEG_ROLES),
-      mode: en(SCENE_MODES),
-      text: str,
-      accents: arr(str),
-      pauseBefore: nnum,
-      visual: obj({
-        kind: en(VISUAL_KINDS),
-        headline: nstr,
-        items: arr(obj({ text: nstr, label: nstr, icon: nen(ICONS), value: nnum, cue: str, accent: bool })),
-        number: nobj({ from: num, to: num, prefix: str, suffix: str, label: str }),
-        location: nen(STORY_LOCATIONS),
-        cast: arr(en(STORY_CAST)),
-        emotion: en(EMO),
-      }),
-      gag: nobj({ type: en(GAG_TYPES), cue: str, text: nstr }),
-    }),
-  ),
-  cta: obj({ primary: obj(ctaSchema), fallback: nobj(ctaSchema) }),
-  descriptions: obj({ youtube: desc, instagram: desc }),
-});
+function responseSchema(schema: z.ZodType): Record<string, unknown> {
+  const json = z.toJSONSchema(schema, { reused: 'inline' });
+  delete json.$schema;
+  return json;
+}
 
-export const EXPERT_LIBRARY_JSON_SCHEMA = obj({ scripts: arr(EXPERT_PLAN_JSON_SCHEMA) });
+export const EXPERT_PLAN_JSON_SCHEMA = responseSchema(WirePlan);
+export const EXPERT_LIBRARY_JSON_SCHEMA = responseSchema(z.object({ scripts: z.array(WirePlan) }));
 
 export const EXPERT_SCRIPT_INSTRUCTIONS = `Ты — автор экспертных коротких вертикальных роликов (45–60 с) с анимированным ведущим Геннадием:
 серый кот в чёрном костюме, белой рубашке и красном галстуке, ироничный офисный эксперт. Аудитория — наёмные сотрудники,

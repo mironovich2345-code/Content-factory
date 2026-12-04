@@ -55,6 +55,12 @@ export class HttpError extends CfError {
   }
 }
 
+export class OpenAiIncompleteError extends CfError {
+  constructor(message: string, readonly costRub: number, readonly inputTokens?: number, readonly outputTokens?: number) {
+    super(message, 'OPENAI_INCOMPLETE');
+  }
+}
+
 export class TimeoutError extends CfError {
   constructor(what: string, ms: number) {
     super(`Превышен таймаут ${ms} мс: ${what}`, 'TIMEOUT');

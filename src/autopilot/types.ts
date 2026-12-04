@@ -291,6 +291,7 @@ export interface AutopilotRun {
   items: Record<string, RunItem>;
   /** Этап, в котором выполняется платный запрос: при перезапуске такой этап автоматически не повторяется. */
   inFlight?: RunStage;
+  scriptRequest?: { ledgerId: string; problemIds: string[] };
   done: Partial<Record<RunStage, boolean>>;
   /** Не продолжать до (дневной лимит). */
   notBefore?: string;

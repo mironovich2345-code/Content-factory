@@ -1,5 +1,5 @@
 import { classifyFailure } from '../core/budget.js';
-import { BudgetError, CfError } from '../core/errors.js';
+import { BudgetError, CfError, OpenAiIncompleteError } from '../core/errors.js';
 import type { BotStore } from '../bot/store.js';
 import { emptyEditorial, type JobBudget } from './types.js';
 
@@ -43,6 +43,7 @@ export class BudgetMeter {
   constructor(
     private readonly store: BotStore,
     readonly proposalId: string,
+    private readonly runId?: string,
   ) {}
 
   budget(): JobBudget {
@@ -58,6 +59,9 @@ export class BudgetMeter {
   async run<T extends MeteredResult>(estimateRub: number, fn: () => Promise<T>): Promise<T> {
     if (!Number.isFinite(estimateRub) || estimateRub < 0) throw new BudgetCeilingError('стоимость запроса не определена — запуск заблокирован');
     await this.store.tx((s) => {
+      if (this.runId && s.autopilot?.runs[this.runId]?.status !== 'running') {
+        throw new BudgetCeilingError('цикл остановлен до отправки запроса');
+      }
       const p = (s.editorial ??= emptyEditorial()).proposals[this.proposalId];
       if (!p?.budget) throw new BudgetCeilingError('у задания нет согласованного бюджета');
       const b = p.budget;
@@ -86,7 +90,11 @@ export class BudgetMeter {
         // заблокировано лимитом до отправки или явный отказ 4xx — денег не списано
         if (e instanceof BudgetError || e instanceof BudgetCeilingError) return;
         // оборванный лимитом токенов ответ оплачен
-        if (e instanceof CfError && e.code === 'OPENAI_INCOMPLETE') b.spentRub = round(b.spentRub + estimateRub);
+        if (e instanceof OpenAiIncompleteError) {
+          b.spentRub = round(b.spentRub + e.costRub);
+          b.openaiInputTokens += e.inputTokens ?? 0;
+          b.openaiOutputTokens += e.outputTokens ?? 0;
+        } else if (e instanceof CfError && e.code === 'OPENAI_INCOMPLETE') b.spentRub = round(b.spentRub + estimateRub);
         else if (classifyFailure(e) === 'uncertain') b.uncertainRub = round(b.uncertainRub + estimateRub);
         b.lastError = (e as Error).message.slice(0, 200);
       });
