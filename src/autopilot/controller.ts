@@ -29,14 +29,15 @@ import { analyzeCompetitors, classifyHook, factsDigest, guardHypotheses } from '
 import { composeAllCaptions, platformCta } from './cta.js';
 import { analyzeOwn, applyStable, syncStats, valueLabel } from './feedback.js';
 import type { KnowledgeBase } from './kb.js';
-import { allocateSlots, type Candidate, categorize, selectTopics, slotDirective } from './strategy.js';
+import { allocateSlots, type Candidate, categorize, selectTopics } from './strategy.js';
 import { ANGLES, PILLAR_LABEL_RU } from '../generator/matrixLabels.js';
-import { loadKnowledge, selectCards, cardsDigest } from '../generator/knowledge.js';
+import { loadKnowledge } from '../generator/knowledge.js';
 import { newsDue, newsQueries, storeNews, cachedUrls } from '../generator/news.js';
 import { addTopics, isReserve, markUsed, nextAngle, planAngle, releaseAngle, reserveStats, reserveTopics, reusable, seedReserve, unusedCount } from '../generator/reserve.js';
 import { SEED_TOPICS } from '../generator/seed.js';
 import { generateTopics, refillCostEstimate } from '../generator/refill.js';
-import { scriptQuality, planText } from '../generator/quality.js';
+import { planText } from '../generator/quality.js';
+import { reviewAutopilotPlan, scriptDirective } from './scriptAcceptance.js';
 import type { TrendseeClient } from './trendsee.js';
 import { type AngleId, type Pillar, type AutopilotRun, type Category, CATEGORY_LABEL, type KbFile, type KbTopic, type RunBudget, type RunItem, type RunStage, SLOT_LABEL, STAGE_LABEL_RU, type Slot, type VideoTraits, HOOK_LABEL } from './types.js';
 
@@ -1113,7 +1114,7 @@ export class AutopilotController {
       const pending = cur.selected.filter((s) => !have.has(s.problemId) && !cur.failedProblems?.includes(s.problemId));
       if (!pending.length) break;
       const knowledge = this.knowledge().cards;
-      const items: PlanItem[] = pending.map((s) => ({ problemId: s.problemId, angle: 'main' as const, directive: this.directiveFor(s, kb.topics[s.topicId]!, strategy, knowledge) }));
+      const items: PlanItem[] = pending.map((s) => ({ problemId: s.problemId, angle: 'main' as const, directive: scriptDirective(s, kb.topics[s.topicId]!, strategy, knowledge) }));
       const batch = Math.max(1, this.env.AUTOPILOT_SCRIPT_BATCH);
       const queue: PlanItem[][] = [];
       for (let i = 0; i < items.length; i += batch) queue.push(items.slice(i, i + batch));
@@ -1131,10 +1132,8 @@ export class AutopilotController {
             checkPlan: (plan, item) => {
               const selected = cur.selected.find((topic) => topic.problemId === item.problemId);
               const urls = selected ? kb.topics[selected.topicId]?.sources.map((source) => source.url) ?? [] : [];
-              return [
-                ...scriptQuality(plan, { sourcedUrls: [...cachedUrls(kb), ...urls], durationAlreadyChecked: true }),
-                ...composeAllCaptions(this.env, plan.descriptions).errors,
-              ];
+              const review = reviewAutopilotPlan(this.env, plan, { sourcedUrls: [...cachedUrls(kb), ...urls] });
+              return [...review.editorial, ...review.captions.errors];
             },
             onAccepted: (results) => this.saveScriptResults(r, results, ids, strategy.version),
             beforeRequest: async (items, repair) => {
@@ -1240,7 +1239,7 @@ export class AutopilotController {
         // редакторские ворота: хук, проблема, объяснение, практика, 45–60 с, честность, смысловой повтор
         if (rr.plan) {
           const topicSources = (this.d.kb.read().topics[sel.topicId]?.sources ?? []).map((q) => q.url);
-          const q = scriptQuality(rr.plan, { sourcedUrls: [...trusted, ...topicSources], existing: known, durationAlreadyChecked: true });
+          const q = reviewAutopilotPlan(this.env, rr.plan, { sourcedUrls: [...trusted, ...topicSources], existing: known }).editorial;
           if (q.length) {
             const run = ap(s).runs[r.id]!;
             (run.failedProblems ??= []).push(rr.item.problemId);
@@ -1316,19 +1315,6 @@ export class AutopilotController {
    * Указание сценаристу для темы: слот 70/20/10, угол (какой именно смысл раскрыть), краткие идеи из знаний AI Career
    * и правила честности. Одна проблема — разные сценарии за счёт разных углов.
    */
-  private directiveFor(sel: AutopilotRun['selected'][number], t: KbTopic, strategy: KbFile['strategy'], cards: ReturnType<typeof loadKnowledge>['cards']): string {
-    const parts: string[] = [slotDirective(sel.slot, strategy, t)];
-    if (sel.angle) parts.push(`Угол «${ANGLES[sel.angle].label}»: ${ANGLES[sel.angle].brief}`);
-    if (isReserve(t)) {
-      const picked = [...(t.knowledgeRefs ?? []).map((id) => cards.find((c) => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c), ...selectCards(cards, { pillar: t.pillar, keywords: t.title.split(/\s+/).filter((w) => w.length > 4), n: 2 })].slice(0, 3);
-      if (picked.length) parts.push(`Опорные идеи Геннадия (используй приёмы и ошибки, не пересказывай и не называй источник): ${cardsDigest(picked).join(' | ').slice(0, 520)}`);
-      parts.push('Ситуация гипотетическая: подай её как «допустим» или «представь», без выдуманных исследований, статистики, процентов, новостей и цитат; цифры в примере — условные.');
-    }
-    parts.push('Обязательно: сильный хук в первые 3 секунды (до 16 слов), конкретная проблема, объяснение причины, практическое решение в 2–3 шага, призыв. Ролик 45–60 секунд.');
-    if (t.hook && !isReserve(t)) parts.push(`Предполагаемый хук редактора (гипотеза, можно улучшить): «${t.hook}».`);
-    return parts.join(' ').slice(0, 1700);
-  }
-
   private traitsOf(ep: EpisodeT, hookLine: string, topic: KbTopic, slot: Slot, strategyVersion: number): VideoTraits {
     const first = ep.scenes[0]?.lines[0]?.text ?? hookLine;
     const modes = [...new Set(ep.scenes.map((s) => s.mode).filter(Boolean))].sort().join('+');

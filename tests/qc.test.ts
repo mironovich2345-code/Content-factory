@@ -67,11 +67,16 @@ describe('CF-03.4: технические проверки по фактичес
     expect(st).toMatchObject({ format: 'passed', 'audio-stream': 'passed', duration: 'passed', version: 'passed', decode: 'passed', black: 'passed', static: 'passed', clipping: 'passed' });
     expect(t.critical).toBe(false);
   });
-  it('неверный формат и чужая версия — критично', async () => {
+  it('неверный формат — критично', async () => {
     const t = await technicalCheck(f('small.mp4'), 'x', ep);
     expect(t.issues.find((i) => i.check === 'format')?.severity).toBe('critical');
-    const v = await technicalCheck(f('ok.mp4'), 'aaa', ep, { expectedSha256: 'bbb' });
+  });
+  it('чужая версия — критично', async () => {
+    // Хеш проверяется независимо от геометрии. Берём лёгкий файл той же длительности.
+    const v = await technicalCheck(f('small.mp4'), 'aaa', ep, { expectedSha256: 'bbb' });
+    expect(Math.abs(v.info.durationSec - dur)).toBeLessThanOrEqual(0.2);
     expect(v.checks.find((c) => c.id === 'version')?.status).toBe('failed');
+    expect(v.issues.find((i) => i.check === 'version')).toMatchObject({ severity: 'critical', problem: expect.stringContaining('sha256') });
   });
   it('обрезанный файл не совпадает с утверждённой раскадровкой', async () => {
     const t = await technicalCheck(f('cut.mp4'), 'x', ep);

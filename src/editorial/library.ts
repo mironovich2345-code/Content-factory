@@ -296,6 +296,7 @@ export async function generateBatch(
   idFor: (i: number) => string,
   opts: {
     exceptScriptId?: string;
+    repair?: boolean;
     onAccepted?: (results: BatchResult[]) => Promise<void>;
     beforeRequest?: (items: PlanItem[], repair: boolean) => Promise<string>;
     checkPlan?: (plan: ExpertPlan, item: PlanItem) => string[];
@@ -342,7 +343,7 @@ export async function generateBatch(
   });
   await opts.onAccepted?.(results.filter((r) => !r.errors.length));
   const broken = results.map((r, i) => ({ r, i })).filter(({ r }) => r.errors.length);
-  if (broken.length) {
+  if (broken.length && opts.repair !== false) {
     const fixInput = JSON.stringify({
       task: 'Исправь сценарии: устрани перечисленные ошибки, сохрани сюжет. Верни исправленные сценарии в том же порядке.',
       problems: broken.map(({ i }) => briefs[i]),

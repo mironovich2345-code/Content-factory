@@ -47,6 +47,7 @@ export function estimateScriptRequestRub(env: Env, opts: Pick<GenerateOptions, '
 
 interface ResponsesApiResult {
   id: string;
+  model?: string;
   output_text?: string;
   output?: Array<{ type: string; content?: Array<{ type: string; text?: string }> }>;
   usage?: { input_tokens: number; output_tokens: number; output_tokens_details?: { reasoning_tokens?: number } };
@@ -79,7 +80,7 @@ export class OpenAiAdapter {
     return res.data.data.map((m) => m.id);
   }
 
-  async generate(opts: GenerateOptions): Promise<{ text: string; costRub: number; model?: string; inputTokens?: number; outputTokens?: number }> {
+  async generate(opts: GenerateOptions): Promise<{ text: string; costRub: number; model?: string; inputTokens?: number; outputTokens?: number; reasoningTokens?: number }> {
     const key = this.key();
     const model = modelFor(this.env, opts.task);
     const banned = modelProblem(model);
@@ -118,6 +119,7 @@ export class OpenAiAdapter {
         body,
         timeoutMs: this.env.OPENAI_TIMEOUT_MS,
         retries: 0,
+        redirect: 'error',
         label: 'openai.responses',
       });
     } catch (e) {
@@ -139,9 +141,9 @@ export class OpenAiAdapter {
     );
     // Ответ, оборванный лимитом токенов, оплачен, но непригоден (JSON неполный) — сообщаем, а не разбираем.
     if (res.data.status === 'incomplete') {
-      throw new OpenAiIncompleteError(`ответ OpenAI неполный (${res.data.incomplete_details?.reason ?? 'incomplete'}), оплачено ${charged.toFixed(4)} ₽`, charged, usage?.input_tokens, usage?.output_tokens);
+      throw new OpenAiIncompleteError(`ответ OpenAI неполный (${res.data.incomplete_details?.reason ?? 'incomplete'}), оплачено ${charged.toFixed(4)} ₽`, charged, usage?.input_tokens, usage?.output_tokens, usage?.output_tokens_details?.reasoning_tokens);
     }
-    return { text: extractText(res.data), costRub: charged, model, inputTokens: usage?.input_tokens, outputTokens: usage?.output_tokens };
+    return { text: extractText(res.data), costRub: charged, model: res.data.model ?? model, inputTokens: usage?.input_tokens, outputTokens: usage?.output_tokens, reasoningTokens: usage?.output_tokens_details?.reasoning_tokens };
   }
 
   /**
