@@ -1,8 +1,8 @@
 import path from 'node:path';
-import { repairAp4Layout, visualLayoutProblems } from '../qc/visualLayout.js';
+import { prepareVisualLayout, repairVisualLayout, VisualLayoutError, visualLayoutProblems } from '../qc/visualLayout.js';
 import type { Env } from '../config/env.js';
 import { computeEnvelope } from '../video/engine/envelope.js';
-import { checkEpisode, durationRange } from '../video/engine/validate.js';
+import { durationRange } from '../video/engine/validate.js';
 import { episodeDurationSec, type EpisodeT } from '../video/engine/schema.js';
 import { buildVoiceTrack, hasRubberband, type MixLevels, type MixResult, mixAudio, muxAudio } from './mix.js';
 import { checkSpeechLayout, checkTimedVisuals, retimeEpisode, type RetimedLine } from './retime.js';
@@ -61,6 +61,7 @@ export const MAX_TEMPO_STORY = 1.12;
 
 export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
   const t0 = Date.now();
+  const source = prepareVisualLayout(o.episode, 'до озвучки');
   o.onStage?.('voice');
   const rb = await hasRubberband();
   let tempoApplied = 1;
@@ -71,7 +72,7 @@ export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
     const max = durationRange(o.episode).max;
     const cap = o.episode.kind === 'expert' ? MAX_TEMPO : MAX_TEMPO_STORY;
     const original = voiced.lines;
-    const measure = (ls: VoicedLine[]) => episodeDurationSec(retimeEpisode(o.episode, ls.map((l) => ({ scene: l.scene, line: l.line, durationSec: l.durationSec }))).episode);
+    const measure = (ls: VoicedLine[]) => episodeDurationSec(retimeEpisode(source, ls.map((l) => ({ scene: l.scene, line: l.line, durationSec: l.durationSec }))).episode);
     let dur = measure(original);
     // темп подбирается за несколько шагов: ускоряется только речь, паузы и действие без слов остаются
     for (let i = 0; i < 4 && dur > max - 0.3 && tempoApplied < cap - 1e-3; i++) {
@@ -88,12 +89,12 @@ export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
   let timeline!: RetimedLine[];
   let errors: string[] = [];
   for (const pauseScale of [1, 0.6, 0.3, 0]) {
-    ({ episode, lines: timeline } = retimeEpisode(o.episode, timings, { pauseScale }));
-    if (o.cachedVoiceOnly) episode = repairAp4Layout(episode);
-    errors = [...checkSpeechLayout(episode, timeline), ...checkTimedVisuals(o.episode, episode), ...(o.cachedVoiceOnly ? visualLayoutProblems(episode) : checkEpisode(episode).errors)];
+    ({ episode, lines: timeline } = retimeEpisode(source, timings, { pauseScale }));
+    episode = repairVisualLayout(episode);
+    errors = [...checkSpeechLayout(episode, timeline), ...checkTimedVisuals(source, episode), ...visualLayoutProblems(episode)];
     if (!errors.length) break;
   }
-  if (errors.length) throw new Error(`после синхронизации с озвучкой: ${errors.slice(0, 3).join('; ')}`);
+  if (errors.length) throw new VisualLayoutError('после синхронизации', errors);
   const duration = episode.scenes.reduce((a, s) => a + s.duration, 0) + (episode.cta.enabled ? episode.cta.duration : 0);
   const voiceTrack = await buildVoiceTrack(
     timeline.map((t) => ({ file: voiced.lines.find((l) => l.scene === t.scene && l.line === t.line)!.file, atSec: t.startSec })),

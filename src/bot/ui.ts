@@ -42,6 +42,7 @@ export function humanError(kind: string, raw = ''): string {
   if (kind === 'killed' || /oom|memory|памят/.test(r)) return 'серверу не хватило памяти. Повтор обычно проходит.';
   if (kind === 'frame-timeout' || kind === 'job-timeout' || /timeout|тайм-аут|timed out/.test(r)) return 'сборка видео не уложилась во время. Повтор обычно проходит.';
   if (kind === 'crash' || /chromium|target closed|protocol error|browser/.test(r)) return 'сбой программы, которая рисует кадры. Повтор обычно проходит.';
+  if (kind === 'visual-layout') return 'ошибка композиции. Сцена, элемент и причина указаны в «Подробнее».';
   if (/speechkit|tts|озвучк|синтез/.test(r)) return 'сервис озвучки не ответил. Оплаченные реплики сохранены — повтор их не оплачивает.';
   if (/telegram|fetch failed|econnreset|socket/.test(r)) return 'не удалось связаться с Telegram. Видео сохранено.';
   if (kind === 'cancelled') return 'сервер перезапускался. Задача продолжится сама.';

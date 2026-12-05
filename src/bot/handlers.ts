@@ -1,3 +1,4 @@
+import { isVisualLayoutFailure, latestRenderJob } from './types.js';
 import { reviewText, videoReviewBlock } from '../qc/gate.js';
 import path from 'node:path';
 import { PROJECT_ROOT } from '../config/env.js';
@@ -452,7 +453,8 @@ export class BotApp {
       if ('error' in v) return v;
       const p = v.p;
       if (!p.approvedHash || p.approvedVersion === undefined) return { error: 'Нет утверждённой версии сценария' };
-      const last = Object.values(s.jobs).filter((j) => j.projectId === p.id && j.kind === 'render').sort((a, b) => b.createdAt.localeCompare(a.createdAt) || Number(b.id.slice(1)) - Number(a.id.slice(1)))[0];
+      const last = latestRenderJob(s, p);
+      if (isVisualLayoutFailure(last)) return { error: 'Сначала исправьте композицию — повтор той же сборки заблокирован' };
       if (last?.params?.cachedVoiceOnly) return { error: 'Для повторной сборки ap4 запросите смету через /rerender_ap4' };
       this.d.store.transition(p, 'script_approved', 'повтор рендера владельцем');
       for (const j of Object.values(s.jobs)) if (j.projectId === p.id && j.kind === 'render' && j.status === 'needs_attention') j.status = 'cancelled';
@@ -695,6 +697,7 @@ export class BotApp {
         ]];
       }
       case 'needs_attention':
+        if (isVisualLayoutFailure(latestRenderJob(this.d.store.snapshot(), p))) return [];
         return [[{ text: '🔁 Повторить бесплатно', callback_data: `rr|${p.id}|${t}` }]];
       default:
         return [];

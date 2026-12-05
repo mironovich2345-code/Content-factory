@@ -1,4 +1,5 @@
 import { wrapText } from '../props/Props.js';
+import { SAFE } from '../style/tokens.js';
 
 /**
  * Раскладка крупных надписей (заголовки, плашки, штампы, счётчики) с защитой от обрезания по краям кадра.
@@ -69,7 +70,7 @@ export function layoutCounter(text: string, x: number, maxFs = 118, minFs = 70):
     const w = textWidth(text, fs) + 20;
     const left = x - w / 2;
     const right = x + w / 2;
-    const fits = left >= EDGE.left && right <= EDGE.right;
+    const fits = left >= SAFE.left && right <= SAFE.right;
     if (fits || fs <= minFs) return { fs, fits, left, right };
     fs -= 2;
   }

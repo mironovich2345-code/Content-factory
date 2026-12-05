@@ -1,5 +1,5 @@
 import { reviewText, videoGate, videoReviewBlock } from '../qc/gate.js';
-import { visualLayoutProblems } from '../qc/visualLayout.js';
+import { prepareVisualLayout, VISUAL_LAYOUT_REVISION, VisualLayoutError, visualLayoutProblems } from '../qc/visualLayout.js';
 import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -74,6 +74,7 @@ const mbOf = (b?: number) => (b === undefined ? undefined : Math.round(b / 10485
 
 /** Понятная владельцу причина ошибки рендера. */
 export function explainFailure(e: unknown, frameTimeoutMs: number): { kind: string; reason: string } {
+  if (e instanceof VisualLayoutError) return { kind: 'visual-layout', reason: redact(e.message) };
   if (e instanceof BudgetCeilingError) return { kind: 'budget', reason: e.message };
   if (e instanceof RenderFailure) {
     switch (e.kind) {
@@ -222,7 +223,7 @@ export class RenderWorker {
     const platform = this.d.platform ?? 'youtube';
     const out = path.join(this.d.store.videosDir, `${j.projectId}-v${j.version}-${j.hash.slice(0, 12)}-${platform}${j.cachedVoiceOnly ? `-${j.jobId}` : ''}.mp4`);
     // рабочий каталог на Volume: готовые сегменты переживают перезапуск контейнера
-    const workDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-visual-qa${j.cachedVoiceOnly ? `-${j.jobId}` : ''}`);
+    const workDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-visual-qa-${VISUAL_LAYOUT_REVISION}${j.cachedVoiceOnly ? `-${j.jobId}` : ''}`);
     const view = new ProgressView(j.voiced ? STAGE_ORDER : SILENT_STAGES);
     const head = `⚙️ <b>Рендер «${esc(j.title)}»</b> v${j.version} · задача ${j.jobId}${j.restarts ? ` · продолжение после перезапуска (${j.restarts})` : ''}`;
     const interval = this.d.progressIntervalMs ?? 15_000;
@@ -320,7 +321,7 @@ export class RenderWorker {
     let produced: ProduceResult | undefined;
     // GENNADY 3.1: образ Геннадия — только выбранный владельцем; до выбора классический (раскадровка не меняется)
     const fit = applyLook(j.episode, this.d.store.snapshot().look?.id ?? this.d.env.GENNADY_LOOK);
-    const episode = fit.episode;
+    let episode = fit.episode;
     if (fit.adjusted.length) this.log(`${j.jobId} образ ${fit.look}: кадр подогнан в сценах ${fit.adjusted.join(', ')}`);
     if (fit.fallback) this.log(`${j.jobId} классический образ: ${fit.fallback}`);
     // отдельно от каталога сегментов: рендер удаляет свой каталог после склейки
@@ -373,6 +374,7 @@ export class RenderWorker {
         rmSync(audioWorkDir, { recursive: true, force: true });
         view.detail.mix = `${produced.sfx.length} эффектов, ${produced.audio.integratedLufs.toFixed(1)} LUFS, пик ${produced.audio.truePeakDb.toFixed(1)} dB`;
       } else {
+        episode = prepareVisualLayout(episode, 'до рендера');
         outcome = await this.d.render({ episode, out, platform, workDir, onEvent, signal: this.abort.signal });
       }
     } catch (e) {
@@ -467,9 +469,9 @@ export class RenderWorker {
       }
       job.status = 'done';
       delete job.diagnosis;
-      if (j.cachedVoiceOnly && p.video && p.autopilot) {
+      if (j.cachedVoiceOnly && p.autopilot) {
         const a = p.autopilot;
-        a.prevVideos = [...(a.prevVideos ?? []), { file: p.video.file, sha256: p.video.sha256, verdict: p.video.qc?.verdict }];
+        if (p.video) a.prevVideos = [...(a.prevVideos ?? []), { file: p.video.file, sha256: p.video.sha256, verdict: p.video.qc?.verdict }];
         a.released = true;
         const blocked = videoReviewBlock(info);
         if (blocked) a.blocked = { sha: info.sha256, reason: blocked };
@@ -556,7 +558,7 @@ export class RenderWorker {
     const { kind, reason } = explainFailure(e, this.d.env.RENDER_FRAME_TIMEOUT_MS);
     const rf = e instanceof RenderFailure ? e : undefined;
     const diagnosis: RenderDiagnosis = {
-      stage: STAGE_LABEL[rf?.stage ?? view.stage],
+      stage: e instanceof VisualLayoutError ? `Компоновка ${e.phase}` : STAGE_LABEL[rf?.stage ?? view.stage],
       frame: rf?.frame ?? view.rendered,
       totalFrames: view.total,
       kind,
@@ -573,7 +575,8 @@ export class RenderWorker {
       const p = s.projects[j.projectId]!;
       job.error = raw;
       job.diagnosis = diagnosis;
-      if (job.attempts < MAX_RENDER_ATTEMPTS) {
+      if (kind === 'visual-layout') job.params = { ...job.params, visualLayoutRevision: VISUAL_LAYOUT_REVISION };
+      if (kind !== 'visual-layout' && job.attempts < MAX_RENDER_ATTEMPTS) {
         job.status = 'queued';
         this.d.store.transition(p, 'script_approved', 'ошибка рендера — повтор');
         return true;
@@ -586,7 +589,8 @@ export class RenderWorker {
     if (retry) return;
     const p = this.d.store.snapshot().projects[j.projectId]!;
     // человеческим языком и коротко; этап, кадр, память и исходный текст ошибки — в «Подробнее»
-    const text = `⚠️ ${qt(j.title)} не собран: ${humanError(kind, `${reason} ${raw}`)}`;
+    const message = kind === 'visual-layout' ? esc(reason.split('; ')[0]!.slice(0, 140)) : humanError(kind, `${reason} ${raw}`);
+    const text = `⚠️ ${qt(j.title)} не собран: ${message}`;
     const details = [
       `⚠️ <b>Рендер «${esc(j.title)}» не удался</b>`,
       `Этап: ${esc(diagnosis.stage)}${diagnosis.totalFrames ? ` · кадр ${diagnosis.frame} из ${diagnosis.totalFrames}` : ''}`,
@@ -594,7 +598,7 @@ export class RenderWorker {
       `Текст ошибки: <code>${esc(raw.slice(0, 300))}</code>`,
       `Время до ошибки: ${fmtDur(diagnosis.elapsedSec * 1000)}${diagnosis.peakGroupRssMb ? ` · пик памяти рендера ${diagnosis.peakGroupRssMb} МБ` : ''}${diagnosis.peakContainerMb ? `, контейнера ${diagnosis.peakContainerMb} МБ` : ''}`,
       '',
-      'Автоматический повтор не выполняется. Сценарий, утверждение и история сохранены; повтор не создаёт дубликат и не оплачивает уже озвученные реплики.',
+      kind === 'visual-layout' ? 'Сценарий и кеш озвучки сохранены. Для новой попытки нужна исправленная композиция.' : 'Автоматический повтор не выполняется. Сценарий, утверждение и история сохранены; повтор не создаёт дубликат и не оплачивает уже озвученные реплики.',
     ].join('\n');
     if (msgId !== undefined) {
       const st = this.d.store.snapshot();

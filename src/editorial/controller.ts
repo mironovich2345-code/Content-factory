@@ -7,7 +7,8 @@ import type { TavilyResult, TavilySearchOptions } from '../adapters/tavily.js';
 import type { BotStore } from '../bot/store.js';
 import { newToken } from '../bot/store.js';
 import { esc, type InlineKeyboard, type Messenger, splitMessage, type TgCallbackQuery } from '../bot/telegram.js';
-import type { BotState } from '../bot/types.js';
+import { latestRenderJob, type BotState } from '../bot/types.js';
+import { VISUAL_LAYOUT_REVISION } from '../qc/visualLayout.js';
 import { batchText } from '../bot/batch.js';
 import { humanError, short as cut } from '../bot/ui.js';
 import { applyOwnerEdit, checkDescriptions, type PublishPlatform } from './descriptions.js';
@@ -328,8 +329,8 @@ export class EditorialController {
       await this.send(`⛔ ${esc(blocked)}`);
       return;
     }
-    const reason = this.ap4RerenderBlock(p);
-    if (!p?.video || reason) {
+    const reason = this.ap4RerenderBlock(snapshot, p);
+    if (!p || reason) {
       await this.send(`⛔ ${esc(reason ?? 'Исходное видео ap4 недоступно')}`);
       return;
     }
@@ -343,7 +344,7 @@ export class EditorialController {
       const e = ed(st);
       const proposal: PaidProposal = {
         id: `bp${++e.seq}`, kind: 'rerender_ap4', estimateRub, token: newToken(), status: 'proposed', createdAt: this.d.store.nowIso(),
-        params: { projectId: p.id, sourceSha256: p.video!.sha256, scriptHash: p.approvedHash! },
+        params: { projectId: p.id, sourceSha256: p.video?.sha256 ?? '', scriptHash: p.approvedHash!, sourceJob: latestRenderJob(snapshot, p)?.id ?? '' },
       };
       e.proposals[proposal.id] = proposal;
       return proposal;
@@ -354,10 +355,17 @@ export class EditorialController {
     );
   }
 
-  private ap4RerenderBlock(p: BotState['projects'][string] | undefined): string | undefined {
-    if (!p || p.autopilot?.runId !== 'ap4' || p.title !== 'Запрос из четырёх частей' || p.supersededAt || !p.video?.audio ||
+  private ap4RerenderBlock(st: BotState, p: BotState['projects'][string] | undefined): string | undefined {
+    if (!p || p.autopilot?.runId !== 'ap4' || p.title !== 'Запрос из четырёх частей' || p.supersededAt ||
         (p.status !== 'rendered' && p.status !== 'needs_attention')) return 'Ролик ap4 не найден или недоступен для повторной сборки';
-    const version = p.versions.find((v) => v.v === p.approvedVersion && v.hash === p.approvedHash && v.hash === p.video!.scriptHash);
+    const last = latestRenderJob(st, p);
+    if (!p.video?.audio && !(last?.params?.voiced && (last.status === 'failed' || last.status === 'needs_attention'))) {
+      return 'Нет исходного видео со звуком или остановленной задачи озвученного рендера';
+    }
+    if (last?.diagnosis?.kind === 'visual-layout' && last.params?.visualLayoutRevision === VISUAL_LAYOUT_REVISION) {
+      return 'Сначала исправьте композицию — повтор той же сборки заблокирован';
+    }
+    const version = p.versions.find((v) => v.v === p.approvedVersion && v.hash === p.approvedHash && (!p.video || v.hash === p.video.scriptHash));
     if (!version) return 'Нет исходной согласованной версии сценария';
     if (!this.d.speechkit) return 'Адаптер кеша озвучки недоступен';
     const voice = voicingForecast(this.env, version.episode, this.d.speechkit);
@@ -470,9 +478,10 @@ export class EditorialController {
       }
       if (approve && p.kind === 'rerender_ap4') {
         const project = st.projects[String(p.params.projectId)];
-        const reason = this.ap4RerenderBlock(project);
+        const reason = this.ap4RerenderBlock(st, project);
         if (reason) return { error: reason };
-        if (project!.video!.sha256 !== p.params.sourceSha256 || project!.approvedHash !== p.params.scriptHash) return { error: 'Исходная версия изменилась' };
+        if ((project!.video?.sha256 ?? '') !== p.params.sourceSha256 || project!.approvedHash !== p.params.scriptHash ||
+            (latestRenderJob(st, project!)?.id ?? '') !== (p.params.sourceJob ?? '')) return { error: 'Исходная версия изменилась' };
         if (qcForecast(this.env, 60).rub > p.estimateRub) return { error: 'Смета QC изменилась. Запросите новый прогноз.' };
         if (Object.values(st.jobs).some((j) => j.projectId === project!.id && (j.status === 'queued' || j.status === 'running'))) {
           return { error: 'Повторный рендер уже запущен' };

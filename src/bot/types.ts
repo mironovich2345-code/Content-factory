@@ -266,3 +266,15 @@ export interface ProductionBatch {
  */
 export const MAX_RENDER_ATTEMPTS = 1;
 export const MAX_RESTART_RESUMES = 2;
+
+/** Последняя попытка сборки согласованной версии, в том числе с отметкой детерминированного сбоя. */
+export function latestRenderJob(st: BotState, project: Project): Job | undefined {
+  return Object.values(st.jobs).filter((job) => job.projectId === project.id && job.kind === 'render' && job.scriptHash === project.approvedHash)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || Number(b.id.slice(1)) - Number(a.id.slice(1)))[0];
+}
+
+export function isVisualLayoutFailure(job: Job | undefined): boolean {
+  const diagnosis = job?.diagnosis;
+  return diagnosis?.kind === 'visual-layout' ||
+    /после синхронизации с озвучкой:.*(?:безопасную зону|строка шире блока|строки не помещаются|перекрывает лицо|пересекается с)/s.test(diagnosis?.reason ?? job?.error ?? '');
+}

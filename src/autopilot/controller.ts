@@ -1,3 +1,4 @@
+import { latestRenderJob } from '../bot/types.js';
 import { reviewText, videoReviewBlock } from '../qc/gate.js';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -1397,7 +1398,8 @@ export class AutopilotController {
       const p = cur.projects[it.projectId];
       if (!p) continue;
       if (p.status === 'needs_attention' || p.status === 'rejected') {
-        await this.markItem(r.id, it.projectId, { state: 'failed', note: 'рендер не удался (повтор доступен вручную)' });
+        const diagnosis = latestRenderJob(cur, p)?.diagnosis;
+        await this.markItem(r.id, it.projectId, { state: 'failed', note: diagnosis?.kind === 'visual-layout' ? diagnosis.reason.split('; ')[0] : 'рендер не удался (повтор доступен вручную)' });
         await this.release(it.projectId);
         continue;
       }

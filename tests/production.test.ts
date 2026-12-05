@@ -307,7 +307,7 @@ describe('бот: производство пакета со звуком', () =
     expect(existsSync(work) ? readdirSync(work).filter((x) => x.endsWith('-audio')) : []).toEqual([]);
   }, 180_000);
 
-  it('ap4: отдельное согласование QC, тот же сценарий и озвучка из кеша, прежний MP4 сохранён', async () => {
+  it.each([true, false])('ap4: сохраняет сценарий и кеш озвучки, исходный MP4 существует: %s', async (hasVideo) => {
     const s = botSetup();
     const pid = await s.store.tx((st) => {
       const p = s.store.createProject(st, { title: 'Запрос из четырёх частей', episode: loadEpisode('tasks-200'), source: 'owner' });
@@ -318,33 +318,63 @@ describe('бот: производство пакета со звуком', () =
       j.params = { voiced: 1 };
       return p.id;
     });
+    const render = s.worker['d'].render;
+    if (!hasVideo) s.worker['d'].render = async () => { throw new Error('после синхронизации с озвучкой: 01-s1-hook: блок main выходит за безопасную зону'); };
     await s.worker.wake();
     await s.delivery.drain();
+    s.worker['d'].render = render;
     const before = s.store.snapshot().projects[pid]!;
-    expect(before.video?.audio?.lines).toBeGreaterThan(0);
+    if (hasVideo) expect(before.video?.audio?.lines).toBeGreaterThan(0);
+    else expect(before.status).toBe('needs_attention');
     await s.store.tx((st) => {
       const project = st.projects[pid]!;
       project.autopilot = { runId: 'ap4', released: true } as NonNullable<typeof project.autopilot>;
-      delete project.video!.gate;
+      if (project.video) delete project.video.gate;
     });
     const ttsCalls = s.tts.calls.length;
     const spent = s.ledger.spentRub();
     await s.app.handleUpdate(s.u.text('/rerender_ap4'));
     const confirm = button(s.tg, 'Подтвердить QC');
-    expect(s.renders()).toBe(1);
+    expect(s.renders()).toBe(Number(hasVideo));
     await s.app.handleUpdate(s.u.click(confirm.data, confirm.msgId));
     await s.app.handleUpdate(s.u.click(confirm.data, confirm.msgId));
     await s.worker.drain();
     const after = s.store.snapshot().projects[pid]!;
-    expect(s.renders()).toBe(2);
+    expect(s.renders()).toBe(Number(hasVideo) + 1);
     expect(after.versions).toEqual(before.versions);
-    expect(after.video?.scriptHash).toBe(before.video?.scriptHash);
+    expect(after.video?.scriptHash).toBe(before.approvedHash);
     expect(after.video?.file).not.toBe(before.video?.file);
     expect(after.autopilot?.prevVideos?.[0]?.file).toBe(before.video?.file);
-    expect(existsSync(before.video!.file)).toBe(true);
+    if (hasVideo) expect(existsSync(before.video!.file)).toBe(true);
     expect(s.tts.calls).toHaveLength(ttsCalls);
     expect(s.ledger.spentRub()).toBe(spent);
   }, 120_000);
+
+  it('невозможная компоновка останавливает озвучку и блокирует ручной повтор', async () => {
+    const s = botSetup();
+    const episode = loadEpisode('ai-more-work');
+    episode.scenes[0]!.blocks[0]!.text = 'Ш'.repeat(95);
+    const pid = await s.store.tx((st) => {
+      const p = s.store.createProject(st, { title: 'Проверка композиции', episode, source: 'owner' });
+      s.store.transition(p, 'script_approved');
+      p.approvedVersion = 1;
+      p.approvedHash = p.versions[0]!.hash;
+      const job = s.store.enqueue(st, { kind: 'render', projectId: p.id, version: 1, scriptHash: p.approvedHash, paid: true, approvedBudgetRub: 5 }).job;
+      job.params = { voiced: 1 };
+      return p.id;
+    });
+    await s.worker.wake();
+    const state = s.store.snapshot();
+    const project = state.projects[pid]!;
+    expect(s.tts.calls).toHaveLength(0);
+    expect(s.renders()).toBe(0);
+    expect(project.status).toBe('needs_attention');
+    expect(Object.values(state.jobs)[0]?.diagnosis).toMatchObject({ kind: 'visual-layout', reason: expect.stringContaining('01-hook: h') });
+    expect(s.app.projectButtons(project)).toEqual([]);
+    await s.app.handleUpdate(s.u.click(`rr|${pid}|${project.token}`, 1));
+    expect(Object.keys(s.store.snapshot().jobs)).toHaveLength(1);
+    expect(texts(s.tg).join(' ')).not.toMatch(/сервис озвучки не ответил/);
+  });
 
   it('повтор после сбоя: со звуком, остаток суммы, озвученные реплики из кеша бесплатно', async () => {
     const s = botSetup();
