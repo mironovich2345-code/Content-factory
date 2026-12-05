@@ -1,3 +1,4 @@
+import { videoReviewBlock } from '../qc/gate.js';
 import { humanError, qt } from './ui.js';
 import type { Env } from '../config/env.js';
 import { redact } from '../core/redact.js';
@@ -78,7 +79,7 @@ export function deliverable(p: Project | undefined, sha256: string): string | un
   if (p.supersededAt) return 'версия устарела: сценарий изменён';
   if (p.video.sha256 !== sha256) return 'видео заменено другим файлом';
   if (p.status !== 'rendered' && p.status !== 'video_approved') return `мультфильм в статусе ${p.status}`;
-  return undefined;
+  return videoReviewBlock(p.video);
 }
 
 /**

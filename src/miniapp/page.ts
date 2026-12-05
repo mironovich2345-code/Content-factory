@@ -73,8 +73,9 @@ function content(){return api('GET','content').then(function(d){
  var n=[h('h1',{},'Контент'),sec('Библиотека видео')];
  if(!d.videos.length)n.push(card(h('div',{class:'hint'},'Роликов пока нет. Запустите производство на вкладке «Главная».')));
  d.videos.forEach(function(v){
-  var c=card(h('div',{},h('b',{},v.title)),h('div',{class:'hint'},(v.durationSec?Math.round(v.durationSec)+' с · ':'')+(v.blocked?'⛔ '+v.blocked:'готов')));
+  var c=card(h('div',{},h('b',{},v.title)),h('div',{class:'hint'},(v.durationSec?Math.round(v.durationSec)+' с · ':'')+(v.blocked?'⛔ '+v.blocked:v.media?'готов к утверждению':'ожидает сборки')));
   if(v.media){var b=h('button',{class:'sec',on:function(){var vd=h('video',{controls:'',playsinline:'',preload:'metadata',src:v.media});c.insertBefore(vd,b);b.remove();vd.play&&vd.play();}},'▶️ Предпросмотр');c.appendChild(b);}
+  if(v.review){var labels={passed:'пройдена',failed:'не пройдена',not_run:'не завершена'};c.appendChild(row('Технический рендер','успешен'));c.appendChild(row('Visual QA',labels[v.review.visual]));c.appendChild(row('ИИ-оценка',labels[v.review.ai]));}
   if(v.qc){c.appendChild(row('Контроль качества',{accept:'принято',rework:'доработка',reject:'отклонено',blocked:'заблокировано',incomplete:'не завершён'}[v.qc.verdict]||v.qc.verdict,v.qc.verdict==='accept'?'ok':'warn'));c.appendChild(row('Замечания','крит. '+v.qc.critical+' · важн. '+v.qc.major+' · мелк. '+v.qc.minor));}
   else c.appendChild(h('div',{class:'hint'},'Проверка качества: нет данных'));
   if(v.script.length)c.appendChild(h('details',{},h('summary',{},'Сценарий'),h('pre',{},v.script.join('\\n'))));

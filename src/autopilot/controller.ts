@@ -1,3 +1,4 @@
+import { reviewText, videoReviewBlock } from '../qc/gate.js';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { estimateScriptRequestRub, type GenerateOptions } from '../adapters/openai.js';
@@ -286,7 +287,7 @@ export class AutopilotController {
       '<b>🤖 Автопилот</b>',
       'Один запуск → четыре разных готовых ролика с описаниями: исследование → анализ → выбор тем → сценарии → озвучка (Василий) → рендер (Геннадий 3.1, образ по настройке) → контроль качества.',
       'Подтверждается один раз — общий бюджет цикла. Дальше промежуточных подтверждений нет.',
-      'Критический дефект блокирует публикацию; допускается одна автоматическая доработка ролика в рамках бюджета.',
+      'Доставка и утверждение доступны после обязательного контроля качества. Автодоработка ограничена бюджетом.',
       'Публикация выключена до вашего отдельного разрешения. Ручной режим работает как раньше.',
     ].join('\n');
   }
@@ -297,7 +298,7 @@ export class AutopilotController {
   }
 
   statusLine(r: AutopilotRun, st: BotState): string {
-    const ready = Object.values(r.items).filter((i) => i.state === 'ready').length;
+    const ready = Object.values(r.items).filter((i) => i.state === 'ready' && !videoReviewBlock(st.projects[i.projectId]?.video)).length;
     const label: Record<AutopilotRun['status'], string> = { proposed: 'ждёт подтверждения', running: `этап «${STAGE_LABEL_RU[r.stage]}»`, interrupted: 'прерван перезапуском — нужно «Продолжить»', waiting_budget: `ожидает бюджет${r.waitReason ? `: ${r.waitReason}` : ''}`, stopped: 'остановлен', done: 'завершён', failed: 'не удался', declined: 'отменён' };
     return `${label[r.status]}${Object.keys(r.items).length ? ` · готово ${ready} из ${Object.keys(r.items).length}` : ''}${r.status === 'running' || r.status === 'done' ? ` · ${rubs(this.runSpent(st, r))}` : ''}`;
   }
@@ -1415,7 +1416,8 @@ export class AutopilotController {
       const p = s.projects[pid];
       if (p?.autopilot) p.autopilot.released = true;
     });
-    if (this.snap().projects[pid]?.video) await this.d.deliver?.(pid);
+    const p = this.snap().projects[pid];
+    if (p?.video && !videoReviewBlock(p.video)) await this.d.deliver?.(pid);
   }
 
   private readReport(p: Project): QcReport | undefined {
@@ -1432,21 +1434,20 @@ export class AutopilotController {
     const qc = p.video!.qc;
     const verdict = qc?.verdict;
     const rep = this.readReport(p);
-    const critical = (rep?.issues ?? []).filter((i) => i.severity === 'critical');
+    const blocked = videoReviewBlock(p.video);
     const major = (rep?.issues ?? []).filter((i) => i.severity === 'major');
     const needsFix = verdict === 'blocked' || verdict === 'reject' || (verdict === 'rework' && major.length > 0);
     const fixable = !(rep?.issues ?? []).some((i) => (i.severity === 'critical' || i.severity === 'major') && i.area === 'script');
     if (needsFix && this.env.AUTOPILOT_AUTO_REWORK && it.reworks < 1 && fixable && (await this.rework(r, it, p))) return;
-    if (verdict === 'blocked') {
-      const reason = (critical[0]?.problem ?? 'критический дефект').slice(0, 160);
+    if (blocked) {
+      const reason = blocked.slice(0, 160);
       await this.d.store.tx((s) => {
         const x = s.projects[p.id];
         if (x?.autopilot) x.autopilot.blocked = { reason, sha: p.video!.sha256 };
       });
       await this.markItem(r.id, p.id, { state: 'blocked', verdict, note: reason });
     } else {
-      const note = qc?.error ? 'автопроверка не выполнена' : verdict === 'rework' || verdict === 'reject' ? 'замечания остались после доработки' : undefined;
-      await this.markItem(r.id, p.id, { state: 'ready', verdict, ...(note ? { note } : {}) });
+      await this.markItem(r.id, p.id, { state: 'ready', verdict });
     }
     await this.release(p.id);
   }
@@ -1589,12 +1590,14 @@ export class AutopilotController {
     const st = this.snap();
     const videos = Object.values(st.projects).filter((p) => p.autopilot && p.video).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8);
     if (!videos.length) return void (await this.send('🎞 Готовых роликов автопилота пока нет.'));
-    const ok = videos.filter((p) => !p.autopilot!.blocked).length;
-    const kb: InlineKeyboard = videos.map((p, i) => [{ text: `${p.autopilot!.blocked ? '⛔' : '📥'} ${i + 1}. ${p.title.slice(0, 28)}`, callback_data: `vg|${p.id}|${p.video!.sha256.slice(0, 12)}` }]);
+    const ready = videos.filter((p) => !p.autopilot!.blocked && !videoReviewBlock(p.video));
+    const ok = ready.length;
+    const kb: InlineKeyboard = ready.map((p) => [{ text: `📥 ${p.title.slice(0, 28)}`, callback_data: `vg|${p.id}|${p.video!.sha256.slice(0, 12)}` }]);
     const det = videos
       .map((p, i) => {
         const a = p.autopilot!;
-        return [`<b>${i + 1}. ${esc(p.title)}</b>${a.blocked ? ` — ⛔ ${esc(a.blocked.reason)} (публикация заблокирована)` : ''}`, `YouTube: ${esc(a.captions.youtube.title)} — ${esc(a.captions.youtube.caption.slice(0, 220))}`, `Instagram: ${esc(a.captions.instagram.caption.slice(0, 220))}`].join('\n');
+        const blocked = videoReviewBlock(p.video) ?? a.blocked?.reason;
+        return [reviewText(p.video!), `<b>${i + 1}. ${esc(p.title)}</b>${blocked ? ` — ⛔ ${esc(blocked)}` : ''}`, `YouTube: ${esc(a.captions.youtube.title)} — ${esc(a.captions.youtube.caption.slice(0, 220))}`, `Instagram: ${esc(a.captions.instagram.caption.slice(0, 220))}`].join('\n');
       })
       .join('\n\n');
     await this.send(`🎞 Готовых роликов: ${ok} из ${videos.length}. Нажмите, чтобы получить видео.`, [...kb, [await this.d.store.detailsButton(`<b>Описания и CTA для площадок</b>\n\n${det}`)]]);

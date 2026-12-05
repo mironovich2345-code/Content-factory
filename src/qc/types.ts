@@ -8,7 +8,7 @@
  * Отсутствие результата обязательной проверки не считается прохождением.
  */
 
-export const QC_CRITERIA_VERSION = 'qc-1';
+export const QC_CRITERIA_VERSION = 'qc-2';
 
 export type Severity = 'critical' | 'major' | 'minor';
 /** Чьё исправление: сценарий, визуализация, озвучка, монтаж/техника. */

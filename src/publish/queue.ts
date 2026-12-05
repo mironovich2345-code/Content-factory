@@ -1,3 +1,4 @@
+import { videoReviewBlock } from '../qc/gate.js';
 import type { Env } from '../config/env.js';
 import { redact } from '../core/redact.js';
 import { type Platform, publishingBlockReason } from '../core/publishing.js';
@@ -77,6 +78,7 @@ export function publishable(st: BotState, platform: Platform, ids?: string[]): P
     (p) =>
       (!ids || ids.includes(p.id)) &&
       p.status === 'video_approved' &&
+      !videoReviewBlock(p.video) &&
       !p.demo &&
       !!p.video &&
       p.approvedVideoSha256 === p.video.sha256 &&
@@ -322,6 +324,8 @@ export class PublishDesk {
     };
     try {
       if (!p?.video || p.status !== 'video_approved' || p.approvedVideoSha256 !== pub.videoSha256) return await fail('видео больше не утверждено в этой версии', 'definite');
+      const blocked = videoReviewBlock(p.video);
+      if (blocked) return await fail(blocked, 'definite');
       const policy = publishingBlockReason(this.d.env, {
         platform: pub.platform,
         videoId: p.id,

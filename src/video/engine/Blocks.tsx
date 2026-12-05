@@ -184,7 +184,7 @@ interface Ctx {
   sub: string;
 }
 
-function Headline({ b, age, ink }: Ctx) {
+function headlineLayout(b: BlockT) {
   const text = b.text ?? '';
   const est = Math.max(8, Math.floor(b.w / (110 * charW)));
   let lines = wrapText(text, est);
@@ -193,6 +193,26 @@ function Headline({ b, age, ink }: Ctx) {
   lines = wrapText(text, Math.max(6, Math.floor(b.w / (fs * charW) + 0.01)));
   fs = fitFont(lines, b.w, 128, 56);
   const lh = fs * 1.12;
+  return { lines, fs, lh };
+}
+
+export function textLayoutProblems(b: BlockT): string[] {
+  if (b.type === 'icons') {
+    const cols = Math.min(b.items.length > 6 ? 3 : 4, Math.max(1, b.items.length));
+    const width = Math.min(200, b.w / cols);
+    return b.items.some((item) => [...(item.label ?? '')].length * 28 * charW > width)
+      ? ['подпись иконки шире своей ячейки'] : [];
+  }
+  if (b.type !== 'headline') return [];
+  const { lines, fs, lh } = headlineLayout(b);
+  const problems: string[] = [];
+  if (lines.some((line) => [...line].length * fs * charW > b.w)) problems.push('строка шире блока');
+  if (lines.length * lh + (b.title ? 45 : 0) > b.h) problems.push('строки не помещаются по высоте');
+  return problems;
+}
+
+function Headline({ b, age, ink }: Ctx) {
+  const { lines, fs, lh } = headlineLayout(b);
   const top = b.y - (lines.length * lh) / 2 + fs * 0.8;
   let wi = 0;
   return (

@@ -30,6 +30,7 @@ export interface QcBudget {
 }
 
 export interface QcInput {
+  visualLayout?: string[];
   env: Env;
   file: string;
   sha256: string;
@@ -54,7 +55,7 @@ export function verdictOf(checks: QcCheck[], issues: QcIssue[], score: number | 
   if (issues.some((i) => i.severity === 'critical')) return 'blocked';
   if (checks.some((c) => c.mandatory && (c.status === 'not_run' || c.status === 'skipped')) || score === undefined) return 'incomplete';
   if (score < 70) return 'reject';
-  if (score < 85 || issues.some((i) => i.severity === 'major')) return 'rework';
+  if (score < 85 || checks.some((c) => c.mandatory && c.status === 'failed') || issues.some((i) => i.severity === 'major')) return 'rework';
   return 'accept';
 }
 
@@ -77,7 +78,7 @@ export async function runQc(q: QcInput): Promise<QcReport> {
   const recName = typeof q.recognizer === 'function' ? 'simulated-asr' : q.recognizer?.name;
   const models = { ...(visionOn ? { vision: q.vision!.name } : {}), ...(asrOn ? { asr: recName } : {}) };
   mkdirSync(q.cacheDir, { recursive: true });
-  const cached = path.join(q.cacheDir, `${cacheKey(q.sha256, models)}.json`);
+  const cached = path.join(q.cacheDir, `${cacheKey(q.sha256, models)}-${createHash('sha256').update(JSON.stringify(q.visualLayout ?? null)).digest('hex').slice(0, 12)}.json`);
   if (existsSync(cached)) {
     const r = JSON.parse(readFileSync(cached, 'utf8')) as QcReport;
     return { ...r, costRub: 0, notes: [...r.notes, 'результат взят из кеша проверки (тот же файл, критерии и модели) — без оплаты'] };
@@ -102,6 +103,12 @@ export async function runQc(q: QcInput): Promise<QcReport> {
     checks.push(...sp.checks);
     issues.push(...sp.issues);
   }
+
+  const layout = q.visualLayout ?? [];
+  if (q.visualLayout !== undefined) checks.push({ id: 'visual-layout', title: 'Геометрия финальной раскадровки', method: 'instrumental', mandatory: true,
+    status: q.visualLayout === undefined ? 'not_run' : layout.length ? 'failed' : 'passed' });
+  for (const problem of layout) issues.push({ check: 'visual-layout', severity: 'critical', area: 'visual',
+    method: 'instrumental', problem, fix: 'переразместить элементы перед повторным рендером' });
 
   // 3. выборка кадров и OCR (бесплатно)
   const times = tech.info.hasVideo ? sampleTimes(q.episode, dur, tech.freezes, env.QC_FRAMES_MAX) : [];

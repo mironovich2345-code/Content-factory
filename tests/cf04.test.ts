@@ -1,3 +1,4 @@
+import { passedReview } from './visualQaFixture.js';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -144,7 +145,7 @@ async function approvedVideos(s: S, n: number) {
       const file = path.join(s.env.CF_DATA_DIR, `v${i}.mp4`);
       writeFileSync(file, `video-${i}`);
       const sha = await sha256File(file);
-      p.video = { file, sha256: sha, bytes: 7, version: 1, scriptHash: 'h', platform: 'youtube', renderMs: 1, frames: 1, durationSec: 50 };
+      p.video = { ...passedReview(sha), file, sha256: sha, bytes: 7, version: 1, scriptHash: 'h', platform: 'youtube', renderMs: 1, frames: 1, durationSec: 50 };
       p.status = 'video_approved';
       p.approvedVideoSha256 = sha;
       p.packageId = 'pk1';

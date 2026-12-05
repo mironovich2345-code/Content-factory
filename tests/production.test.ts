@@ -1,3 +1,4 @@
+import { mockPassedReview } from './visualQaFixture.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -36,7 +37,7 @@ const probe = (f: string) =>
   };
 
 function speechEnv(over: Record<string, string> = {}) {
-  return testEnv({ PAID_OPERATIONS_ALLOWED: 'true', YANDEX_SPEECHKIT_API_KEY: FAKE.yandex, YANDEX_FOLDER_ID: 'fake-folder', ...over });
+  return testEnv({ QC_ENABLED: 'true', PAID_OPERATIONS_ALLOWED: 'true', YANDEX_SPEECHKIT_API_KEY: FAKE.yandex, YANDEX_FOLDER_ID: 'fake-folder', ...over });
 }
 function adapter(env = speechEnv()) {
   const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
@@ -235,6 +236,7 @@ function botSetup() {
   const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId: OWNER, backoffMs: [0] });
   deps.delivery = delivery;
   const worker = new RenderWorker({ env, store, messenger, app, delivery, speechkit, render, ownerChatId: OWNER, progressIntervalMs: 0, onProjectRendered: (pid) => void editorial.onProjectRendered(pid) });
+  mockPassedReview(worker);
   return { env, tg, store, ledger, editorial, app, worker, delivery, tts, u: new UpdateFactory(OWNER), renders: () => renders };
 }
 function button(tg: MockTelegram, label: string) {

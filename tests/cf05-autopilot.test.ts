@@ -1,3 +1,4 @@
+import { mockPassedReview } from './visualQaFixture.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -41,7 +42,7 @@ const BASE = {
   TELEGRAM_BOT_TOKEN: FAKE.telegram,
   TELEGRAM_OWNER_ID: String(OWNER),
   TELEGRAM_SEND_ENABLED: 'true',
-  QC_ENABLED: 'false',
+  QC_ENABLED: 'true',
 };
 
 const QUOTE = 'сотрудники должны работать семьдесят часов в неделю';
@@ -166,6 +167,7 @@ function setup(o: Opts = {}) {
   const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId: OWNER, backoffMs: [0], now });
   deps.delivery = delivery;
   const worker = new RenderWorker({ env, store, messenger, app, delivery, speechkit, render, ownerChatId: OWNER, progressIntervalMs: 0 });
+  if (o.over?.QC_ENABLED !== 'true') mockPassedReview(worker);
   const kb = new KnowledgeBase(env.CF_DATA_DIR, now);
   const ap = new AutopilotController({
     env,
@@ -526,9 +528,9 @@ describe('CF-05: критический дефект и автодоработк
     expect(existsSync(p.autopilot!.prevVideos![0]!.file)).toBe(true);
     expect(p.autopilot!.blocked).toMatchObject({ reason: expect.stringMatching(/формат/) });
     expect(p.autopilot!.blocked!.sha).toBe(p.video!.sha256);
-    // владельцу выдана только итоговая версия (дефектная, с пометкой)
-    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(1);
-    expect(String(s.tg.calls.find((c) => c.method === 'sendVideo')!.params.caption)).toMatch(/Требуется доработка/);
+    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(0);
+    expect(msgs(s).join(' ')).toMatch(/Ролик заблокирован/);
+    expect(s.app.projectButtons(p).flat()).toHaveLength(0);
     expect(msgs(s).find((m) => m.startsWith('🤖 Цикл ap1 завершён'))).toMatch(/заблокировано 1.*не публикуются/s);
     // публикация: даже утверждённое владельцем видео не попадает в очередь
     await s.store.tx((st) => {
@@ -538,9 +540,9 @@ describe('CF-05: критический дефект и автодоработк
     });
     expect(publishable(s.store.snapshot(), 'youtube')).toHaveLength(0);
     expect(publishable(s.store.snapshot(), 'instagram')).toHaveLength(0);
-    // без блокировки тот же ролик публиковался бы
+    // удаление сводки автопилота не отменяет обязательную приёмку
     await s.store.tx((st) => void delete st.projects[p.id]!.autopilot!.blocked);
-    expect(publishable(s.store.snapshot(), 'youtube')).toHaveLength(1);
+    expect(publishable(s.store.snapshot(), 'youtube')).toHaveLength(0);
   }, 300_000);
 
   it('автодоработка выключена: дефект сразу блокирует публикацию, повторного рендера нет', async () => {

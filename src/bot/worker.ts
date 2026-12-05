@@ -1,3 +1,5 @@
+import { reviewText, videoGate, videoReviewBlock } from '../qc/gate.js';
+import { visualLayoutProblems } from '../qc/visualLayout.js';
 import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -217,7 +219,7 @@ export class RenderWorker {
     const platform = this.d.platform ?? 'youtube';
     const out = path.join(this.d.store.videosDir, `${j.projectId}-v${j.version}-${j.hash.slice(0, 12)}-${platform}.mp4`);
     // рабочий каталог на Volume: готовые сегменты переживают перезапуск контейнера
-    const workDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}`);
+    const workDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-visual-qa`);
     const view = new ProgressView(j.voiced ? STAGE_ORDER : SILENT_STAGES);
     const head = `⚙️ <b>Рендер «${esc(j.title)}»</b> v${j.version} · задача ${j.jobId}${j.restarts ? ` · продолжение после перезапуска (${j.restarts})` : ''}`;
     const interval = this.d.progressIntervalMs ?? 15_000;
@@ -419,13 +421,13 @@ export class RenderWorker {
         concurrency: this.d.env.RENDER_CONCURRENCY,
       },
     };
-    // Автопроверка качества фактического MP4 (CF-03.4): только ролик со звуком — по раскадровке ПОСЛЕ синхронизации.
-    // Бесплатные проверки всегда; платные — по настройкам и в пределах согласованной суммы задачи. Ошибка проверки
-    // не теряет готовое видео: владелец получает его с пометкой «автопроверка не выполнена».
-    if (produced && this.d.env.QC_ENABLED) {
+    // Приёмка фактического MP4 по финальной раскадровке. Отсутствие QC блокирует выдачу.
+    if (this.d.env.QC_ENABLED) {
       view.detail.verify = 'автопроверка качества';
       push(true);
-      info.qc = await this.runQc(j, out, info.sha256, produced.episode);
+      const review = await this.runQc(j, out, info.sha256, produced?.episode ?? episode);
+      info.qc = review.summary;
+      info.gate = review.gate;
     }
     const refRoot = this.d.referenceRoot ?? REFERENCE_ROOT;
     const ref = referenceFor(j.templateId, refRoot);
@@ -468,18 +470,19 @@ export class RenderWorker {
     // Доставка — отдельная очередь: ошибка или медленный Telegram не останавливают следующие рендеры.
     // CF-05: ролик автопилота выдаётся владельцу после оценки (критический дефект / автодоработка), а не сразу после рендера
     const held = this.d.store.snapshot().projects[j.projectId]?.autopilot;
-    const q = held && !held.released ? undefined : await this.d.delivery?.enqueue(j.projectId, 'auto');
+    const blocked = videoReviewBlock(info);
+    const q = blocked || (held && !held.released) ? undefined : await this.d.delivery?.enqueue(j.projectId, 'auto');
     this.d.onProjectRendered?.(j.projectId);
     void progressSent.then(async () => {
       await editing;
       if (msgId === undefined) return;
       // итог — в том же сообщении: «готов за … · цена» (отдельного уведомления нет; видео приходит следом)
-      await this.d.messenger.edit(chat, msgId, liveText()).catch(() => {});
+      await this.d.messenger.edit(chat, msgId, blocked ? `${reviewText(info)}\nРолик заблокирован: ${esc(blocked)}` : liveText()).catch(() => {});
       void q;
     });
   }
 
-  private async runQc(j: { jobId: string; projectId: string }, file: string, sha256: string, episode: ProduceResult['episode']): Promise<QcSummary> {
+  private async runQc(j: { jobId: string; projectId: string }, file: string, sha256: string, episode: ProduceResult['episode']): Promise<{ summary: QcSummary; gate?: VideoInfo['gate'] }> {
     const dir = path.join(this.d.env.CF_DATA_DIR, 'qc');
     const reportFile = path.join(dir, `${j.projectId}-${sha256.slice(0, 12)}.json`);
     const workDir = path.join(this.d.store.dir, 'work', `${j.jobId}-qc`);
@@ -495,6 +498,7 @@ export class RenderWorker {
         vision: this.d.qc?.vision,
         recognizer: this.d.qc?.recognizer,
         videoId: j.projectId,
+        visualLayout: visualLayoutProblems(episode),
         budget: {
           remainingRub: () => {
             const job = this.d.store.snapshot().jobs[j.jobId];
@@ -508,11 +512,11 @@ export class RenderWorker {
       this.d.store.event('qc.done', { jobId: j.jobId, verdict: r.verdict, score: r.score, critical: sum.critical, major: sum.major, costRub: r.costRub });
       this.log(`${j.jobId} автопроверка: ${r.verdict}${r.score !== undefined ? ` ${r.score}/100` : ''}, критических ${sum.critical}, серьёзных ${sum.major}, ${r.costRub.toFixed(2)} ₽`);
       if (this.d.env.QC_AUTO_REWORK) this.log(`${j.jobId} автодоработка: ${autoReworkPlan(r).reason}`);
-      return sum;
+      return { summary: sum, gate: videoGate(r) };
     } catch (e) {
       const msg = redact((e as Error).message ?? String(e)).slice(0, 200);
       this.log(`${j.jobId} автопроверка не выполнена: ${msg}`);
-      return { verdict: 'incomplete', critical: 0, major: 0, minor: 0, costRub: 0, visionRub: 0, asrRub: 0, notRun: ['вся автопроверка'], reportFile: '', error: msg };
+      return { summary: { verdict: 'incomplete', critical: 0, major: 0, minor: 0, costRub: 0, visionRub: 0, asrRub: 0, notRun: ['вся автопроверка'], reportFile: '', error: msg } };
     } finally {
       rmSync(workDir, { recursive: true, force: true });
     }

@@ -31,7 +31,7 @@ export const STATUS_LABEL: Record<ProjectStatus, string> = {
   voicing: '🎙 озвучка',
   voiced: '🎙 озвучено',
   rendering: '⚙️ рендер',
-  rendered: '🎬 видео готово, ждёт решения',
+  rendered: '🎬 рендер завершён',
   video_approved: '🏁 видео утверждено',
   rejected: '🗑 отклонён',
   needs_attention: '⚠️ требует внимания',
@@ -103,6 +103,7 @@ export interface VideoInfo {
   };
   /** Автопроверка качества (CF-03.4): краткая сводка; полный отчёт — qc.reportFile на Volume. */
   qc?: QcSummary;
+  gate?: import('../qc/gate.js').VideoGate;
 }
 
 export interface RenderStats {
