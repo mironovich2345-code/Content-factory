@@ -422,7 +422,8 @@ export function amplifyFace(f: FaceParams, gain: number, baseSmirk = 0): FacePar
 }
 
 export function stabilizeGennadyFace(face: FaceParams): FaceParams {
-  const lid = Math.min(0.22, Math.max(0, Math.min(face.lidL, face.lidR)));
+  const sharedLid = Math.min(face.lidL, face.lidR);
+  const lid = sharedLid >= 0.92 ? 1 : Math.min(0.22, Math.max(0, sharedLid));
   return { ...face, lidL: lid, lidR: lid, lowerLid: Math.min(0.2, face.lowerLid),
     eyeScale: Math.min(1.15, face.eyeScale), smirk: 0, mouthWidth: Math.min(1.15, face.mouthWidth) };
 }

@@ -854,7 +854,7 @@ export function assertCanPublish(env: Env, p: Project, platform: 'youtube' | 'in
 /** Отчёт автопроверки для «Подробнее»: полный текст из файла на Volume (или причина, почему его нет). */
 function qcReportText(q: QcSummary | undefined): string {
   if (!q) return '';
-  if (q.error) return `<b>Автопроверка не выполнена:</b> ${esc(q.error)}\nВидео выдано; решение — за вами.\n\n`;
+  if (q.error) return `<b>Автопроверка не выполнена:</b> ${esc(q.error)}\nДопуск к утверждению заблокирован.\n\n`;
   try {
     if (q.reportFile && existsSync(q.reportFile)) return `${qcDetails(JSON.parse(readFileSync(q.reportFile, 'utf8')) as QcReport)}\n\n`;
   } catch {
