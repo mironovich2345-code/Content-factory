@@ -528,6 +528,9 @@ describe('CF-05: критический дефект и автодоработк
     expect(existsSync(p.autopilot!.prevVideos![0]!.file)).toBe(true);
     expect(p.autopilot!.blocked).toMatchObject({ reason: expect.stringMatching(/формат/) });
     expect(p.autopilot!.blocked!.sha).toBe(p.video!.sha256);
+    expect(p.video!.qc).toMatchObject({ costRub: 0, verdict: 'blocked' });
+    expect(p.video!.qc!.error).toBeUndefined();
+    expect(existsSync(p.video!.qc!.reportFile)).toBe(true);
     expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(0);
     expect(msgs(s).join(' ')).toMatch(/Ролик заблокирован/);
     expect(s.app.projectButtons(p).flat()).toHaveLength(0);
