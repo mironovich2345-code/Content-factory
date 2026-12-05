@@ -1,4 +1,4 @@
-import { mockPassedReview } from './visualQaFixture.js';
+import { mockQcConfig, mockPassedReview } from './visualQaFixture.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -25,6 +25,7 @@ import { checkSpeechLayout, PAUSE, retimeEpisode, warp } from '../src/production
 import { planSfx } from '../src/production/sfxPlan.js';
 import { dspFilter, profileFor, VOICE_PROFILES } from '../src/production/voices.js';
 import { episodeLines, voiceEpisode, voicingForecast } from '../src/production/voicing.js';
+import { qcForecast } from '../src/qc/providers.js';
 import { checkEpisode } from '../src/video/engine/validate.js';
 import type { RenderOutcome } from '../src/video/renderRunner.js';
 import { FAKE, testEnv, tmpDir } from './helpers.js';
@@ -213,7 +214,7 @@ describe('полный цикл (тестовая озвучка)', () => {
 // ------------------------------------------------------------ бот: пакет → согласование → 4 мультфильма со звуком
 
 function botSetup() {
-  const env = speechEnv({ TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true' });
+  const env = speechEnv({ ...mockQcConfig, OPENAI_API_KEY: FAKE.openai, TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true' });
   const tg = new MockTelegram();
   const store = new BotStore(env.CF_DATA_DIR);
   const messenger = new Messenger(env, tg);
@@ -306,6 +307,45 @@ describe('бот: производство пакета со звуком', () =
     expect(existsSync(work) ? readdirSync(work).filter((x) => x.endsWith('-audio')) : []).toEqual([]);
   }, 180_000);
 
+  it('ap4: отдельное согласование QC, тот же сценарий и озвучка из кеша, прежний MP4 сохранён', async () => {
+    const s = botSetup();
+    const pid = await s.store.tx((st) => {
+      const p = s.store.createProject(st, { title: 'Запрос из четырёх частей', episode: loadEpisode('tasks-200'), source: 'owner' });
+      s.store.transition(p, 'script_approved');
+      p.approvedVersion = 1;
+      p.approvedHash = p.versions[0]!.hash;
+      const j = s.store.enqueue(st, { kind: 'render', projectId: p.id, version: 1, scriptHash: p.approvedHash, paid: true, approvedBudgetRub: 3 }).job;
+      j.params = { voiced: 1 };
+      return p.id;
+    });
+    await s.worker.wake();
+    await s.delivery.drain();
+    const before = s.store.snapshot().projects[pid]!;
+    expect(before.video?.audio?.lines).toBeGreaterThan(0);
+    await s.store.tx((st) => {
+      const project = st.projects[pid]!;
+      project.autopilot = { runId: 'ap4', released: true } as NonNullable<typeof project.autopilot>;
+      delete project.video!.gate;
+    });
+    const ttsCalls = s.tts.calls.length;
+    const spent = s.ledger.spentRub();
+    await s.app.handleUpdate(s.u.text('/rerender_ap4'));
+    const confirm = button(s.tg, 'Подтвердить QC');
+    expect(s.renders()).toBe(1);
+    await s.app.handleUpdate(s.u.click(confirm.data, confirm.msgId));
+    await s.app.handleUpdate(s.u.click(confirm.data, confirm.msgId));
+    await s.worker.drain();
+    const after = s.store.snapshot().projects[pid]!;
+    expect(s.renders()).toBe(2);
+    expect(after.versions).toEqual(before.versions);
+    expect(after.video?.scriptHash).toBe(before.video?.scriptHash);
+    expect(after.video?.file).not.toBe(before.video?.file);
+    expect(after.autopilot?.prevVideos?.[0]?.file).toBe(before.video?.file);
+    expect(existsSync(before.video!.file)).toBe(true);
+    expect(s.tts.calls).toHaveLength(ttsCalls);
+    expect(s.ledger.spentRub()).toBe(spent);
+  }, 120_000);
+
   it('повтор после сбоя: со звуком, остаток суммы, озвученные реплики из кеша бесплатно', async () => {
     const s = botSetup();
     const pid = await s.store.tx((st) => {
@@ -313,7 +353,7 @@ describe('бот: производство пакета со звуком', () =
       s.store.transition(p, 'script_approved');
       p.approvedVersion = 1;
       p.approvedHash = p.versions[0]!.hash;
-      const j = s.store.enqueue(st, { kind: 'render', projectId: p.id, version: 1, scriptHash: p.approvedHash, paid: true, approvedBudgetRub: 2.25 }).job;
+      const j = s.store.enqueue(st, { kind: 'render', projectId: p.id, version: 1, scriptHash: p.approvedHash, paid: true, approvedBudgetRub: 2.25 + qcForecast(s.env, 60).rub }).job;
       j.params = { voiced: 1 };
       return p.id;
     });

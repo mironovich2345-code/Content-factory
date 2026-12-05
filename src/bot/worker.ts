@@ -7,8 +7,11 @@ import type { Env } from '../config/env.js';
 import { redact } from '../core/redact.js';
 import type { EpisodeT } from '../video/engine/schema.js';
 import { SILENT_STAGES, STAGE_LABEL, STAGE_ORDER, type RenderStage } from '../video/renderJob.js';
+import { qcForecast, qcProductionBlock } from '../qc/providers.js';
+import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
+import { Ledger } from '../core/ledger.js';
 import { produceVoiced, type ProduceResult } from '../production/produce.js';
-import type { VoicingDeps } from '../production/voicing.js';
+import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
 import { BudgetCeilingError } from '../editorial/meter.js';
 import type { RenderEvent, RenderOutcome } from '../video/renderRunner.js';
 import { RenderFailure } from '../video/renderRunner.js';
@@ -206,7 +209,7 @@ export class RenderWorker {
         job.startedAt = this.d.store.nowIso();
         this.d.store.transition(p, 'rendering', `задача ${job.id}, запуск ${job.attempts}`);
         const ver = p.versions.find((v) => v.v === job.version)!;
-        return { skip: false as const, jobId: job.id, projectId: p.id, title: p.title, version: job.version, hash: job.scriptHash, episode: ver.episode, templateId: p.templateId, attempt: job.attempts, restarts: job.restarts ?? 0, voiced: !!job.params?.voiced };
+        return { skip: false as const, jobId: job.id, projectId: p.id, title: p.title, version: job.version, hash: job.scriptHash, episode: ver.episode, templateId: p.templateId, attempt: job.attempts, restarts: job.restarts ?? 0, voiced: !!job.params?.voiced, cachedVoiceOnly: !!job.params?.cachedVoiceOnly };
       });
       if (!picked) break;
       if (picked.skip) continue;
@@ -214,12 +217,12 @@ export class RenderWorker {
     }
   }
 
-  private async process(j: { jobId: string; projectId: string; title: string; version: number; hash: string; episode: EpisodeT; templateId?: string; attempt: number; restarts: number; voiced?: boolean }): Promise<void> {
+  private async process(j: { jobId: string; projectId: string; title: string; version: number; hash: string; episode: EpisodeT; templateId?: string; attempt: number; restarts: number; voiced?: boolean; cachedVoiceOnly?: boolean }): Promise<void> {
     const chat = this.d.ownerChatId;
     const platform = this.d.platform ?? 'youtube';
-    const out = path.join(this.d.store.videosDir, `${j.projectId}-v${j.version}-${j.hash.slice(0, 12)}-${platform}.mp4`);
+    const out = path.join(this.d.store.videosDir, `${j.projectId}-v${j.version}-${j.hash.slice(0, 12)}-${platform}${j.cachedVoiceOnly ? `-${j.jobId}` : ''}.mp4`);
     // рабочий каталог на Volume: готовые сегменты переживают перезапуск контейнера
-    const workDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-visual-qa`);
+    const workDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-visual-qa${j.cachedVoiceOnly ? `-${j.jobId}` : ''}`);
     const view = new ProgressView(j.voiced ? STAGE_ORDER : SILENT_STAGES);
     const head = `⚙️ <b>Рендер «${esc(j.title)}»</b> v${j.version} · задача ${j.jobId}${j.restarts ? ` · продолжение после перезапуска (${j.restarts})` : ''}`;
     const interval = this.d.progressIntervalMs ?? 15_000;
@@ -326,6 +329,16 @@ export class RenderWorker {
       this.log(`${j.jobId} старт ${j.voiced ? 'производства со звуком' : 'рендера'} → ${path.basename(out)}`);
       if (j.voiced) {
         if (!this.d.speechkit) throw new Error('озвучка не настроена (SpeechKit)');
+        const qcBlock = qcProductionBlock(this.d.env);
+        const qcRub = qcForecast(this.d.env, 60).rub;
+        const voice = voicingForecast(this.d.env, episode, this.d.speechkit);
+        if (j.cachedVoiceOnly && voice.cachedLines !== voice.lines) throw new Error('Исходная озвучка отсутствует в кеше');
+        const job = this.d.store.snapshot().jobs[j.jobId]!;
+        const ceiling = (job.approvedBudgetRub ?? 0) - (job.spentRub ?? 0);
+        const blocked = qcBlock ?? new BudgetGuard(limitsFromEnv(this.d.env), Ledger.inDataDir(this.d.env.CF_DATA_DIR)).precheckTotal(voice.rub + qcRub, true);
+        if (blocked || voice.rub + qcRub > ceiling + 1e-9) {
+          throw new BudgetCeilingError(blocked ?? 'согласованная сумма не покрывает озвучку и обязательный QC');
+        }
         produced = await produceVoiced({
           env: this.d.env,
           episode,
@@ -334,10 +347,11 @@ export class RenderWorker {
           workDir: audioWorkDir,
           dataDir: this.d.env.CF_DATA_DIR,
           speechkit: this.d.speechkit,
+          cachedVoiceOnly: j.cachedVoiceOnly,
           budget: {
             remainingRub: () => {
               const job = this.d.store.snapshot().jobs[j.jobId];
-              return (job?.approvedBudgetRub ?? 0) - (job?.spentRub ?? 0);
+              return (job?.approvedBudgetRub ?? 0) - (job?.spentRub ?? 0) - qcRub;
             },
             spend: (rub) => this.d.store.tx((s) => void (s.jobs[j.jobId]!.spentRub = Math.round(((s.jobs[j.jobId]!.spentRub ?? 0) + rub) * 1e6) / 1e6)),
           },
@@ -453,6 +467,16 @@ export class RenderWorker {
       }
       job.status = 'done';
       delete job.diagnosis;
+      if (j.cachedVoiceOnly && p.video && p.autopilot) {
+        const a = p.autopilot;
+        a.prevVideos = [...(a.prevVideos ?? []), { file: p.video.file, sha256: p.video.sha256, verdict: p.video.qc?.verdict }];
+        a.released = true;
+        const blocked = videoReviewBlock(info);
+        if (blocked) a.blocked = { sha: info.sha256, reason: blocked };
+        else delete a.blocked;
+        const item = s.autopilot?.runs[a.runId]?.items[p.id];
+        if (item) Object.assign(item, { state: blocked ? 'blocked' : 'ready', note: blocked, verdict: info.qc?.verdict });
+      }
       p.video = info;
       this.d.store.transition(p, 'rendered', `видео ${info.sha256.slice(0, 12)}`);
       return true;

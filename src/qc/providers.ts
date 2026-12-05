@@ -1,9 +1,9 @@
 import type { Env } from '../config/env.js';
 import type { OpenAiAdapter } from '../adapters/openai.js';
-import { estimateAsrRub, estimateVisionRub } from '../adapters/pricing.js';
-import { modelFor } from '../adapters/openaiModels.js';
+import { estimateAsrRub } from '../adapters/pricing.js';
+import { modelProblem } from '../adapters/openaiModels.js';
 import type { Recognizer, Word } from './asr.js';
-import { OpenAiVisionReviewer, QC_INSTRUCTIONS, type VisionReviewer } from './vision.js';
+import { OpenAiVisionReviewer, estimateQcVisionRub, type VisionReviewer } from './vision.js';
 
 /**
  * Подключение платных частей контроля качества (CF-03.4) по настройкам окружения.
@@ -49,27 +49,34 @@ export interface QcForecast {
 
 /** Прогноз стоимости ИИ-проверки одного ролика (выборка кадров + распознавание), для согласования расходов. */
 export function qcForecast(env: Env, durationSec: number): QcForecast {
-  const off = { rub: 0, visionRub: 0, asrRub: 0, unknown: [], ai: false };
-  if (!env.QC_ENABLED || !env.QC_AI_ENABLED) return off;
   const unknown: string[] = [];
-  let visionRub = 0;
-  let asrRub = 0;
-  if (env.QC_VISION_CONFIRMED) {
-    // промпт: инструкция + сценарий и замечания (~4200 знаков)
-    visionRub = estimateVisionRub(env, 'x'.repeat(QC_INSTRUCTIONS.length + 4200), env.QC_FRAMES_MAX, 1500, modelFor(env, 'qc'));
-    if (!Number.isFinite(visionRub)) {
-      unknown.push('анализ кадров');
-      visionRub = 0;
-    }
-  }
-  if (env.QC_ASR_PROVIDER === 'openai') {
-    asrRub = env.QC_ASR_MODEL ? estimateAsrRub(env, durationSec) : NaN;
-    if (!Number.isFinite(asrRub)) {
-      unknown.push('распознавание речи');
-      asrRub = 0;
-    }
-  }
-  // сверх потолка проверки QC_BUDGET_RUB платная часть не запускается — в прогноз идёт не больше потолка
-  const rub = Math.min(env.QC_BUDGET_RUB, visionRub + asrRub);
-  return { rub: Math.round(rub * 100) / 100, visionRub, asrRub, unknown, ai: true };
+  if (!env.QC_ENABLED) unknown.push('QC_ENABLED');
+  if (!env.QC_AI_ENABLED) unknown.push('QC_AI_ENABLED');
+  if (!env.QC_VISION_CONFIRMED) unknown.push('QC_VISION_CONFIRMED');
+  if (!env.OPENAI_API_KEY) unknown.push('OPENAI_API_KEY');
+  if (!env.OPENAI_MODEL_QC || modelProblem(env.OPENAI_MODEL_QC)) unknown.push('OPENAI_MODEL_QC');
+  if (env.QC_ASR_PROVIDER !== 'openai') unknown.push('QC_ASR_PROVIDER=openai');
+  if (env.QC_ASR_MODEL !== 'whisper-1') unknown.push('QC_ASR_MODEL=whisper-1 (таймкоды слов)');
+  if (!(env.QC_ASR_USD_PER_MIN! > 0)) unknown.push('QC_ASR_USD_PER_MIN');
+  if (!(env.QC_IMAGE_INPUT_TOKENS! > 0)) unknown.push('QC_IMAGE_INPUT_TOKENS');
+  if (!Number.isInteger(env.QC_FRAMES_MAX) || env.QC_FRAMES_MAX < 1 || env.QC_FRAMES_MAX > 24) unknown.push('QC_FRAMES_MAX');
+  if (!(env.USD_RUB_RATE! > 0)) unknown.push('USD_RUB_RATE');
+
+  // Запас под сценарий, расшифровку, таймкоды выборки и инструментальные замечания.
+  const visionRub = estimateQcVisionRub(env, env.QC_FRAMES_MAX, 'x'.repeat(10_000));
+  const asrRub = estimateAsrRub(env, durationSec);
+  if (!(visionRub > 0 && Number.isFinite(visionRub))) unknown.push('тариф анализа кадров (OPENAI_PRICES)');
+  if (visionRub > env.BUDGET_PER_OPERATION_RUB || asrRub > env.BUDGET_PER_OPERATION_RUB) unknown.push('ИИ-проверка превышает лимит запроса');
+  const total = visionRub + asrRub;
+  if (total > env.QC_BUDGET_RUB || !(env.QC_BUDGET_RUB > 0)) unknown.push('ИИ-проверка превышает QC_BUDGET_RUB');
+  return {
+    rub: unknown.length ? 0 : Math.ceil(total * 100 - 1e-9) / 100,
+    visionRub, asrRub, unknown,
+    ai: env.QC_ENABLED && env.QC_AI_ENABLED,
+  };
+}
+
+export function qcProductionBlock(env: Env, durationSec = 60): string | undefined {
+  const { unknown } = qcForecast(env, durationSec);
+  return unknown.length ? `Обязательный QC недоступен: ${unknown.join(', ')}` : undefined;
 }

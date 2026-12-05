@@ -1,3 +1,4 @@
+import { mockQcConfig } from './visualQaFixture.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
 import { CfError, TimeoutError } from '../src/core/errors.js';
@@ -27,7 +28,7 @@ afterEach(() => restore?.());
 const msk = (s: string) => new Date(`${s.replace(' ', 'T')}:00+03:00`);
 
 function setup(over: Record<string, string> = {}, clock = { now: new Date() }) {
-  const env = testEnv({ TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', PACKAGE_PREVIEW_RENDER: 'true', OPENAI_API_KEY: FAKE.openai, USD_RUB_RATE: '100', TAVILY_API_KEY: FAKE.tavily, TAVILY_PRICE_USD_PER_CREDIT: '0.008', ...over });
+  const env = testEnv({ ...mockQcConfig, TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', PACKAGE_PREVIEW_RENDER: 'true', OPENAI_API_KEY: FAKE.openai, USD_RUB_RATE: '100', TAVILY_API_KEY: FAKE.tavily, TAVILY_PRICE_USD_PER_CREDIT: '0.008', ...over });
   const tg = new MockTelegram();
   const now = () => clock.now;
   const store = new BotStore(env.CF_DATA_DIR, now);

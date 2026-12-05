@@ -1,4 +1,4 @@
-import { mockPassedReview } from './visualQaFixture.js';
+import { mockQcConfig, mockPassedReview } from './visualQaFixture.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -31,6 +31,7 @@ import { FAKE, testEnv, tmpDir } from './helpers.js';
  */
 const OWNER = 777000111;
 const BASE = {
+  ...mockQcConfig,
   OPENAI_API_KEY: FAKE.openai,
   OPENAI_PRICES: 'gpt-6-luna=0.10/0.50',
   USD_RUB_RATE: '100',
@@ -406,13 +407,22 @@ describe('CF-05: бюджет', () => {
     expect(() => button(s, 'Запустить за')).toThrow();
   });
 
+  it('блокирует полный цикл до платных этапов при выключенном обязательном QC', async () => {
+    const s = setup({ over: { QC_AI_ENABLED: 'false' } });
+    const offer = await s.ap.createOffer();
+    expect(offer).toMatchObject({ kind: 'unknown', unknown: expect.arrayContaining([expect.stringContaining('QC_AI_ENABLED')]) });
+    expect(s.calls.search).toBe(0);
+    expect(s.calls.renders).toHaveLength(0);
+    expect(s.ledger.spentRub()).toBe(0);
+  });
+
   it('неизвестная цена блокирует запуск', async () => {
     const s = setup({ over: { OPENAI_PRICES: '', USD_RUB_RATE: '' } });
     // без курса стоимость в рублях неизвестна
     const f = s.ap.forecast();
     expect(f.unknown.length).toBeGreaterThan(0);
     await s.ap.propose();
-    expect(msgs(s).at(-1)).toMatch(/Цена неизвестна — запуск заблокирован/);
+    expect(msgs(s).at(-1)).toMatch(/Не выполнены условия запуска цикла/);
   });
 
   it('дневной лимит посреди цикла: цикл ждёт завтра и продолжается без повторной оплаты пройденных этапов', async () => {

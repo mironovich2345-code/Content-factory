@@ -86,12 +86,19 @@ export function visionPrompt(input: VisionInput): string {
     `Кадры (${input.frames.length}), по порядку: ${input.frames.map((f) => `${f.t.toFixed(1)} с — ${f.reason}`).join('; ')}.`,
     '',
     'Текст сценария:',
-    script,
+    script.slice(0, 4000),
     '',
     input.transcript ? `Фактическая речь (распознавание): ${input.transcript.slice(0, 2500)}` : 'Распознавание речи не выполнялось.',
     '',
     input.instrumental.length ? `Замечания инструментальной проверки: ${input.instrumental.map((i) => `${i.at?.toFixed(1) ?? '—'} с: ${i.problem}`).join('; ').slice(0, 1500)}` : 'Инструментальная проверка замечаний не нашла.',
   ].join('\n');
+}
+
+export const QC_OUTPUT_TOKENS = 1500;
+export const QC_SCHEMA = { name: 'qc_review', schema: SCHEMA as unknown as Record<string, unknown> };
+
+export function estimateQcVisionRub(env: Env, frames: number, input: string, model = modelFor(env, 'qc')): number {
+  return estimateVisionRub(env, QC_INSTRUCTIONS + input + JSON.stringify(QC_SCHEMA), frames, QC_OUTPUT_TOKENS, model);
 }
 
 const clampScores = (s: Partial<QcScores>): QcScores =>
@@ -117,7 +124,7 @@ export class OpenAiVisionReviewer implements VisionReviewer {
     this.name = modelFor(env, 'qc');
   }
   estimateRub(frames: number, promptChars: number): number {
-    return estimateVisionRub(this.env, 'x'.repeat(QC_INSTRUCTIONS.length + promptChars), frames, 1500, this.name);
+    return estimateQcVisionRub(this.env, frames, 'x'.repeat(promptChars), this.name);
   }
   async review(input: VisionInput, o: { videoId?: string }): Promise<VisionResult> {
     const r = await this.openai.generate({
@@ -125,8 +132,8 @@ export class OpenAiVisionReviewer implements VisionReviewer {
       input: visionPrompt(input),
       images: input.frames.map(jpegDataUrl),
       allowPaid: true,
-      jsonSchema: { name: 'qc_review', schema: SCHEMA as unknown as Record<string, unknown> },
-      maxOutputTokens: 1500,
+      jsonSchema: QC_SCHEMA,
+      maxOutputTokens: QC_OUTPUT_TOKENS,
       operation: 'qc.review',
       task: 'qc',
       videoId: o.videoId,

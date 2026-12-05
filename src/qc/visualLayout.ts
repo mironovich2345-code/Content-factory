@@ -58,3 +58,35 @@ export function visualLayoutProblems(episode: EpisodeT): string[] {
   }
   return [...problems];
 }
+
+/** Предпочитает исходную композицию и переставляет только элементы сцены с ошибками. */
+export function repairAp4Layout(episode: EpisodeT): EpisodeT {
+  const result = structuredClone(episode);
+  for (const scene of result.scenes) {
+    const count = () => visualLayoutProblems({ ...result, scenes: [scene] }).filter((issue) => issue.startsWith(`${scene.id}:`)).length;
+    let remaining = count();
+    if (!remaining) continue;
+    for (const element of [...scene.blocks, ...scene.captions, ...scene.counters]) {
+      const { x, y } = element;
+      const size = 'w' in element ? { w: element.w, h: element.h } : {};
+      const sizes = 'w' in element ? [size, {
+        w: Math.min(SAFE.right - SAFE.left, Math.max(element.w, 800)),
+        h: Math.max(element.h, 230),
+      }] : [size];
+      let best = { ...size, x, y };
+      const positions = [{ x, y }, ...[y, 350, 520, 780, 1080, 1290].flatMap((y) => [540, 350, 730].map((x) => ({ x, y })))];
+      for (const candidate of sizes.flatMap((dimensions) => positions.map((position) => ({ ...dimensions, ...position })))) {
+        Object.assign(element, candidate);
+        const issues = count();
+        if (issues < remaining) {
+          remaining = issues;
+          best = candidate;
+        }
+        if (!remaining) break;
+      }
+      Object.assign(element, best);
+      if (!remaining) break;
+    }
+  }
+  return result;
+}

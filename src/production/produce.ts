@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { repairAp4Layout, visualLayoutProblems } from '../qc/visualLayout.js';
 import type { Env } from '../config/env.js';
 import { computeEnvelope } from '../video/engine/envelope.js';
 import { checkEpisode, durationRange } from '../video/engine/validate.js';
@@ -31,6 +32,7 @@ export interface ProduceOptions {
   dataDir: string;
   speechkit: VoicingDeps['speechkit'];
   budget?: VoicingDeps['budget'];
+  cachedVoiceOnly?: boolean;
   /** Рендер видео (без звука) по синхронизированному эпизоду и огибающей речи. */
   renderVideo: (episode: EpisodeT, envelope: number[], out: string) => Promise<void>;
   onStage?: (stage: ProductionStage, detail?: string) => void;
@@ -62,7 +64,7 @@ export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
   o.onStage?.('voice');
   const rb = await hasRubberband();
   let tempoApplied = 1;
-  const voiced = await voiceEpisode(o.episode, { env: o.env, speechkit: o.speechkit, dataDir: o.dataDir, hasRubberband: rb, projectId: o.projectId, budget: o.budget, onLine: o.onLine });
+  const voiced = await voiceEpisode(o.episode, { env: o.env, speechkit: o.speechkit, dataDir: o.dataDir, hasRubberband: rb, projectId: o.projectId, cachedOnly: o.cachedVoiceOnly, budget: o.budget, onLine: o.onLine });
   // ролик длиннее предела формата (expert 60 с, story 45 с) — сначала мягкое ускорение речи (atempo, тон сохраняется:
   // expert ≤ ×1,18, story ≤ ×1,12), затем сжатие пауз. Реплики не обрезаются.
   {
@@ -87,7 +89,8 @@ export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
   let errors: string[] = [];
   for (const pauseScale of [1, 0.6, 0.3, 0]) {
     ({ episode, lines: timeline } = retimeEpisode(o.episode, timings, { pauseScale }));
-    errors = [...checkSpeechLayout(episode, timeline), ...checkTimedVisuals(o.episode, episode), ...checkEpisode(episode).errors];
+    if (o.cachedVoiceOnly) episode = repairAp4Layout(episode);
+    errors = [...checkSpeechLayout(episode, timeline), ...checkTimedVisuals(o.episode, episode), ...(o.cachedVoiceOnly ? visualLayoutProblems(episode) : checkEpisode(episode).errors)];
     if (!errors.length) break;
   }
   if (errors.length) throw new Error(`после синхронизации с озвучкой: ${errors.slice(0, 3).join('; ')}`);

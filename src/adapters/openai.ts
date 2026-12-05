@@ -87,7 +87,7 @@ export class OpenAiAdapter {
     if (banned) throw new CfError(`модель ${model}: ${banned}`, 'MODEL_DISALLOWED');
     const maxOut = opts.maxOutputTokens ?? this.env.OPENAI_MAX_OUTPUT_TOKENS;
     const images = opts.images ?? [];
-    const estimate = opts.operation === 'library.generate' ? estimateScriptRequestRub(this.env, opts) : images.length ? estimateVisionRub(this.env, opts.instructions + opts.input, images.length, maxOut, model) : estimateOpenAiRub(this.env, opts.instructions + opts.input, maxOut, model);
+    const estimate = opts.operation === 'library.generate' ? estimateScriptRequestRub(this.env, opts) : images.length ? estimateVisionRub(this.env, opts.instructions + opts.input + (opts.jsonSchema ? JSON.stringify(opts.jsonSchema) : ''), images.length, maxOut, model) : estimateOpenAiRub(this.env, opts.instructions + opts.input, maxOut, model);
     const body: Record<string, unknown> = {
       model,
       instructions: opts.instructions,
@@ -97,7 +97,7 @@ export class OpenAiAdapter {
       max_output_tokens: maxOut,
       store: false,
     };
-    if (this.env.OPENAI_REASONING_EFFORT) body.reasoning = { effort: this.env.OPENAI_REASONING_EFFORT };
+    if (this.env.OPENAI_REASONING_EFFORT && !(opts.task === 'qc' && /^gpt-4\.1(?:-|$)/.test(model))) body.reasoning = { effort: this.env.OPENAI_REASONING_EFFORT };
     if (opts.jsonSchema) {
       body.text = { format: { type: 'json_schema', name: opts.jsonSchema.name, schema: opts.jsonSchema.schema, strict: true } };
     }

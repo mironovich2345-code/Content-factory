@@ -23,7 +23,7 @@ import { mergeProblems, researchCostEstimate, runResearch } from '../editorial/r
 import { zoned } from '../editorial/schedule.js';
 import { emptyEditorial, type EditorialState, type LibraryScript, type Problem } from '../editorial/types.js';
 import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
-import { qcForecast } from '../qc/providers.js';
+import { qcForecast, qcProductionBlock } from '../qc/providers.js';
 import type { QcReport } from '../qc/types.js';
 import { episodeDurationSec, type EpisodeT } from '../video/engine/schema.js';
 import { analyzeCompetitors, classifyHook, factsDigest, guardHypotheses } from './analyzer.js';
@@ -373,7 +373,7 @@ export class AutopilotController {
       return;
     }
     if (o.kind === 'unknown') {
-      await this.send('⛔ Цена неизвестна — запуск заблокирован. Неизвестная цена не считается нулевой.', [[await this.d.store.detailsButton(`Не заданы: ${o.unknown.map(esc).join('; ')}.\nЗадайте тарифы (OPENAI_PRICES, TAVILY_PRICE_USD_PER_CREDIT, USD_RUB_RATE) и озвучку.`)]]);
+      await this.send('⛔ Не выполнены условия запуска цикла. Проверьте настройки и тарифы.', [[await this.d.store.detailsButton(`Не заданы: ${o.unknown.map(esc).join('; ')}.\nЗадайте тарифы (OPENAI_PRICES, TAVILY_PRICE_USD_PER_CREDIT, USD_RUB_RATE) и озвучку.`)]]);
       return;
     }
     if (o.kind === 'blocked') {
@@ -392,6 +392,12 @@ export class AutopilotController {
     const res = await this.d.store.tx((s) => {
       const r = ap(s).runs[id];
       if (!r || r.token !== token || r.status !== 'proposed') return { error: 'Уже обработано' };
+      if (op === 'go') {
+        const qc = qcForecast(this.env, 60);
+        const blocked = qcProductionBlock(this.env) ?? this.guard().precheckTotal(r.budget.totalRub, true);
+        if (blocked) return { error: blocked };
+        if (qc.rub * r.count > r.budget.qcRub + 1e-9) return { error: 'Бюджет QC изменился. Запросите новый прогноз.' };
+      }
       r.token = Math.random().toString(36).slice(2, 10);
       const prop = ed(s).proposals[r.proposalId!];
       if (op === 'no') {
@@ -642,6 +648,11 @@ export class AutopilotController {
       const r = this.snap().autopilot!.runs[id]!;
       if (r.status !== 'running') return;
       const before = `${r.stage}:${Object.values(r.items).map((i) => i.state).join()}`;
+      const qcBlock = r.stage === 'finish' ? undefined : qcProductionBlock(this.env);
+      if (qcBlock) throw new Error(qcBlock);
+      if (r.stage !== 'finish' && qcForecast(this.env, 60).rub * r.count > r.budget.qcRub + 1e-9) {
+        throw new Error('Согласованный бюджет цикла не покрывает обязательный QC. Запросите новый прогноз.');
+      }
       try {
         switch (r.stage) {
           case 'research':

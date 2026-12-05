@@ -1,3 +1,4 @@
+import { mockQcConfig } from './visualQaFixture.js';
 import { passedReview } from './visualQaFixture.js';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -23,7 +24,7 @@ const PUB_ON = { PUBLISHING_ENABLED: 'true', INSTAGRAM_PUBLISH_ENABLED: 'true', 
 
 function setup(over: Record<string, string> = {}) {
   const clock = { now: new Date('2026-12-01T09:00:00Z') };
-  const env = testEnv({ TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', ...PRICES, ...over });
+  const env = testEnv({ ...mockQcConfig, TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', ...PRICES, ...over });
   const tg = new MockTelegram();
   const now = () => clock.now;
   const store = new BotStore(env.CF_DATA_DIR, now);

@@ -19,3 +19,15 @@ export function mockPassedReview(worker: RenderWorker) {
     return { summary: review.qc!, gate: review.gate };
   });
 }
+
+export const mockQcConfig = {
+  QC_ENABLED: 'true',
+  QC_AI_ENABLED: 'true',
+  QC_VISION_CONFIRMED: 'true',
+  QC_ASR_PROVIDER: 'openai',
+  QC_ASR_MODEL: 'whisper-1',
+  QC_ASR_USD_PER_MIN: '0.000001',
+  QC_IMAGE_INPUT_TOKENS: '1',
+  OPENAI_MODEL_QC: 'gpt-6-luna',
+  USD_RUB_RATE: '1',
+};

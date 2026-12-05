@@ -145,6 +145,11 @@ export class BotApp {
       await this.d.messenger.send(chat, this.welcome(), this.menu());
       return;
     }
+    if (text === '/rerender_ap4') {
+      if (this.d.editorial) await this.d.editorial.proposeAp4Rerender();
+      else await this.d.messenger.send(chat, 'Повторная сборка недоступна.');
+      return;
+    }
     if (text === '/publish') {
       if (this.d.publish) await this.d.publish.propose();
       else await this.d.messenger.send(chat, '📤 Публикация не подключена.');
@@ -447,8 +452,9 @@ export class BotApp {
       if ('error' in v) return v;
       const p = v.p;
       if (!p.approvedHash || p.approvedVersion === undefined) return { error: 'Нет утверждённой версии сценария' };
+      const last = Object.values(s.jobs).filter((j) => j.projectId === p.id && j.kind === 'render').sort((a, b) => b.createdAt.localeCompare(a.createdAt) || Number(b.id.slice(1)) - Number(a.id.slice(1)))[0];
+      if (last?.params?.cachedVoiceOnly) return { error: 'Для повторной сборки ap4 запросите смету через /rerender_ap4' };
       this.d.store.transition(p, 'script_approved', 'повтор рендера владельцем');
-      const last = Object.values(s.jobs).filter((j) => j.projectId === p.id && j.kind === 'render').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
       for (const j of Object.values(s.jobs)) if (j.projectId === p.id && j.kind === 'render' && j.status === 'needs_attention') j.status = 'cancelled';
       // ролик со звуком повторяется со звуком: остаток согласованной суммы, озвученные реплики берутся из кеша бесплатно
       const voiced = !!last?.params?.voiced;

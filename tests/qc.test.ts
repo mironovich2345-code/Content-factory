@@ -1,3 +1,4 @@
+import { FAKE } from './helpers.js';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -187,6 +188,22 @@ describe('CF-03.4: вердикт, бюджет, кеш', () => {
     expect(r.verdict).toBe('incomplete');
   }, 180_000);
 
+  it('после настройки тарифа завершает QC для того же файла и повторно не распознаёт речь', async () => {
+    const vision = new FakeVisionReviewer({ scores: good });
+    vision.estimateRub = () => NaN;
+    let asrCalls = 0;
+    const recognizer = (a: Activity): Recognizer => {
+      const fake = new SimulatedRecognizer(ep, a);
+      return { name: fake.name, estimateRub: () => 0, transcribe: async () => { asrCalls++; return fake.transcribe(); } };
+    };
+    const options = { env: aiEnv, vision, recognizer, cacheDir: f('cache-activate') };
+    expect((await run('ok.mp4', options)).verdict).toBe('incomplete');
+    vision.estimateRub = () => 0;
+    expect((await run('ok.mp4', options)).verdict).toBe('accept');
+    expect(asrCalls).toBe(1);
+    expect(vision.calls).toHaveLength(1);
+  }, 180_000);
+
   it('оценка дороже бюджета проверки — ИИ не запускается', async () => {
     const vision = new FakeVisionReviewer({ scores: good });
     vision.estimateRub = () => 5;
@@ -215,8 +232,8 @@ describe('CF-03.4: выборка кадров, прогноз, Telegram', () =>
   it('прогноз: выключено — 0; неизвестный тариф — помечен и не нулевой; известный — ≤ потолка', () => {
     expect(qcForecast(baseEnv, 60)).toMatchObject({ rub: 0, ai: false });
     const unk = qcForecast(parseEnv({ CF_DATA_DIR: tmp, QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_ASR_PROVIDER: 'openai' }), 60);
-    expect(unk.unknown).toEqual(['анализ кадров', 'распознавание речи']);
-    const known = qcForecast(parseEnv({ CF_DATA_DIR: tmp, USD_RUB_RATE: '100', QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_IMAGE_INPUT_TOKENS: '85', QC_ASR_PROVIDER: 'openai', QC_ASR_MODEL: 'asr-x', QC_ASR_USD_PER_MIN: '0.006', OPENAI_MODEL_QC: 'gpt-6-luna' }), 60);
+    expect(unk.unknown).toEqual(expect.arrayContaining(['QC_IMAGE_INPUT_TOKENS', 'QC_ASR_USD_PER_MIN']));
+    const known = qcForecast(parseEnv({ CF_DATA_DIR: tmp, USD_RUB_RATE: '100', QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_IMAGE_INPUT_TOKENS: '85', QC_ASR_PROVIDER: 'openai', QC_ASR_MODEL: 'whisper-1', OPENAI_API_KEY: FAKE.openai, QC_ASR_USD_PER_MIN: '0.006', OPENAI_MODEL_QC: 'gpt-6-luna' }), 60);
     expect(known.unknown).toEqual([]);
     expect(known.asrRub).toBeCloseTo(0.6, 2);
     expect(known.rub).toBeLessThanOrEqual(1);

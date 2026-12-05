@@ -1,4 +1,4 @@
-import { passedReview } from './visualQaFixture.js';
+import { mockQcConfig, passedReview } from './visualQaFixture.js';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -70,7 +70,7 @@ describe('CF-05.2: HTTP API Mini App', () => {
 
   async function boot(over: Record<string, string> = {}, withService = true) {
     const dir = tmpDir();
-    const env = testEnv({ CF_DATA_DIR: dir, TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_OWNER_ID: `${OWNER},777`, TELEGRAM_SEND_ENABLED: 'true', OPENAI_PRICES: 'gpt-6-luna=0.10/0.50', USD_RUB_RATE: '100', TAVILY_PRICE_USD_PER_CREDIT: '0.008', ...over });
+    const env = testEnv({ ...mockQcConfig, OPENAI_API_KEY: FAKE.openai, CF_DATA_DIR: dir, TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_OWNER_ID: `${OWNER},777`, TELEGRAM_SEND_ENABLED: 'true', OPENAI_PRICES: 'gpt-6-luna=0.10/0.50', USD_RUB_RATE: '100', TAVILY_PRICE_USD_PER_CREDIT: '0.008', ...over });
     const store = new BotStore(env.CF_DATA_DIR, () => new Date(NOW));
     const ledger = Ledger.inDataDir(dir);
     const kb = new KnowledgeBase(dir, () => new Date(NOW));

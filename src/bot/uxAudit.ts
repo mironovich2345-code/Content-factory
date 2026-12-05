@@ -50,7 +50,15 @@ const env = parseEnv({
   TELEGRAM_BOT_TOKEN: '1234567890:AAFakeFakeFakeFakeFakeFakeFakeFake_x', // cf-allow-fake-secret
   TELEGRAM_OWNER_ID: String(OWNER),
   TELEGRAM_SEND_ENABLED: 'true',
-  QC_ENABLED: configureWorker ? 'true' : 'false',
+  QC_ENABLED: 'true',
+  QC_AI_ENABLED: 'true',
+  QC_VISION_CONFIRMED: 'true',
+  QC_ASR_PROVIDER: 'openai',
+  QC_ASR_MODEL: 'whisper-1',
+  QC_ASR_USD_PER_MIN: '0.000001',
+  QC_IMAGE_INPUT_TOKENS: '1',
+  OPENAI_MODEL_QC: 'gpt-6-luna',
+  OPENAI_API_KEY: 'sk-test-fake-0000000000000000', // cf-allow-fake-secret
   PAID_OPERATIONS_ALLOWED: 'true',
   YANDEX_SPEECHKIT_API_KEY: 'fake-yandex-api-key-000', // cf-allow-fake-secret
   YANDEX_FOLDER_ID: 'fake-folder',

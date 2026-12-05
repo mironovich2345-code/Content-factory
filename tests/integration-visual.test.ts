@@ -1,4 +1,4 @@
-import { mockPassedReview } from './visualQaFixture.js';
+import { mockQcConfig, mockPassedReview } from './visualQaFixture.js';
 import { CHARACTERS } from '../src/video/characters/specs.js';
 import { rmSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -96,7 +96,8 @@ describe('CF-03.3.1: запуск эталона из Telegram (бесплатн
     expect(READY_SCRIPTS.some((r) => r.id === 'urgent-2347')).toBe(true);
     const OWNER = 7001;
     const env = testEnv({
-      QC_ENABLED: 'true',
+      ...mockQcConfig,
+      OPENAI_API_KEY: FAKE.openai,
       TELEGRAM_BOT_TOKEN: FAKE.telegram,
       TELEGRAM_OWNER_ID: String(OWNER),
       TELEGRAM_SEND_ENABLED: 'true',

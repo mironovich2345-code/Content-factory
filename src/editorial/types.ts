@@ -143,7 +143,7 @@ export interface DigestPackage {
 /** Предложение платной операции, ожидающее согласования бюджета кнопкой. */
 export interface PaidProposal {
   id: string;
-  kind: 'research' | 'library' | 'rewrite' | 'variants' | 'production' | 'cycle' | 'autopilot';
+  kind: 'research' | 'library' | 'rewrite' | 'variants' | 'production' | 'rerender_ap4' | 'cycle' | 'autopilot';
   estimateRub: number;
   /** Параметры операции (scriptId, problemId, количество и т. п.). */
   params: Record<string, string | number>;

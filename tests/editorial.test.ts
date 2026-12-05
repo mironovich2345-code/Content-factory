@@ -1,3 +1,4 @@
+import { mockQcConfig } from './visualQaFixture.js';
 import { DIGEST_MAX, visibleLength } from '../src/bot/ui.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
@@ -30,7 +31,7 @@ afterEach(() => restoreFetch?.());
 const msk = (s: string) => new Date(`${s.replace(' ', 'T')}:00+03:00`);
 
 function setup(over: Record<string, string> = {}, clock = { now: msk('2026-12-01 08:00') }) {
-  const env = testEnv({ TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', PACKAGE_PREVIEW_RENDER: 'true', ...over });
+  const env = testEnv({ ...mockQcConfig, OPENAI_API_KEY: FAKE.openai, TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', PACKAGE_PREVIEW_RENDER: 'true', ...over });
   const tg = new MockTelegram();
   const now = () => clock.now;
   const store = new BotStore(env.CF_DATA_DIR, now);
