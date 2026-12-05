@@ -1,3 +1,4 @@
+import { mockQcConfig, mockPassedReview } from './visualQaFixture.js';
 import { CHARACTERS } from '../src/video/characters/specs.js';
 import { rmSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -95,6 +96,8 @@ describe('CF-03.3.1: запуск эталона из Telegram (бесплатн
     expect(READY_SCRIPTS.some((r) => r.id === 'urgent-2347')).toBe(true);
     const OWNER = 7001;
     const env = testEnv({
+      ...mockQcConfig,
+      OPENAI_API_KEY: FAKE.openai,
       TELEGRAM_BOT_TOKEN: FAKE.telegram,
       TELEGRAM_OWNER_ID: String(OWNER),
       TELEGRAM_SEND_ENABLED: 'true',
@@ -124,6 +127,7 @@ describe('CF-03.3.1: запуск эталона из Telegram (бесплатн
     const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId: OWNER, backoffMs: [0] });
     deps.delivery = delivery;
     const worker = new RenderWorker({ env, store, messenger, app, delivery, speechkit, render, ownerChatId: OWNER, progressIntervalMs: 0 });
+    mockPassedReview(worker);
     const u = new UpdateFactory(OWNER);
     const button = (label: string) => {
       for (const c of [...tg.calls].reverse()) {
@@ -142,7 +146,7 @@ describe('CF-03.3.1: запуск эталона из Telegram (бесплатн
     // без оплаты ничего не запускается: сначала прогноз
     expect(Object.values(store.snapshot().jobs)).toHaveLength(0);
     const texts = tg.calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.params.text));
-    expect(texts.at(-1)).toMatch(/Озвучка «Срочно\. 23:47»: ≈ <b>2,00 ₽<\/b>/);
+    expect(texts.at(-1)).toMatch(/Озвучка «Срочно\. 23:47»: ≈ <b>2,01 ₽<\/b>/);
     const go = button('Запустить за');
     await app.handleUpdate(u.click(go.data, go.msgId));
     await app.handleUpdate(u.click(go.data, go.msgId)); // двойное нажатие — одна задача

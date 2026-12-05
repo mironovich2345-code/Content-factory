@@ -1,3 +1,4 @@
+import { mockPassedReview } from './visualQaFixture.js';
 import { NOTICE_MAX, visibleLength } from '../src/bot/ui.js';
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -24,7 +25,7 @@ function fakeOutcome(file: string): RenderOutcome {
 }
 
 function setup(overrides: Record<string, string> = {}, render?: RenderFn) {
-  const env = testEnv({ TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', BOT_ENABLED: 'true', ...overrides });
+  const env = testEnv({ QC_ENABLED: 'true', TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', BOT_ENABLED: 'true', ...overrides });
   const tg = new MockTelegram();
   const store = new BotStore(env.CF_DATA_DIR);
   const messenger = new Messenger(env, tg);
@@ -47,6 +48,7 @@ function setup(overrides: Record<string, string> = {}, render?: RenderFn) {
   const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId: OWNER, backoffMs: [0, 0, 0] });
   deps.delivery = delivery;
   const worker = new RenderWorker({ env, store, messenger, app, delivery, render: render ?? fakeRender, ownerChatId: OWNER, progressIntervalMs: 0 });
+  mockPassedReview(worker);
   const u = new UpdateFactory(OWNER);
   const drain = async () => {
     await worker.drain();

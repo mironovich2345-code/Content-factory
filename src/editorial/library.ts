@@ -1,16 +1,17 @@
+import { BudgetError, OpenAiIncompleteError } from '../core/errors.js';
+import { redact } from '../core/redact.js';
 import { agendaBrief } from './agenda.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Env } from '../config/env.js';
-import { estimateOpenAiRub, estimateSpeechkitRequestsRub } from '../adapters/pricing.js';
-import { modelFor } from '../adapters/openaiModels.js';
+import { estimateSpeechkitRequestsRub } from '../adapters/pricing.js';
 import { BudgetCeilingError } from './meter.js';
 import { fingerprint, similarity } from './research.js';
-import type { GenerateOptions } from '../adapters/openai.js';
+import { estimateScriptRequestRub, type GenerateOptions } from '../adapters/openai.js';
 import { checkEpisode } from '../video/engine/validate.js';
 import { checkDescriptions, FORBIDDEN_PROMISES } from './descriptions.js';
 import { safeJson } from './research.js';
-import { compileStoryboard, STORYBOARD_JSON_SCHEMA, type Storyboard, StoryboardZ } from './storyboard.js';
+import { compileStoryboard, STORYBOARD_BEAT_TEXT_MAX, STORYBOARD_JSON_SCHEMA, type Storyboard, StoryboardZ } from './storyboard.js';
 import type { EditorialState, LibraryScript, Problem, ScriptVersionE } from './types.js';
 import { EXPERT_LIBRARY_JSON_SCHEMA, EXPERT_SCRIPT_INSTRUCTIONS, type ExpertPlan, ExpertPlanZ, planMeta, planToScript } from '../expert/plan.js';
 import { checkExpertScript, compileExpert } from '../expert/script.js';
@@ -49,6 +50,10 @@ export const LIBRARY_JSON_SCHEMA = {
   required: ['scripts'],
   properties: { scripts: { type: 'array', items: STORYBOARD_JSON_SCHEMA } },
 };
+
+function libraryResponseSchema(expert: boolean) {
+  return { name: 'scripts', schema: expert ? EXPERT_LIBRARY_JSON_SCHEMA : LIBRARY_JSON_SCHEMA };
+}
 
 const ScriptsZ = z.object({ scripts: z.array(z.unknown()) });
 
@@ -96,8 +101,12 @@ export function planCycle(ed: EditorialState): { items: PlanItem[]; agenda: bool
 export const expertEnv = (env: Env): Env => ({ ...env, EDITORIAL_FORMAT: 'expert' });
 
 export function batchCostEstimate(env: Env, items: number): number {
-  const input = (env.EDITORIAL_FORMAT === 'expert' ? EXPERT_SCRIPT_INSTRUCTIONS : SCRIPT_INSTRUCTIONS) + 'x'.repeat(900 * items + 400);
-  return estimateOpenAiRub(env, input, Math.min(env.OPENAI_SCRIPT_MAX_OUTPUT_TOKENS, 3500 * items), modelFor(env, 'scripts'));
+  return estimateScriptRequestRub(env, {
+    instructions: env.EDITORIAL_FORMAT === 'expert' ? EXPERT_SCRIPT_INSTRUCTIONS : SCRIPT_INSTRUCTIONS,
+    input: 'x'.repeat(900 * items + 400),
+    jsonSchema: libraryResponseSchema(env.EDITORIAL_FORMAT === 'expert'),
+    maxOutputTokens: Math.min(env.OPENAI_SCRIPT_MAX_OUTPUT_TOKENS, 3500 * items),
+  });
 }
 
 export function libraryCostEstimate(env: Env, items: number): { batches: number; perBatchRub: number; totalRub: number } {
@@ -157,7 +166,7 @@ export function validateScript(env: Env, raw: unknown, id: string, v: number, ex
   const errors: string[] = [];
   const warnings: string[] = [];
   if (sb.scenes[0]!.beats[0]!.speaker !== 'gennady' && !sb.scenes[0]!.cast.includes('gennady')) errors.push('Геннадий должен быть в первой сцене (хук)');
-  for (const sc of sb.scenes) for (const b of sc.beats) if ([...b.text].length > 78) errors.push(`реплика длиннее 78 символов: «${b.text.slice(0, 30)}…»`);
+  for (const sc of sb.scenes) for (const b of sc.beats) if ([...b.text].length > STORYBOARD_BEAT_TEXT_MAX) errors.push(`реплика длиннее ${STORYBOARD_BEAT_TEXT_MAX} символов: «${b.text.slice(0, 30)}…»`);
   const allText = [sb.title, ...sb.scenes.flatMap((s) => s.beats.map((b) => b.text))].join('\n');
   for (const [re, what] of FORBIDDEN_PROMISES) if (re.test(allText)) errors.push(`в сценарии: ${what}`);
   let episode;
@@ -204,11 +213,12 @@ export function validateExpert(env: Env, raw: unknown, id: string, v: number, ex
   let episode: EpisodeT | undefined;
   try {
     script = planToScript(plan, id);
-    const chk = checkExpertScript(script, env.YANDEX_TTS_CHARS_PER_SECOND);
+    const ctaContext = ctaContextFromEnv(env);
+    const chk = checkExpertScript(script, env.YANDEX_TTS_CHARS_PER_SECOND, ctaContext);
     errors.push(...chk.errors);
     warnings.push(...chk.warnings);
-    episode = compileExpert(script, ctaContextFromEnv(env));
-    const ec = checkEpisode(episode);
+    episode = compileExpert(script, ctaContext);
+    const ec = checkEpisode(episode, { deferDuration: true });
     errors.push(...ec.errors);
     warnings.push(...ec.warnings);
   } catch (e) {
@@ -284,7 +294,13 @@ export async function generateBatch(
   ed: EditorialState,
   items: PlanItem[],
   idFor: (i: number) => string,
-  opts: { exceptScriptId?: string } = {},
+  opts: {
+    exceptScriptId?: string;
+    repair?: boolean;
+    onAccepted?: (results: BatchResult[]) => Promise<void>;
+    beforeRequest?: (items: PlanItem[], repair: boolean) => Promise<string>;
+    checkPlan?: (plan: ExpertPlan, item: PlanItem) => string[];
+  } = {},
 ): Promise<{ results: BatchResult[]; costRub: number; requests: number; stoppedByBudget?: boolean }> {
   const briefs = items.map((it) => {
     const p = ed.problems[it.problemId]!;
@@ -294,15 +310,22 @@ export async function generateBatch(
   let cost = 0;
   let requests = 0;
   const expert = d.env.EDITORIAL_FORMAT === 'expert';
-  const check = (raw: unknown, id: string) => (expert ? validateExpert(d.env, raw, id, 1, [...existing, ...accepted]) : validateScript(d.env, raw, id, 1, [...existing, ...accepted]));
-  const call = async (input: string) => {
+  const check = (raw: unknown, id: string, item: PlanItem) => {
+    if (!expert) return validateScript(d.env, raw, id, 1, [...existing, ...accepted]);
+    const result = validateExpert(d.env, raw, id, 1, [...existing, ...accepted]);
+    if (result.plan && !result.errors.length && opts.checkPlan) result.errors.push(...opts.checkPlan(result.plan, item));
+    return result;
+  };
+  const call = async (input: string, requested: PlanItem[], repair: boolean) => {
+    const videoId = await opts.beforeRequest?.(requested, repair);
     requests++;
     const out = await d.generate({
       instructions: expert ? EXPERT_SCRIPT_INSTRUCTIONS : SCRIPT_INSTRUCTIONS,
       input,
       allowPaid: true,
-      jsonSchema: { name: 'scripts', schema: expert ? EXPERT_LIBRARY_JSON_SCHEMA : LIBRARY_JSON_SCHEMA },
-      maxOutputTokens: Math.min(d.env.OPENAI_SCRIPT_MAX_OUTPUT_TOKENS, 3500 * items.length),
+      jsonSchema: libraryResponseSchema(expert),
+      maxOutputTokens: Math.min(d.env.OPENAI_SCRIPT_MAX_OUTPUT_TOKENS, 3500 * requested.length),
+      videoId,
       operation: 'library.generate',
       task: 'scripts',
     });
@@ -312,14 +335,15 @@ export async function generateBatch(
   };
   const existing = existingScripts(ed, opts.exceptScriptId);
   const accepted: ExistingScript[] = [];
-  const first = await call(JSON.stringify({ problems: briefs }));
+  const first = await call(JSON.stringify({ problems: briefs }), items, false);
   const results: BatchResult[] = items.map((item, i) => {
-    const r = check(first[i], idFor(i));
+    const r = check(first[i], idFor(i), item);
     if (!r.errors.length && r.storyboard) accepted.push({ id: idFor(i), title: r.storyboard.title, words: plotWords(r.storyboard) });
     return { item, storyboard: r.errors.length ? undefined : r.storyboard, plan: r.errors.length ? undefined : (r as { plan?: ExpertPlan }).plan, errors: first[i] === undefined ? ['сценарий отсутствует в ответе'] : r.errors, raw: first[i] } as BatchResult & { raw: unknown };
   });
+  await opts.onAccepted?.(results.filter((r) => !r.errors.length));
   const broken = results.map((r, i) => ({ r, i })).filter(({ r }) => r.errors.length);
-  if (broken.length) {
+  if (broken.length && opts.repair !== false) {
     const fixInput = JSON.stringify({
       task: 'Исправь сценарии: устрани перечисленные ошибки, сохрани сюжет. Верни исправленные сценарии в том же порядке.',
       problems: broken.map(({ i }) => briefs[i]),
@@ -328,17 +352,21 @@ export async function generateBatch(
     });
     let fixed: unknown[];
     try {
-      fixed = await call(fixInput);
+      fixed = await call(fixInput, broken.map(({ r }) => r.item), true);
     } catch (e) {
-      // на исправление не хватило согласованной суммы: годные сценарии сохраняются, остальные — нет
-      if (e instanceof BudgetCeilingError) {
-        broken.forEach(({ i }) => (results[i] = { item: items[i]!, errors: [...results[i]!.errors, 'исправление не выполнено: остаток согласованной суммы'] }));
-        return { results: results.map(({ item, storyboard, plan, errors }) => ({ item, storyboard, plan, errors })), costRub: cost, requests, stoppedByBudget: true };
-      }
-      throw e;
+      if (e instanceof BudgetError && !results.some((r) => !r.errors.length)) throw e;
+      if (e instanceof OpenAiIncompleteError) cost += e.costRub;
+      const reason = e instanceof BudgetCeilingError
+        ? 'остаток согласованной суммы'
+        : redact(e instanceof Error ? e.message : String(e)).slice(0, 160);
+      broken.forEach(({ i }) => (results[i] = { item: items[i]!, errors: [...results[i]!.errors, `исправление не выполнено: ${reason}`] }));
+      return {
+        results: results.map(({ item, storyboard, plan, errors }) => ({ item, storyboard, plan, errors })),
+        costRub: cost, requests, stoppedByBudget: e instanceof BudgetCeilingError,
+      };
     }
     broken.forEach(({ i }, k) => {
-      const r = check(fixed[k], idFor(i));
+      const r = check(fixed[k], idFor(i), items[i]!);
       if (!r.errors.length && r.storyboard) accepted.push({ id: idFor(i), title: r.storyboard.title, words: plotWords(r.storyboard) });
       results[i] = { item: items[i]!, storyboard: r.errors.length ? undefined : r.storyboard, plan: r.errors.length ? undefined : (r as { plan?: ExpertPlan }).plan, errors: fixed[k] === undefined ? ['исправленный сценарий отсутствует в ответе'] : r.errors };
     });

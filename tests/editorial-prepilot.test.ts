@@ -1,3 +1,4 @@
+import { mockQcConfig } from './visualQaFixture.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
 import { CfError, TimeoutError } from '../src/core/errors.js';
@@ -27,7 +28,7 @@ afterEach(() => restore?.());
 const msk = (s: string) => new Date(`${s.replace(' ', 'T')}:00+03:00`);
 
 function setup(over: Record<string, string> = {}, clock = { now: new Date() }) {
-  const env = testEnv({ TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', PACKAGE_PREVIEW_RENDER: 'true', OPENAI_API_KEY: FAKE.openai, USD_RUB_RATE: '100', TAVILY_API_KEY: FAKE.tavily, TAVILY_PRICE_USD_PER_CREDIT: '0.008', ...over });
+  const env = testEnv({ ...mockQcConfig, TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', PACKAGE_PREVIEW_RENDER: 'true', OPENAI_API_KEY: FAKE.openai, USD_RUB_RATE: '100', TAVILY_API_KEY: FAKE.tavily, TAVILY_PRICE_USD_PER_CREDIT: '0.008', ...over });
   const tg = new MockTelegram();
   const now = () => clock.now;
   const store = new BotStore(env.CF_DATA_DIR, now);
@@ -138,11 +139,15 @@ describe('OpenAI: gpt-6-luna и выбор модели', () => {
     expect(new Set(m.calls.map((c) => JSON.parse(String(c.init?.body)).model))).toEqual(new Set(['gpt-6-luna']));
   });
 
-  it('gpt-5-mini запрещена (отключение 11.12.2026)', async () => {
-    const env = testEnv({ OPENAI_API_KEY: FAKE.openai, OPENAI_MODEL: 'gpt-5-mini', USD_RUB_RATE: '100', PAID_OPERATIONS_ALLOWED: 'true' });
+  it.each([
+    ['gpt-5-mini', /gpt-5-mini.*11\.12\.2026/],
+    ['gpt-4.1-nano', /gpt-4\.1-nano.*23\.10\.2026/],
+    ['gpt-4.1-nano-2025-04-14', /gpt-4\.1-nano-2025-04-14.*23\.10\.2026/],
+  ])('%s запрещена до запроса', async (model, reason) => {
+    const env = testEnv({ OPENAI_API_KEY: FAKE.openai, OPENAI_MODEL: model, USD_RUB_RATE: '100', PAID_OPERATIONS_ALLOWED: 'true' });
     const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
     const oa = new OpenAiAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger));
-    await expect(oa.generate({ instructions: 'i', input: 'x', allowPaid: true })).rejects.toThrow(/gpt-5-mini.*11\.12\.2026/);
+    await expect(oa.generate({ instructions: 'i', input: 'x', allowPaid: true })).rejects.toThrow(reason);
   });
 
   it('ответ, оборванный лимитом токенов: ошибка, но расход учтён', async () => {

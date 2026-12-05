@@ -52,6 +52,7 @@ export interface VoicingBudget {
 }
 
 export interface VoicingDeps {
+  cachedOnly?: boolean;
   env: Env;
   speechkit: Pick<SpeechKitAdapter, 'synthesize' | 'cacheKeyFor' | 'cache'>;
   dataDir: string;
@@ -106,12 +107,13 @@ export async function voiceEpisode(ep: EpisodeT, d: VoicingDeps): Promise<{ line
     const p = profileFor(l.character);
     const ttsKey = d.speechkit.cacheKeyFor({ text: l.text, voice: p.tts.voice, role: p.tts.role });
     const cachedTts = !!d.speechkit.cache.get(ttsKey, 'mp3');
+    if (!cachedTts && d.cachedOnly) throw new Error('Исходная озвучка отсутствует в кеше');
     if (!cachedTts && d.budget) {
       const est = estimateSpeechkitRequestRub(d.env, l.text);
       const left = d.budget.remainingRub();
       if (est > left + 1e-9) throw new BudgetCeilingError(`озвучка остановлена: остаток согласованной суммы ${left.toFixed(2)} ₽ меньше стоимости реплики ${est.toFixed(2)} ₽`);
     }
-    const r = await d.speechkit.synthesize({ text: l.text, voice: p.tts.voice, role: p.tts.role, allowPaid: true, videoId: d.projectId });
+    const r = await d.speechkit.synthesize({ text: l.text, voice: p.tts.voice, role: p.tts.role, allowPaid: !d.cachedOnly, videoId: d.projectId });
     if (r.costRub > 0) {
       cost += r.costRub;
       await d.budget?.spend(r.costRub);
@@ -147,12 +149,13 @@ async function voiceNarrated(ep: EpisodeT, d: VoicingDeps): Promise<{ lines: Voi
     const p = profileFor(c.lines[0]!.character);
     const ttsKey = d.speechkit.cacheKeyFor({ text: c.text, voice: p.tts.voice, role: p.tts.role });
     const cachedTts = !!d.speechkit.cache.get(ttsKey, 'mp3');
+    if (!cachedTts && d.cachedOnly) throw new Error('Исходная озвучка отсутствует в кеше');
     if (!cachedTts && d.budget) {
       const est = estimateSpeechkitRequestRub(d.env, c.text);
       const left = d.budget.remainingRub();
       if (est > left + 1e-9) throw new BudgetCeilingError(`озвучка остановлена: остаток согласованной суммы ${left.toFixed(2)} ₽ меньше стоимости фрагмента ${est.toFixed(2)} ₽`);
     }
-    const r = await d.speechkit.synthesize({ text: c.text, voice: p.tts.voice, role: p.tts.role, allowPaid: true, videoId: d.projectId });
+    const r = await d.speechkit.synthesize({ text: c.text, voice: p.tts.voice, role: p.tts.role, allowPaid: !d.cachedOnly, videoId: d.projectId });
     if (r.costRub > 0) {
       cost += r.costRub;
       await d.budget?.spend(r.costRub);

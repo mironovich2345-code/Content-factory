@@ -2,12 +2,13 @@ import type { Env } from '../config/env.js';
 import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
 import type { Ledger } from '../core/ledger.js';
 import { redact } from '../core/redact.js';
-import type { GenerateOptions } from '../adapters/openai.js';
+import { estimateScriptRequestRub, type GenerateOptions } from '../adapters/openai.js';
 import type { TavilyResult, TavilySearchOptions } from '../adapters/tavily.js';
 import type { BotStore } from '../bot/store.js';
 import { newToken } from '../bot/store.js';
 import { esc, type InlineKeyboard, type Messenger, splitMessage, type TgCallbackQuery } from '../bot/telegram.js';
-import type { BotState } from '../bot/types.js';
+import { latestRenderJob, type BotState } from '../bot/types.js';
+import { VISUAL_LAYOUT_REVISION } from '../qc/visualLayout.js';
 import { batchText } from '../bot/batch.js';
 import { humanError, short as cut } from '../bot/ui.js';
 import { applyOwnerEdit, checkDescriptions, type PublishPlatform } from './descriptions.js';
@@ -22,8 +23,7 @@ import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
 import { BudgetCeilingError, BudgetMeter, newJobBudget, remainingRub } from './meter.js';
 import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
 import { modelFor } from '../adapters/openaiModels.js';
-import { qcForecast } from '../qc/providers.js';
-import { episodeDurationSec } from '../video/engine/schema.js';
+import { qcForecast, qcProductionBlock } from '../qc/providers.js';
 
 /**
  * Редакция CF-03.2 в Telegram: недельное исследование, пул проблем, библиотека сценариев, утреннее согласование.
@@ -248,7 +248,7 @@ export class EditorialController {
   // ======================================================== согласование платных операций
 
   /** Предложение платной операции с оценкой и кнопкой. Без цены (NaN) кнопка не показывается. */
-  async propose(kind: PaidProposal['kind'], params: Record<string, string | number>, note = ''): Promise<PaidProposal | undefined> {
+  async propose(kind: Exclude<PaidProposal['kind'], 'rerender_ap4'>, params: Record<string, string | number>, note = ''): Promise<PaidProposal | undefined> {
     const e = this.snap();
     let estimate: number;
     let what: string;
@@ -257,6 +257,11 @@ export class EditorialController {
       estimate = r.totalRub;
       what = `🔎 <b>Недельное исследование</b>: ${this.envQueries()} поисковых запросов Tavily (за неделю) + анализ OpenAI, отбор ${this.env.RESEARCH_POOL_SIZE} проблем.\nTavily ${rub(r.tavilyRub)} · OpenAI ${rub(r.openaiRub)}`;
     } else if (kind === 'cycle') {
+      const blocked = qcProductionBlock(this.env);
+      if (blocked) {
+        await this.send(`⛔ ${esc(blocked)}`);
+        return undefined;
+      }
       // исследование (поиск свежих тем + «Повестка») и генерация ровно 4 экспертных сценариев, без недельной библиотеки
       const r = researchCostEstimate(this.env, cycleQueries(this.env).length);
       const lib = libraryCostEstimate(expertEnv(this.env), CYCLE_SIZE);
@@ -314,11 +319,70 @@ export class EditorialController {
     return p;
   }
 
+  /** Повторная сборка конкретного артефакта ap4 по исходному согласованному сценарному хешу. */
+  async proposeAp4Rerender(): Promise<void> {
+    const snapshot = this.d.store.snapshot();
+    const candidates = Object.values(snapshot.projects).filter((p) => p.autopilot?.runId === 'ap4' && p.title === 'Запрос из четырёх частей' && !p.supersededAt);
+    const p = candidates.length === 1 ? candidates[0] : undefined;
+    const blocked = qcProductionBlock(this.env);
+    if (blocked) {
+      await this.send(`⛔ ${esc(blocked)}`);
+      return;
+    }
+    const reason = this.ap4RerenderBlock(snapshot, p);
+    if (!p || reason) {
+      await this.send(`⛔ ${esc(reason ?? 'Исходное видео ap4 недоступно')}`);
+      return;
+    }
+    const estimateRub = qcForecast(this.env, 60).rub;
+    const budgetBlock = this.guard().precheckTotal(estimateRub, true);
+    if (budgetBlock) {
+      await this.send(`⛔ ${esc(budgetBlock)}`);
+      return;
+    }
+    const proposal = await this.d.store.tx((st) => {
+      const e = ed(st);
+      const proposal: PaidProposal = {
+        id: `bp${++e.seq}`, kind: 'rerender_ap4', estimateRub, token: newToken(), status: 'proposed', createdAt: this.d.store.nowIso(),
+        params: { projectId: p.id, sourceSha256: p.video?.sha256 ?? '', scriptHash: p.approvedHash!, sourceJob: latestRenderJob(snapshot, p)?.id ?? '' },
+      };
+      e.proposals[proposal.id] = proposal;
+      return proposal;
+    });
+    await this.send(
+      `🎬 «Запрос из четырёх частей» (ap4): сценарий и озвучка из кеша, 0 ₽. Новый рендер — 0 ₽ API. Обязательный QC — до ${rub(estimateRub)}.`,
+      [[{ text: `Подтвердить QC до ${rub(estimateRub)}`, callback_data: `eP|${proposal.id}|${proposal.token}` }, { text: 'Отмена', callback_data: `eD|${proposal.id}|${proposal.token}` }]],
+    );
+  }
+
+  private ap4RerenderBlock(st: BotState, p: BotState['projects'][string] | undefined): string | undefined {
+    if (!p || p.autopilot?.runId !== 'ap4' || p.title !== 'Запрос из четырёх частей' || p.supersededAt ||
+        (p.status !== 'rendered' && p.status !== 'needs_attention')) return 'Ролик ap4 не найден или недоступен для повторной сборки';
+    const last = latestRenderJob(st, p);
+    if (!p.video?.audio && !(last?.params?.voiced && (last.status === 'failed' || last.status === 'needs_attention'))) {
+      return 'Нет исходного видео со звуком или остановленной задачи озвученного рендера';
+    }
+    if (last?.diagnosis?.kind === 'visual-layout' && last.params?.visualLayoutRevision === VISUAL_LAYOUT_REVISION) {
+      return 'Сначала исправьте композицию — повтор той же сборки заблокирован';
+    }
+    const version = p.versions.find((v) => v.v === p.approvedVersion && v.hash === p.approvedHash && (!p.video || v.hash === p.video.scriptHash));
+    if (!version) return 'Нет исходной согласованной версии сценария';
+    if (!this.d.speechkit) return 'Адаптер кеша озвучки недоступен';
+    const voice = voicingForecast(this.env, version.episode, this.d.speechkit);
+    if (voice.cachedLines !== voice.lines || voice.lines === 0) return 'Не все исходные реплики найдены в кеше озвучки';
+    return undefined;
+  }
+
   /**
    * Согласование производства со звуком: прогноз озвучки по каждому мультфильму (реплики из кеша — бесплатно),
    * рендер и звуковой монтаж — 0 ₽ API. Кнопка запускает по задаче на мультфильм, каждая со своим потолком.
    */
   async proposeProduction(projectIds: string[]): Promise<PaidProposal | undefined> {
+    const qcBlock = qcProductionBlock(this.env);
+    if (qcBlock) {
+      await this.send(`⛔ ${esc(qcBlock)}`);
+      return undefined;
+    }
     if (!this.d.speechkit) {
       await this.send('🎙 Озвучка не настроена — производство со звуком недоступно.');
       return undefined;
@@ -330,18 +394,16 @@ export class EditorialController {
     let lines = 0;
     let cached = 0;
     let qcTotal = 0;
-    const qcUnknown = new Set<string>();
+    const qcRub = qcForecast(this.env, 60).rub;
     for (const pid of projectIds) {
       const p = st.projects[pid];
       if (!p) continue;
       const ver = p.versions.find((v) => v.v === (p.approvedVersion ?? p.currentVersion)) ?? p.versions.at(-1)!;
       const f = voicingForecast(this.env, ver.episode, this.d.speechkit);
-      // автопроверка (CF-03.4): платная часть входит в потолок задачи; неизвестная цена — эта часть не запустится
-      const qc = qcForecast(this.env, episodeDurationSec(ver.episode));
-      params[`f_${pid}`] = Math.round((f.rub + qc.rub) * 100) / 100;
-      total += f.rub + qc.rub;
-      qcTotal += qc.rub;
-      if (qc.unknown.length) qcUnknown.add(qc.unknown.join(', '));
+      const ceiling = Math.ceil((f.rub + qcRub) * 100 - 1e-9) / 100;
+      params[`f_${pid}`] = ceiling;
+      total += ceiling;
+      qcTotal += qcRub;
       lines += f.lines;
       cached += f.cachedLines;
       rows.push(`• ${esc(p.title)} — ${f.lines} реплик${f.requests < f.lines ? ` связной речью в ${f.requests} запрос${f.requests === 1 ? '' : f.requests < 5 ? 'а' : 'ов'}` : ''}${f.cachedLines ? `, из кеша ${f.cachedLines}` : ''}: ≈ ${rub(f.rub)}`);
@@ -374,7 +436,7 @@ export class EditorialController {
               ...rows,
               '',
               `Озвучка SpeechKit (Василий, LiveTTS): ${lines} реплик, из кеша ${cached} — ≈ ${rub(total - qcTotal)}`,
-              this.env.QC_ENABLED ? (this.env.QC_AI_ENABLED ? `Автопроверка качества: бесплатные проверки + ИИ ≈ ${rub(qcTotal)} (потолок ${this.env.QC_BUDGET_RUB} ₽ на ролик)${qcUnknown.size ? `; цена неизвестна (${esc([...qcUnknown].join('; '))}) — эта часть не запустится` : ''}` : 'Автопроверка качества: бесплатные проверки (FFmpeg, звук, OCR), 0 ₽; ИИ-проверки выключены.') : '',
+              `Обязательный QC: ≈ ${rub(qcTotal)} (потолок ${this.env.QC_BUDGET_RUB} ₽ на ролик).`,
               'Рендер, эффекты, музыка и сведение — на нашем сервере, 0 ₽ API. Немой предварительный ролик не создаётся.',
               `Лимиты: ${this.env.BUDGET_PER_OPERATION_RUB} ₽ / запрос, ${this.env.BUDGET_DAILY_RUB} ₽ / день, ${this.env.BUDGET_MONTHLY_RUB} ₽ / месяц.`,
               block ? `Причина блокировки: ${esc(block)}` : '',
@@ -410,6 +472,27 @@ export class EditorialController {
       const x = ed(st);
       const p = x.proposals[id];
       if (!p || p.token !== token || p.status !== 'proposed') return { error: `Уже обработано${p ? `: ${p.status}` : ''}` };
+      if (approve && (p.kind === 'production' || p.kind === 'rerender_ap4' || p.kind === 'cycle')) {
+        const blocked = qcProductionBlock(this.env) ?? this.guard().precheckTotal(p.estimateRub, true);
+        if (blocked) return { error: blocked };
+      }
+      if (approve && p.kind === 'rerender_ap4') {
+        const project = st.projects[String(p.params.projectId)];
+        const reason = this.ap4RerenderBlock(st, project);
+        if (reason) return { error: reason };
+        if ((project!.video?.sha256 ?? '') !== p.params.sourceSha256 || project!.approvedHash !== p.params.scriptHash ||
+            (latestRenderJob(st, project!)?.id ?? '') !== (p.params.sourceJob ?? '')) return { error: 'Исходная версия изменилась' };
+        if (qcForecast(this.env, 60).rub > p.estimateRub) return { error: 'Смета QC изменилась. Запросите новый прогноз.' };
+        if (Object.values(st.jobs).some((j) => j.projectId === project!.id && (j.status === 'queued' || j.status === 'running'))) {
+          return { error: 'Повторный рендер уже запущен' };
+        }
+        this.d.store.transition(project!, 'script_approved', 'ap4: повторная сборка по исходному сценарию');
+        const { job } = this.d.store.enqueue(st, { kind: 'render', projectId: project!.id, version: project!.approvedVersion!, scriptHash: project!.approvedHash!, paid: true, approvedBudgetRub: p.estimateRub }, p.id);
+        job.params = { voiced: 1, cachedVoiceOnly: 1 };
+        p.status = 'approved';
+        p.token = newToken();
+        return { p: structuredClone(p), job: job.id, rerender: true as const };
+      }
       p.status = approve ? 'approved' : 'declined';
       p.token = newToken();
       if (!approve) return { p: structuredClone(p) };
@@ -444,6 +527,10 @@ export class EditorialController {
     }
     await this.d.messenger.answerCallback(q.id, approve ? 'Запущено' : 'Отменено');
     await this.d.messenger.clearButtons(q.message!.chat.id, q.message!.message_id);
+    if ('rerender' in res) {
+      this.d.onRenderQueued?.();
+      return;
+    }
     if (approve && 'production' in res) {
       if (!res.job) {
         await this.send('Нет мультфильмов, ожидающих производства.');
@@ -524,7 +611,9 @@ export class EditorialController {
         return r.results;
       },
       generate: async (o) => {
-        const est = estimateOpenAiRub(env, o.instructions + o.input, o.maxOutputTokens ?? env.OPENAI_MAX_OUTPUT_TOKENS, modelFor(env, o.task));
+        const est = o.operation === 'library.generate'
+          ? estimateScriptRequestRub(env, o)
+          : estimateOpenAiRub(env, o.instructions + o.input, o.maxOutputTokens ?? env.OPENAI_MAX_OUTPUT_TOKENS, modelFor(env, o.task));
         return meter.run(est, () => this.d.generate!(o));
       },
     };
@@ -587,6 +676,8 @@ export class EditorialController {
 
   /** CF-04: исследование → 4 экспертных сценария → пакет на утверждение. Повторный запуск задачи не повторяет поиск. */
   private async doCycle(jobId: string, prop: PaidProposal): Promise<void> {
+    const blocked = qcProductionBlock(this.env);
+    if (blocked) throw new Error(blocked);
     if (!this.snap().proposals[prop.id]?.params.researchDone) {
       await this.doResearch(jobId, prop, { quiet: true });
       await this.d.store.tx((st) => {

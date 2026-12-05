@@ -1,3 +1,4 @@
+import { mockQcConfig, mockPassedReview } from './visualQaFixture.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -30,6 +31,7 @@ import { FAKE, testEnv, tmpDir } from './helpers.js';
  */
 const OWNER = 777000111;
 const BASE = {
+  ...mockQcConfig,
   OPENAI_API_KEY: FAKE.openai,
   OPENAI_PRICES: 'gpt-6-luna=0.10/0.50',
   USD_RUB_RATE: '100',
@@ -41,7 +43,7 @@ const BASE = {
   TELEGRAM_BOT_TOKEN: FAKE.telegram,
   TELEGRAM_OWNER_ID: String(OWNER),
   TELEGRAM_SEND_ENABLED: 'true',
-  QC_ENABLED: 'false',
+  QC_ENABLED: 'true',
 };
 
 const QUOTE = 'сотрудники должны работать семьдесят часов в неделю';
@@ -166,6 +168,7 @@ function setup(o: Opts = {}) {
   const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId: OWNER, backoffMs: [0], now });
   deps.delivery = delivery;
   const worker = new RenderWorker({ env, store, messenger, app, delivery, speechkit, render, ownerChatId: OWNER, progressIntervalMs: 0 });
+  if (o.over?.QC_ENABLED !== 'true') mockPassedReview(worker);
   const kb = new KnowledgeBase(env.CF_DATA_DIR, now);
   const ap = new AutopilotController({
     env,
@@ -404,13 +407,22 @@ describe('CF-05: бюджет', () => {
     expect(() => button(s, 'Запустить за')).toThrow();
   });
 
+  it('блокирует полный цикл до платных этапов при выключенном обязательном QC', async () => {
+    const s = setup({ over: { QC_AI_ENABLED: 'false' } });
+    const offer = await s.ap.createOffer();
+    expect(offer).toMatchObject({ kind: 'unknown', unknown: expect.arrayContaining([expect.stringContaining('QC_AI_ENABLED')]) });
+    expect(s.calls.search).toBe(0);
+    expect(s.calls.renders).toHaveLength(0);
+    expect(s.ledger.spentRub()).toBe(0);
+  });
+
   it('неизвестная цена блокирует запуск', async () => {
     const s = setup({ over: { OPENAI_PRICES: '', USD_RUB_RATE: '' } });
     // без курса стоимость в рублях неизвестна
     const f = s.ap.forecast();
     expect(f.unknown.length).toBeGreaterThan(0);
     await s.ap.propose();
-    expect(msgs(s).at(-1)).toMatch(/Цена неизвестна — запуск заблокирован/);
+    expect(msgs(s).at(-1)).toMatch(/Не выполнены условия запуска цикла/);
   });
 
   it('дневной лимит посреди цикла: цикл ждёт завтра и продолжается без повторной оплаты пройденных этапов', async () => {
@@ -526,9 +538,12 @@ describe('CF-05: критический дефект и автодоработк
     expect(existsSync(p.autopilot!.prevVideos![0]!.file)).toBe(true);
     expect(p.autopilot!.blocked).toMatchObject({ reason: expect.stringMatching(/формат/) });
     expect(p.autopilot!.blocked!.sha).toBe(p.video!.sha256);
-    // владельцу выдана только итоговая версия (дефектная, с пометкой)
-    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(1);
-    expect(String(s.tg.calls.find((c) => c.method === 'sendVideo')!.params.caption)).toMatch(/Требуется доработка/);
+    expect(p.video!.qc).toMatchObject({ costRub: 0, verdict: 'blocked' });
+    expect(p.video!.qc!.error).toBeUndefined();
+    expect(existsSync(p.video!.qc!.reportFile)).toBe(true);
+    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(0);
+    expect(msgs(s).join(' ')).toMatch(/Ролик заблокирован/);
+    expect(s.app.projectButtons(p).flat()).toHaveLength(0);
     expect(msgs(s).find((m) => m.startsWith('🤖 Цикл ap1 завершён'))).toMatch(/заблокировано 1.*не публикуются/s);
     // публикация: даже утверждённое владельцем видео не попадает в очередь
     await s.store.tx((st) => {
@@ -538,9 +553,9 @@ describe('CF-05: критический дефект и автодоработк
     });
     expect(publishable(s.store.snapshot(), 'youtube')).toHaveLength(0);
     expect(publishable(s.store.snapshot(), 'instagram')).toHaveLength(0);
-    // без блокировки тот же ролик публиковался бы
+    // удаление сводки автопилота не отменяет обязательную приёмку
     await s.store.tx((st) => void delete st.projects[p.id]!.autopilot!.blocked);
-    expect(publishable(s.store.snapshot(), 'youtube')).toHaveLength(1);
+    expect(publishable(s.store.snapshot(), 'youtube')).toHaveLength(0);
   }, 300_000);
 
   it('автодоработка выключена: дефект сразу блокирует публикацию, повторного рендера нет', async () => {
@@ -719,6 +734,26 @@ describe('CF-05.2: неполный ответ OpenAI и устойчивост�
     expect(b.spentRub + b.reservedRub).toBeLessThanOrEqual(run.budget.totalRub + 1e-6);
     expect(b.reservedRub).toBe(0);
   }, 300_000);
+
+  it('на диске уже есть годный сценарий, когда исправление второго обрывается', async () => {
+    let savedDuringRepair: string[] = [];
+    const s = setup({
+      over: { AUTOPILOT_VIDEOS: '2', AUTOPILOT_SCRIPT_BATCH: '2' },
+      badFirst: true,
+      noWorker: true,
+      scriptFail: () => {
+        if (s.calls.scripts !== 2) return undefined;
+        savedDuringRepair = new BotStore(s.dataDir).snapshot().autopilot!.runs.ap1!.scriptIds;
+        return incomplete();
+      },
+    });
+    await start(s);
+    await s.drive(2);
+    expect(savedDuringRepair).toHaveLength(1);
+    const saved = new BotStore(s.dataDir).snapshot();
+    expect(saved.autopilot!.runs.ap1!.scriptIds.filter((id) => id === savedDuringRepair[0])).toHaveLength(1);
+    expect(saved.editorial!.scripts[savedDuringRepair[0]!]).toMatchObject({ status: 'approved', autopilotRun: 'ap1' });
+  });
 
   it('все запросы сценариев оборваны: цикл завершается управляемо (без падения), деньги не тратятся сверх согласованной суммы, число запросов ограничено', async () => {
     const s = setup({ over: { AUTOPILOT_VIDEOS: '4', AUTOPILOT_SCRIPT_BATCH: '2' }, scriptFail: () => incomplete() });

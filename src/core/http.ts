@@ -13,6 +13,7 @@ export interface HttpRequest {
    * Для POST по умолчанию 0 — чтобы не платить дважды.
    */
   retries?: number;
+  redirect?: RequestRedirect;
   /** Человекочитаемое имя операции для сообщений об ошибках. */
   label: string;
 }
@@ -62,7 +63,7 @@ export async function httpJson<T = unknown>(req: HttpRequest): Promise<HttpRespo
         headers['Content-Type'] ??= 'application/json';
         body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
       }
-      const res = await fetchImpl(req.url, { method, headers, body, signal: controller.signal });
+      const res = await fetchImpl(req.url, { method, headers, body, signal: controller.signal, redirect: req.redirect });
       const text = await res.text();
       if (!res.ok) {
         const snippet = redact(text.slice(0, 500));

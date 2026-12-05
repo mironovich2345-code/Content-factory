@@ -77,9 +77,9 @@ export class BotStore {
     return { ...emptyState(), ...parsed };
   }
 
-  private persist(): void {
+  private persist(state: BotState): void {
     const tmp = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(this.state, null, 1), 'utf8');
+    writeFileSync(tmp, JSON.stringify(state, null, 1), 'utf8');
     renameSync(tmp, this.file);
   }
 
@@ -96,8 +96,8 @@ export class BotStore {
     const run = this.chain.then(() => {
       const draft = structuredClone(this.state);
       const out = fn(draft);
+      this.persist(draft);
       this.state = draft;
-      this.persist();
       return out;
     });
     this.chain = run.catch(() => undefined);
@@ -168,8 +168,9 @@ export class BotStore {
   enqueue(
     s: BotState,
     spec: { kind: JobKind; projectId: string; version: number; scriptHash: string; paid: boolean; approvedBudgetRub?: number },
+    renderRevision?: string,
   ): { job: Job; created: boolean } {
-    const key = `${spec.kind}:${spec.projectId}:${spec.scriptHash}`;
+    const key = `${spec.kind}:${spec.projectId}:${spec.scriptHash}${renderRevision ? `:${renderRevision}` : ''}`;
     const existing = Object.values(s.jobs).find((j) => j.key === key && j.status !== 'cancelled' && j.status !== 'failed');
     if (existing) return { job: existing, created: false };
     if (spec.paid && !(spec.approvedBudgetRub !== undefined && spec.approvedBudgetRub > 0)) {

@@ -27,6 +27,7 @@ export const OFFICIAL_PRICES: Readonly<Record<string, ModelPrice>> = {
 /** Модели, которые нельзя использовать (отключение, решение владельца). */
 export const DISALLOWED_MODELS: Readonly<Record<string, string>> = {
   'gpt-5-mini': 'отключается 11.12.2026 — не использовать',
+  'gpt-4.1-nano': 'отключена 23.10.2026 — не использовать',
 };
 
 export type ModelTask = 'default' | 'research' | 'scripts' | 'qc';

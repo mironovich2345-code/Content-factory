@@ -421,9 +421,17 @@ export function amplifyFace(f: FaceParams, gain: number, baseSmirk = 0): FacePar
   };
 }
 
+export function stabilizeGennadyFace(face: FaceParams): FaceParams {
+  const sharedLid = Math.min(face.lidL, face.lidR);
+  const lid = sharedLid >= 0.92 ? 1 : Math.min(0.22, Math.max(0, sharedLid));
+  return { ...face, lidL: lid, lidR: lid, lowerLid: Math.min(0.2, face.lowerLid),
+    eyeScale: Math.min(1.15, face.eyeScale), smirk: 0, mouthWidth: Math.min(1.15, face.mouthWidth) };
+}
+
 function Head({ spec, face: face0, motion: motion0, uid }: { spec: CharacterSpec; face: FaceParams; motion: MotionState; uid: string }) {
   const lk = spec.look;
-  const face = lk ? amplifyFace(face0, lk.faceGain, lk.baseSmirk) : face0;
+  const amplified = lk ? amplifyFace(face0, lk.faceGain, lk.baseSmirk) : face0;
+  const face = spec.id === 'gennady' ? stabilizeGennadyFace(amplified) : amplified;
   const motion = lk && lk.faceGain > 1 ? { ...motion0, talk: Math.min(1, motion0.talk * Math.min(1.5, lk.faceGain)), browBounce: motion0.browBounce * lk.faceGain } : motion0;
   const L1 = headLayout(spec);
   const L0 = lk ? { ...L1, eyeRX: L1.eyeRX * lk.eyeSize, eyeRY: L1.eyeRY * lk.eyeSize, mouthW: L1.mouthW * lk.mouthWidth } : L1;
@@ -625,6 +633,10 @@ function TailFill({ spec, t }: { spec: CharacterSpec; t: number }) {
 // ---------------------------------------------------------------- сборка
 
 export function Character({ spec, face, pose, hands, motion, uid }: CharacterProps) {
+  if (spec.id === 'gennady') {
+    pose = { ...pose, headTilt: Math.max(-6, Math.min(6, pose.headTilt)) };
+    motion = { ...motion, headMul: Math.max(0.9, Math.min(1.12, motion.headMul ?? 1)) };
+  }
   const b = spec.build;
   const t = motion.t;
   const breathe = Math.sin(t * 2 * Math.PI * 0.28);

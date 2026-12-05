@@ -1,3 +1,4 @@
+import { mockQcConfig, passedReview } from './visualQaFixture.js';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -69,7 +70,7 @@ describe('CF-05.2: HTTP API Mini App', () => {
 
   async function boot(over: Record<string, string> = {}, withService = true) {
     const dir = tmpDir();
-    const env = testEnv({ CF_DATA_DIR: dir, TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_OWNER_ID: `${OWNER},777`, TELEGRAM_SEND_ENABLED: 'true', OPENAI_PRICES: 'gpt-6-luna=0.10/0.50', USD_RUB_RATE: '100', TAVILY_PRICE_USD_PER_CREDIT: '0.008', ...over });
+    const env = testEnv({ ...mockQcConfig, OPENAI_API_KEY: FAKE.openai, CF_DATA_DIR: dir, TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_OWNER_ID: `${OWNER},777`, TELEGRAM_SEND_ENABLED: 'true', OPENAI_PRICES: 'gpt-6-luna=0.10/0.50', USD_RUB_RATE: '100', TAVILY_PRICE_USD_PER_CREDIT: '0.008', ...over });
     const store = new BotStore(env.CF_DATA_DIR, () => new Date(NOW));
     const ledger = Ledger.inDataDir(dir);
     const kb = new KnowledgeBase(dir, () => new Date(NOW));
@@ -77,7 +78,7 @@ describe('CF-05.2: HTTP API Mini App', () => {
     const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), new FakeTtsTransport());
     const autopilot = new AutopilotController({ env, store, messenger, ledger, kb, ownerChatId: OWNER, speechkit, now: () => new Date(NOW) });
     const svc = new MiniAppService({ env, store, ledger, kb, autopilot, now: () => new Date(NOW) });
-    const app = createApp(env, { log: () => {}, miniApp: () => (withService ? svc : undefined) });
+    const app = createApp(env, { log: () => {}, miniApp: () => (withService ? svc : undefined), now: () => NOW });
     await new Promise<void>((r) => app.listen(0, '127.0.0.1', r));
     servers.push({ close: () => app.close() });
     const base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
@@ -164,7 +165,7 @@ describe('CF-05.2: HTTP API Mini App', () => {
     mkdirSync(t.dir, { recursive: true });
     writeFileSync(file, Buffer.from('0123456789'));
     await t.store.tx((s) => {
-      s.projects.p1 = { id: 'p1', title: 'Ролик', status: 'video_ready', versions: [], currentVersion: 1, feedback: [], history: [], token: 't', createdAt: '', updatedAt: '2026-12-01', video: { file, sha256: 'x', bytes: 10, version: 1, scriptHash: 'h', platform: 'youtube', renderMs: 1, frames: 1, durationSec: 5 }, autopilot: { runId: 'ap1', topicId: 'kt1', slot: 'proven', traits: {} as never, captions: { youtube: { title: 't', caption: 'c', tags: [], cta: '' }, instagram: { title: 't', caption: 'c', tags: [], cta: '' } }, reworks: 0 } } as never;
+      s.projects.p1 = { id: 'p1', title: 'Ролик', status: 'rendered', versions: [], currentVersion: 1, feedback: [], history: [], token: 't', createdAt: '', updatedAt: '2026-12-01', video: { ...passedReview('x'), file, sha256: 'x', bytes: 10, version: 1, scriptHash: 'h', platform: 'youtube', renderMs: 1, frames: 1, durationSec: 5 }, autopilot: { runId: 'ap1', topicId: 'kt1', slot: 'proven', traits: {} as never, captions: { youtube: { title: 't', caption: 'c', tags: [], cta: '' }, instagram: { title: 't', caption: 'c', tags: [], cta: '' } }, reworks: 0 } } as never;
     });
     const c = (await (await t.call('GET', '/app/api/content', ownerInit())).json()) as { videos: { media: string }[] };
     const media = c.videos[0]!.media;
@@ -178,5 +179,10 @@ describe('CF-05.2: HTTP API Mini App', () => {
     expect((await fetch(t.base + media.replace(/sig=[0-9a-f]/, 'sig=0'))).status).toBe(403);
     expect((await fetch(t.base + '/app/media/p1?exp=1&sig=' + 'a'.repeat(64))).status).toBe(403);
     expect((await fetch(t.base + media.replace('/p1?', '/p2?'))).status).toBe(403);
+    await t.store.tx((s) => { delete s.projects.p1!.video!.gate; });
+    const blocked = await (await t.call('GET', '/app/api/content', ownerInit())).json();
+    expect(blocked.videos[0]).toMatchObject({ approvalStatus: 'pending_qc', blocked: expect.stringMatching(/не завершены/) });
+    expect(blocked.videos[0].media).toBeUndefined();
+    expect((await fetch(t.base + media)).status).toBe(404);
   });
 });

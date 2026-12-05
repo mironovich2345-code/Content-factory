@@ -16,6 +16,7 @@ export const HOOK_MAX_WORDS = 16;
 export const MIN_SEC = 44; // черновая оценка до озвучки; после выравнивания по речи итог должен быть 45–60 с
 
 export interface QualityOpts {
+  durationAlreadyChecked?: boolean;
   /** Подтверждённые источники, с которыми допустимы факты и цитаты (инфоповод из кеша Tavily). */
   sourcedUrls?: string[];
   /** Выпущенные ранее сценарии (id + весь текст рассказчика) для проверки повторов по смыслу. */
@@ -50,7 +51,7 @@ export function scriptQuality(plan: ExpertPlan, opts: QualityOpts = {}): string[
   }
   if (!plan.segments.some((s) => s.role === 'conclusion')) errors.push('нет итога с призывом к действию (CTA)');
   // длительность 45–60 с по черновой раскадровке (после озвучки уточняется)
-  try {
+  if (!opts.durationAlreadyChecked) try {
     const sec = episodeDurationSec(compileExpert(planToScript(plan, 'q')));
     if (sec < MIN_SEC) errors.push(`ролик ≈ ${sec.toFixed(0)} с — короче 45 с`);
     if (sec > 62) errors.push(`ролик ≈ ${sec.toFixed(0)} с — длиннее 60 с`);

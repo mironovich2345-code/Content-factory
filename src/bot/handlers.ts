@@ -1,3 +1,5 @@
+import { isVisualLayoutFailure, latestRenderJob } from './types.js';
+import { reviewText, videoReviewBlock } from '../qc/gate.js';
 import path from 'node:path';
 import { PROJECT_ROOT } from '../config/env.js';
 import { GENNADY_LOOKS, LOOK_VARIANTS, type LookId } from '../video/characters/specs.js';
@@ -142,6 +144,11 @@ export class BotApp {
     if (text === '/start' || text === '/menu') {
       await this.d.store.tx((s) => void delete s.pending);
       await this.d.messenger.send(chat, this.welcome(), this.menu());
+      return;
+    }
+    if (text === '/rerender_ap4') {
+      if (this.d.editorial) await this.d.editorial.proposeAp4Rerender();
+      else await this.d.messenger.send(chat, 'Повторная сборка недоступна.');
       return;
     }
     if (text === '/publish') {
@@ -389,6 +396,11 @@ export class BotApp {
       await this.d.messenger.answerCallback(q.id, 'Видео не найдено или заменено другим файлом');
       return;
     }
+    const blocked = videoReviewBlock(snap.video);
+    if (blocked) {
+      await this.d.messenger.answerCallback(q.id, blocked.slice(0, 180));
+      return;
+    }
     if (action === 'vd' || action === 'vs' || action === 'vg') {
       // повторная отправка уже готового MP4 через очередь доставки — рендер не запускается, обработчик не ждёт Telegram
       if (!this.d.delivery) {
@@ -404,6 +416,8 @@ export class BotApp {
       if ('error' in v) return v;
       const p = v.p;
       if (p.video!.sha256.slice(0, shaPrefix.length) !== shaPrefix) return { error: 'Видео заменено другим файлом' };
+      const reason = videoReviewBlock(p.video);
+      if (reason) return { error: reason.slice(0, 180) };
       if (action === 'va') {
         this.d.store.transition(p, 'video_approved', `утверждено видео ${p.video!.sha256}`);
         p.approvedVideoSha256 = p.video!.sha256;
@@ -439,8 +453,10 @@ export class BotApp {
       if ('error' in v) return v;
       const p = v.p;
       if (!p.approvedHash || p.approvedVersion === undefined) return { error: 'Нет утверждённой версии сценария' };
+      const last = latestRenderJob(s, p);
+      if (isVisualLayoutFailure(last)) return { error: 'Сначала исправьте композицию — повтор той же сборки заблокирован' };
+      if (last?.params?.cachedVoiceOnly) return { error: 'Для повторной сборки ap4 запросите смету через /rerender_ap4' };
       this.d.store.transition(p, 'script_approved', 'повтор рендера владельцем');
-      const last = Object.values(s.jobs).filter((j) => j.projectId === p.id && j.kind === 'render').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
       for (const j of Object.values(s.jobs)) if (j.projectId === p.id && j.kind === 'render' && j.status === 'needs_attention') j.status = 'cancelled';
       // ролик со звуком повторяется со звуком: остаток согласованной суммы, озвученные реплики берутся из кеша бесплатно
       const voiced = !!last?.params?.voiced;
@@ -510,9 +526,12 @@ export class BotApp {
     const v = currentVersion(p);
     const dl = p.video ? latestDelivery(this.d.store.snapshot(), p) : undefined;
     const diag = this.lastDiagnosis(p.id);
+    const blocked = p.video && videoReviewBlock(p.video);
     const text = [
       `🎬 ${qt(p.title, 60)}`,
       `${STATUS_LABEL[p.status]}${p.video ? ` · ${Math.round(p.video.durationSec)} с${p.video.audio ? ` · ${rubs(p.video.audio.costRub)}` : ''}` : ''}`,
+      p.video ? reviewText(p.video) : '',
+      blocked ? `⛔ ${esc(blocked)}` : '',
       dl && (dl.status === 'failed' || dl.status === 'unknown') ? `Доставка: ${DELIVERY_LABEL[dl.status]}` : '',
       diag.length ? `Ошибка: ${humanError(this.lastKind(p.id), diag[0])}` : '',
     ]
@@ -601,11 +620,14 @@ export class BotApp {
 
   /** Отправка видео владельцу с кнопками решения. Возвращает file_id Telegram. */
   async sendVideo(chat: number, p: Project, as: 'video' | 'document'): Promise<string | undefined> {
+    const blocked = videoReviewBlock(p.video);
+    if (blocked) throw new Error(blocked);
     const vid = p.video!;
     // подпись — только результат, качество и расходы (CF-03.4); отчёт проверки, размеры, sha256 — в «Подробнее»
     const total = (vid.audio?.costRub ?? 0) + (vid.qc?.costRub ?? 0);
     const caption = [
       vid.audio ? qcCaption(vid.qc, total, qt(p.title, 60)) + (vid.audio.fakeTts ? ' (тестовая озвучка)' : '') : `🎬 ${qt(p.title, 60)}\n${Math.round(vid.durationSec)} с · без звука, 0 ₽`,
+      reviewText(vid),
       as === 'document' ? 'Файл без пересжатия.' : '',
     ]
       .filter(Boolean)
@@ -653,6 +675,7 @@ export class BotApp {
           ],
         ];
       case 'rendered': {
+        if (videoReviewBlock(p.video)) return [];
         const sha = p.video!.sha256.slice(0, 12);
         return [
           [
@@ -666,6 +689,7 @@ export class BotApp {
         ];
       }
       case 'video_approved': {
+        if (videoReviewBlock(p.video)) return [];
         const sha = p.video!.sha256.slice(0, 12);
         return [[
           { text: '📥 Получить видео', callback_data: `vg|${p.id}|${sha}` },
@@ -673,6 +697,7 @@ export class BotApp {
         ]];
       }
       case 'needs_attention':
+        if (isVisualLayoutFailure(latestRenderJob(this.d.store.snapshot(), p))) return [];
         return [[{ text: '🔁 Повторить бесплатно', callback_data: `rr|${p.id}|${t}` }]];
       default:
         return [];
@@ -823,6 +848,8 @@ export function assertCanPublish(env: Env, p: Project, platform: 'youtube' | 'in
   if (p.status !== 'video_approved' || !p.approvedVideoSha256 || p.approvedVideoSha256 !== p.video?.sha256) {
     throw new CfError('видео не утверждено владельцем (нужно утверждение конкретного sha256)', 'PUBLISH_NOT_APPROVED');
   }
+  const blocked = videoReviewBlock(p.video);
+  if (blocked) throw new CfError(blocked, 'PUBLISH_QC_BLOCKED');
   const approvedAt = p.history.findLast((h) => h.to === 'video_approved')?.at ?? '';
   assertPublishingAllowed(env, {
     platform,
@@ -836,7 +863,7 @@ export function assertCanPublish(env: Env, p: Project, platform: 'youtube' | 'in
 /** Отчёт автопроверки для «Подробнее»: полный текст из файла на Volume (или причина, почему его нет). */
 function qcReportText(q: QcSummary | undefined): string {
   if (!q) return '';
-  if (q.error) return `<b>Автопроверка не выполнена:</b> ${esc(q.error)}\nВидео выдано; решение — за вами.\n\n`;
+  if (q.error) return `<b>Автопроверка не выполнена:</b> ${esc(q.error)}\nДопуск к утверждению заблокирован.\n\n`;
   try {
     if (q.reportFile && existsSync(q.reportFile)) return `${qcDetails(JSON.parse(readFileSync(q.reportFile, 'utf8')) as QcReport)}\n\n`;
   } catch {

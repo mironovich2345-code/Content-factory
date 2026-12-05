@@ -1,3 +1,4 @@
+import { mockPassedReview, passedReview } from './visualQaFixture.js';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -18,7 +19,7 @@ const outcome = (file: string): RenderOutcome => ({ file, ms: 1, frames: 1072, s
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 function setup(dir?: string) {
-  const env = testEnv({ TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', ...(dir ? { CF_DATA_DIR: dir } : {}) });
+  const env = testEnv({ QC_ENABLED: 'true', TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', ...(dir ? { CF_DATA_DIR: dir } : {}) });
   const tg = new MockTelegram();
   const store = new BotStore(env.CF_DATA_DIR);
   const messenger = new Messenger(env, tg);
@@ -35,6 +36,7 @@ function setup(dir?: string) {
   const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId: OWNER, backoffMs: [0, 0, 0] });
   deps.delivery = delivery;
   const worker = new RenderWorker({ env, store, messenger, app, delivery, render, ownerChatId: OWNER, progressIntervalMs: 0 });
+  mockPassedReview(worker);
   return { env, tg, store, app, delivery, worker, renders, u: new UpdateFactory(OWNER) };
 }
 
@@ -159,7 +161,7 @@ describe('очередь доставки отдельно от производ
       s.store.transition(p, 'script_approved');
       s.store.transition(p, 'rendering');
       s.store.transition(p, 'rendered');
-      p.video = { file, sha256: 'a'.repeat(64), bytes: 11e6, version: 1, scriptHash: p.versions[0]!.hash, platform: 'youtube', renderMs: 97000, frames: 1072, durationSec: 35.7, delivered: false, deliveryAttempts: 2 };
+      p.video = { ...passedReview('a'.repeat(64)), file, sha256: 'a'.repeat(64), bytes: 11e6, version: 1, scriptHash: p.versions[0]!.hash, platform: 'youtube', renderMs: 97000, frames: 1072, durationSec: 35.7, delivered: false, deliveryAttempts: 2 };
       return p.id;
     });
     const rec = await s.store.tx((st) => recoverDeliveries(st, new Date().toISOString(), () => ++st.seq));

@@ -1,3 +1,4 @@
+import { videoReviewBlock } from '../qc/gate.js';
 import { esc } from './telegram.js';
 import type { BotState, ProductionBatch } from './types.js';
 import { fmtMin, rubs, short } from './ui.js';
@@ -19,7 +20,8 @@ const MARK: Record<string, string> = { done: '✅', failed: '⚠️', cancelled:
 
 export function batchText(st: BotState, b: ProductionBatch, live?: LiveStage): string {
   const jobs = b.jobIds.map((id) => st.jobs[id]).filter((j): j is NonNullable<typeof j> => !!j);
-  const done = jobs.filter((j) => j.status === 'done').length;
+  const blocked = jobs.filter((j) => j.status === 'done' && videoReviewBlock(st.projects[j.projectId]?.video)).length;
+  const done = jobs.filter((j) => j.status === 'done').length - blocked;
   const failed = jobs.filter((j) => j.status === 'failed' || j.status === 'needs_attention').length;
   const spent = jobs.reduce((a, j) => a + (st.projects[j.projectId]?.video?.audio?.costRub ?? j.spentRub ?? 0), 0);
   const finished = jobs.every((j) => j.status !== 'queued' && j.status !== 'running');
@@ -28,13 +30,14 @@ export function batchText(st: BotState, b: ProductionBatch, live?: LiveStage): s
   if (jobs.length === 1) {
     const j = jobs[0]!;
     const t = `«${titleOf(j.projectId, 40)}»`;
+    if (blocked) return `⚠️ ${t}: рендер завершён, приёмка заблокирована.`;
     if (j.status === 'done') return `✅ ${t} готов за ${elapsed} · ${rubs(spent)}. Видео ниже.`;
     if (failed) return `⚠️ ${t} не собран — причина ниже.`;
     const stage = live?.jobId === j.id ? live.stage : j.status === 'queued' ? 'в очереди' : 'подготовка';
     return `⏳ ${t}: ${stage} · ${elapsed}${spent ? ` · ${rubs(spent)}` : ''}`;
   }
   if (finished) {
-    return [`${failed ? '⚠️' : '✅'} Готово ${done} из ${jobs.length} за ${elapsed} · ${rubs(spent)}.`, failed ? `Не собрано: ${failed} — причина ниже.` : 'Видео ниже.'].join('\n');
+    return [`${failed || blocked ? '⚠️' : '✅'} Готово ${done} из ${jobs.length} за ${elapsed} · ${rubs(spent)}.`, blocked ? `Заблокировано проверкой: ${blocked}. Не собрано: ${failed}.` : failed ? `Не собрано: ${failed} — причина ниже.` : 'Видео ниже.'].join('\n');
   }
   const lines = jobs.map((j) => {
     const stage = live?.jobId === j.id ? ` — ${live.stage}` : '';

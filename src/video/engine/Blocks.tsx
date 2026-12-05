@@ -1,6 +1,7 @@
 import type React from 'react';
 import { wrapText } from '../props/Props.js';
 import { FONT_FAMILY, PALETTE as P, STROKE } from '../style/tokens.js';
+import { montserrat800Width } from '../style/montserrat800.js';
 import type { SceneT } from './schema.js';
 
 /**
@@ -23,7 +24,8 @@ const spring = (age: number, dur = 0.35) => (age <= 0 ? 0 : age >= dur ? 1 : 1 -
 const charW = 0.66;
 
 export function blockBox(b: BlockT): { x: number; y: number; w: number; h: number } {
-  return { x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h };
+  const h = b.type === 'headline' ? b.h : Math.max(b.h, fittedBlockHeight(b) ?? 0);
+  return { x: b.x - b.w / 2, y: b.y - h / 2, w: b.w, h };
 }
 
 /** Активна ли подсветка и какой индекс подсвечен в момент t. */
@@ -184,28 +186,93 @@ interface Ctx {
   sub: string;
 }
 
-function Headline({ b, age, ink }: Ctx) {
+function measuredLines(text: string, width: number, fontSize: number, letterSpacing = 0): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.trim().split(/[ \t\n]+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && montserrat800Width(next, fontSize, letterSpacing) > width) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function headlineLayout(b: BlockT) {
+  const width = b.w - 40;
   const text = b.text ?? '';
-  const est = Math.max(8, Math.floor(b.w / (110 * charW)));
-  let lines = wrapText(text, est);
-  let fs = fitFont(lines, b.w, 128, 60);
-  // переносим заново под итоговый кегль
-  lines = wrapText(text, Math.max(6, Math.floor(b.w / (fs * charW) + 0.01)));
-  fs = fitFont(lines, b.w, 128, 56);
-  const lh = fs * 1.12;
-  const top = b.y - (lines.length * lh) / 2 + fs * 0.8;
+  const longestWord = Math.max(1, ...text.split(/[ \t\n]+/).map((word) => montserrat800Width(word, 1)));
+  const fs = Math.max(56, Math.min(128, Math.floor(width / 8), Math.floor(width / longestWord)));
+  const lines = measuredLines(text, width, fs);
+  const title = measuredLines((b.title ?? '').toUpperCase(), width, 40, 4);
+  const lh = fs * 1.16;
+  const titleH = title.length ? title.length * 48 + 12 : 0;
+  return { lines, title, width, fs, lh, titleH, height: 28 + titleH + lines.length * lh };
+}
+
+function iconsLayout(b: BlockT) {
+  const cols = Math.min(b.items.length > 6 ? 3 : 4, Math.max(1, b.items.length));
+  const cell = Math.min(200, b.w / cols);
+  const rows = Math.ceil(b.items.length / cols);
+  // Верхние и нижние подписи входят в footprint, включая небольшой перелёт пружинки.
+  const height = rows * cell + (b.title ? 100 : 0) + (b.items.some((item) => item.label) ? 78 : 24);
+  return { cols, cell, rows, height };
+}
+
+function tipCardLayout(b: BlockT) {
+  const lines = measuredLines(b.text ?? '', b.w - 100, 46);
+  const fs = 46;
+  const height = 146 + lines.length * fs * 1.2;
+  return { lines, fs, height };
+}
+
+export function fittedBlockHeight(b: BlockT): number | undefined {
+  if (b.type === 'headline') return Math.ceil(headlineLayout(b).height);
+  if (b.type === 'icons') return Math.ceil(iconsLayout(b).height);
+  if (b.type === 'card') return Math.ceil(tipCardLayout(b).height);
+  return undefined;
+}
+
+export function textLayoutProblems(b: BlockT): string[] {
+  if (b.type === 'icons') {
+    const { cell: width } = iconsLayout(b);
+    const problems: string[] = [];
+    const title = b.title ? b.title + (b.suffix ? ` ${b.items.length}${b.suffix}` : '') : '';
+    if (montserrat800Width(title, 50) > b.w) problems.push('заголовок иконок шире блока');
+    if (b.items.some((item) => [...(item.label ?? '')].length * 28 * charW > width)) problems.push('подпись иконки шире своей ячейки');
+    if (b.items.length > 0 && width < 90) problems.push('не хватает места для читаемых иконок');
+    return problems;
+  }
+  if (b.type === 'card') {
+    const { lines, fs } = tipCardLayout(b);
+    return lines.some((line) => montserrat800Width(line, fs) > b.w - 100) ||
+      montserrat800Width((b.title ?? '').toUpperCase(), 36, 2) > b.w - 100 ? ['строка карточки шире блока'] : [];
+  }
+  if (b.type !== 'headline') return [];
+  const { lines, title, width, fs, height } = headlineLayout(b);
+  const problems: string[] = [];
+  if (lines.some((line) => montserrat800Width(line, fs) > width) || title.some((line) => montserrat800Width(line, 40, 4) > width)) problems.push('строка шире блока');
+  if (height > b.h) problems.push('строки не помещаются по высоте');
+  return problems;
+}
+
+function Headline({ b, age, ink }: Ctx) {
+  const { lines, title, fs, lh, titleH, height } = headlineLayout(b);
+  const top = b.y - height / 2 + 14;
   let wi = 0;
   return (
     <g>
-      {b.title && (
-        <text x={b.x} y={top - fs * 0.95} textAnchor="middle" fontSize={40} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.red} letterSpacing={4}>
-          {b.title.toUpperCase()}
+      {title.map((line, i) => (
+        <text key={i} x={b.x} y={top + 40 + i * 48} textAnchor="middle" fontSize={40} fontWeight={800} fontFamily={FONT_FAMILY} fill={P.red} letterSpacing={4}>
+          {line}
         </text>
-      )}
+      ))}
       {lines.map((l, i) => {
         const start = wi;
         wi += l.split(' ').length;
-        return <AccentText key={i} text={l} accents={b.accents} x={b.x} y={top + i * lh} fs={fs} fill={ink} revealT={0.07} age={age - start * 0.07} />;
+        return <AccentText key={i} text={l} accents={b.accents} x={b.x} y={top + titleH + fs + i * lh} fs={fs} fill={ink} revealT={0.07} age={age - start * 0.07} />;
       })}
     </g>
   );
@@ -412,9 +479,7 @@ function Flow({ b, t, ink, card }: Ctx) {
 
 function Icons({ b, t, ink, card, sub }: Ctx) {
   const shown = b.items.filter((it) => t >= it.t);
-  const cols = Math.min(b.items.length > 6 ? 3 : 4, Math.max(1, b.items.length));
-  const cell = Math.min(200, b.w / cols);
-  const rows = Math.ceil(b.items.length / cols);
+  const { cols, cell, rows } = iconsLayout(b);
   const top = b.y - (rows * cell) / 2 + (b.title ? 40 : 0);
   return (
     <g>
@@ -600,9 +665,8 @@ function Checklist({ b, t, ink, card }: Ctx) {
 }
 
 function TipCard({ b, age, ink, card }: Ctx) {
-  const lines = wrapText(b.text ?? '', Math.floor((b.w - 100) / (46 * charW)));
-  const fs = fitFont(lines, b.w - 100, 50, 34);
-  const h = Math.max(b.h, 140 + lines.length * fs * 1.2);
+  const { lines, fs, height } = tipCardLayout(b);
+  const h = Math.max(b.h, height);
   const y0 = b.y - h / 2;
   return (
     <Card x={b.x - b.w / 2} y={y0} w={b.w} h={h} fill={card} stroke={P.ink} scale={spring(age)}>

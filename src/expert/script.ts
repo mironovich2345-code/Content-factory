@@ -255,7 +255,7 @@ const RESEARCH = /(?<![а-яё])(исследовани|статистик|по 
 const PROMISE = /(?<!не\s)(гарантир\S*|обеспеч\S*|точно получишь|обязательно получишь)\s+(\S+\s+)?(повышени|рост|прибав|зарплат|сохранени|должност)/i;
 
 /** Редакторская проверка экспертного текста до раскадровки и озвучки. */
-export function checkExpertScript(script: ExpertScriptT, cps = 14): ExpertCheck {
+export function checkExpertScript(script: ExpertScriptT, cps = 14, ctaContext = SAFE_CTA_CONTEXT): ExpertCheck {
   const errors: string[] = [];
   const warnings: string[] = [];
   const lines = script.segments.flatMap((s) => segmentLines(s, script.narrator));
@@ -275,15 +275,16 @@ export function checkExpertScript(script: ExpertScriptT, cps = 14): ExpertCheck 
   if (script.segments[0]!.role !== 'hook') errors.push('первый фрагмент должен быть хуком');
   if (script.segments.some((s) => s.role === 'cta' || s.mode === 'cta')) errors.push('призыв задаётся в поле cta, а не отдельным фрагментом (в ролике один призыв)');
   errors.push(...checkExpertCta(script.cta));
-  // финал с призывом входит в 60 с: оценка по самому длинному варианту призыва
-  const ctaChars = Math.max(...[script.cta.primary, script.cta.fallback].filter(Boolean).map((c) => [...c!.say].length));
+  const activeCta = resolveExpertCta(script.cta, ctaContext).spec;
+  const ctaChars = [...(activeCta ?? script.cta.primary).say].length;
   const ctaSec = Math.max(CTA_SCENE.min, ctaChars / cps + CTA_SCENE.hold + LEAD + TAIL);
   if (ctaSec > CTA_SCENE.max) errors.push(`финал с призывом ≈ ${ctaSec.toFixed(1)} с — нужно 4–7 с`);
   const speechSec = chars / cps;
   const fixedSec = estimatedSec - speechSec + ctaSec;
   const totalSec = speechSec + fixedSec;
   // речь можно мягко ускорить до ×1,18 (LiveTTS без подсказки скорости); дальше — сокращать текст
-  if (speechSec / 1.18 + fixedSec > 60) errors.push(`текст с финалом ≈ ${totalSec.toFixed(0)} с не помещается в 60 с даже с ускорением ×1,18 — сократите на ${Math.ceil(((speechSec / 1.18 + fixedSec - 60) * cps) / 7)} слов`);
+  if (totalSec < 44) errors.push(`ролик ≈ ${totalSec.toFixed(1)} с — короче 45 с`);
+  if (speechSec / 1.18 + fixedSec > 60) errors.push(`текст с финалом ≈ ${totalSec.toFixed(0)} с не помещается в 60 с даже с ускорением ×1,18 — сократите речь минимум на ${Math.ceil((speechSec / 1.18 + fixedSec - 60) * cps * 1.18)} символов`);
   else if (totalSec > 60) warnings.push(`по расчётному темпу ${cps} симв./с ролик ≈ ${totalSec.toFixed(0)} с — понадобится ускорение речи ×${(speechSec / (60 - fixedSec)).toFixed(2)}`);
   for (const r of ['problem', 'practice', 'conclusion'] as const) if (!script.segments.some((s) => s.role === r)) errors.push(`нет фрагмента «${r}»`);
   // доля режимов по оценке длительности

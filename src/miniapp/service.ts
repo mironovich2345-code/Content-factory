@@ -1,3 +1,4 @@
+import { reviewState, reviewStatus, videoReviewBlock } from '../qc/gate.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { AutopilotController } from '../autopilot/controller.js';
 import type { KnowledgeBase } from '../autopilot/kb.js';
@@ -46,7 +47,7 @@ export class MiniAppService {
   }
   videoFile(projectId: string): string | undefined {
     const p = this.d.store.snapshot().projects[projectId];
-    if (!p?.video || p.demo) return undefined;
+    if (!p?.video || p.demo || p.supersededAt || (p.status !== 'rendered' && p.status !== 'video_approved') || videoReviewBlock(p.video)) return undefined;
     return p.video.file;
   }
 
@@ -57,7 +58,9 @@ export class MiniAppService {
     const ap = this.d.autopilot;
     const run = ap.currentRun(st);
     const sp = this.d.ledger.summary(this.now());
-    const items = run ? Object.values(run.items) : [];
+    const items = run ? Object.values(run.items).map((item) => item.state === 'ready' && videoReviewBlock(st.projects[item.projectId]?.video)
+      ? { ...item, state: 'blocked' as const }
+      : item) : [];
     const pubs = Object.values(st.publications ?? {});
     const videos = Object.values(st.projects).filter((p) => p.autopilot && p.video);
     return {
@@ -66,7 +69,7 @@ export class MiniAppService {
         : undefined,
       videosPerRun: ap.videosPerRun(),
       spend: { todayRub: round2(sp.today), monthRub: round2(sp.month), dailyLimitRub: this.d.env.BUDGET_DAILY_RUB, monthlyLimitRub: this.d.env.BUDGET_MONTHLY_RUB, perOperationLimitRub: this.d.env.BUDGET_PER_OPERATION_RUB },
-      totals: { ready: videos.filter((p) => !p.autopilot!.blocked).length, published: pubs.filter((p) => p.status === 'published').length },
+      totals: { ready: videos.filter((p) => !p.autopilot!.blocked && !videoReviewBlock(p.video)).length, published: pubs.filter((p) => p.status === 'published').length },
       publishingEnabled: this.d.env.PUBLISHING_ENABLED,
     };
   }
@@ -108,8 +111,10 @@ export class MiniAppService {
           status: p.status,
           hasVideo: !!p.video,
           durationSec: p.video?.durationSec,
-          media: p.video ? `/app/media/${p.id}?exp=${Math.floor(exp)}&sig=${this.mediaSig(p.id, Math.floor(exp))}` : undefined,
-          blocked: a.blocked?.reason,
+          media: p.video && !p.supersededAt && (p.status === 'rendered' || p.status === 'video_approved') && !videoReviewBlock(p.video) ? `/app/media/${p.id}?exp=${Math.floor(exp)}&sig=${this.mediaSig(p.id, Math.floor(exp))}` : undefined,
+          blocked: p.video ? videoReviewBlock(p.video) ?? a.blocked?.reason : undefined,
+          review: p.video ? reviewState(p.video) : undefined,
+          approvalStatus: reviewStatus(p.video),
           captions: { youtube: a.captions.youtube, instagram: a.captions.instagram },
           script: (e?.scenes ?? []).map((s) => s.narration ?? s.text ?? '').filter(Boolean).slice(0, 12),
           qc: p.video?.qc ? { verdict: p.video.qc.verdict, score: p.video.qc.score, critical: p.video.qc.critical, major: p.video.qc.major, minor: p.video.qc.minor, notRun: p.video.qc.notRun } : undefined,

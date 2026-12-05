@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { humanError, DIGEST_MAX, NOTICE_MAX, short, visibleLength } from '../src/bot/ui.js';
 import { type AuditFlow, runBotAudit } from '../src/bot/uxAudit.js';
 import { tmpDir } from './helpers.js';
+import { mockPassedReview } from './visualQaFixture.js';
 
 /**
  * CF-03.3.4 — упрощение Telegram-бота: правила проверяются на прогоне ВСЕХ пользовательских сценариев
@@ -13,7 +14,7 @@ const find = (title: string) => flows.find((f) => f.title.startsWith(title))!;
 const shown = (f: AuditFlow) => f.out.filter((o) => o.kind !== 'toast');
 
 beforeAll(async () => {
-  flows = await runBotAudit(path.join(tmpDir(), 'audit'));
+  flows = await runBotAudit(path.join(tmpDir(), 'audit'), mockPassedReview);
 }, 240_000);
 
 describe('CF-03.3.4: короткие уведомления', () => {

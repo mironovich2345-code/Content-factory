@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
 import { cgroupMemory, cgroupOomKills, processGroupRss } from '../core/sysmon.js';
 import type { ChildMessage, GlMode, RenderSpec, RenderStage } from './renderJob.js';
 
@@ -301,11 +302,20 @@ function runSegment(
         s.onLeftovers(left);
         emit({ type: 'log', message: `после завершения рендера принудительно остановлено процессов: ${left} (${names.join(', ')})` });
       }
-      rmSync(tmp, { recursive: true, force: true });
-      if (result && code === 0) return resolve(result);
-      const msg = childError?.message ?? (killedFor === 'job-timeout' ? 'превышено общее время задачи' : killedFor === 'cancelled' ? 'рендер отменён' : `процесс рендера завершился: code ${code}, signal ${signal}. ${stderr.trim().split('\n').slice(-3).join(' ')}`);
-      const kind = killedFor ?? (signal === 'SIGKILL' ? 'killed' : classify(msg));
-      reject(new RenderFailure(msg.slice(0, 600), childError?.stage ?? stage, childError ? childError.lastFrame : frame, kind, s.peak.group, s.peak.ws));
+      const cleanup = async () => {
+        const deadline = Date.now() + 1000;
+        while (child.pid && processGroupRss(child.pid)?.pids.length) {
+          if (Date.now() >= deadline) throw new Error('группа процессов рендера не завершилась после SIGKILL');
+          await delay(20);
+        }
+        rmSync(tmp, { recursive: true, force: true });
+      };
+      void cleanup().then(() => {
+        if (result && code === 0) return resolve(result);
+        const msg = childError?.message ?? (killedFor === 'job-timeout' ? 'превышено общее время задачи' : killedFor === 'cancelled' ? 'рендер отменён' : `процесс рендера завершился: code ${code}, signal ${signal}. ${stderr.trim().split('\n').slice(-3).join(' ')}`);
+        const kind = killedFor ?? (signal === 'SIGKILL' ? 'killed' : classify(msg));
+        reject(new RenderFailure(msg.slice(0, 600), childError?.stage ?? stage, childError ? childError.lastFrame : frame, kind, s.peak.group, s.peak.ws));
+      }, reject);
     });
   });
 }

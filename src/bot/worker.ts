@@ -1,3 +1,5 @@
+import { reviewText, videoGate, videoReviewBlock } from '../qc/gate.js';
+import { prepareVisualLayout, VISUAL_LAYOUT_REVISION, VisualLayoutError, visualLayoutProblems } from '../qc/visualLayout.js';
 import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -5,8 +7,11 @@ import type { Env } from '../config/env.js';
 import { redact } from '../core/redact.js';
 import type { EpisodeT } from '../video/engine/schema.js';
 import { SILENT_STAGES, STAGE_LABEL, STAGE_ORDER, type RenderStage } from '../video/renderJob.js';
+import { qcForecast, qcProductionBlock } from '../qc/providers.js';
+import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
+import { Ledger } from '../core/ledger.js';
 import { produceVoiced, type ProduceResult } from '../production/produce.js';
-import type { VoicingDeps } from '../production/voicing.js';
+import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
 import { BudgetCeilingError } from '../editorial/meter.js';
 import type { RenderEvent, RenderOutcome } from '../video/renderRunner.js';
 import { RenderFailure } from '../video/renderRunner.js';
@@ -69,6 +74,7 @@ const mbOf = (b?: number) => (b === undefined ? undefined : Math.round(b / 10485
 
 /** Понятная владельцу причина ошибки рендера. */
 export function explainFailure(e: unknown, frameTimeoutMs: number): { kind: string; reason: string } {
+  if (e instanceof VisualLayoutError) return { kind: 'visual-layout', reason: redact(e.message) };
   if (e instanceof BudgetCeilingError) return { kind: 'budget', reason: e.message };
   if (e instanceof RenderFailure) {
     switch (e.kind) {
@@ -204,7 +210,7 @@ export class RenderWorker {
         job.startedAt = this.d.store.nowIso();
         this.d.store.transition(p, 'rendering', `задача ${job.id}, запуск ${job.attempts}`);
         const ver = p.versions.find((v) => v.v === job.version)!;
-        return { skip: false as const, jobId: job.id, projectId: p.id, title: p.title, version: job.version, hash: job.scriptHash, episode: ver.episode, templateId: p.templateId, attempt: job.attempts, restarts: job.restarts ?? 0, voiced: !!job.params?.voiced };
+        return { skip: false as const, jobId: job.id, projectId: p.id, title: p.title, version: job.version, hash: job.scriptHash, episode: ver.episode, templateId: p.templateId, attempt: job.attempts, restarts: job.restarts ?? 0, voiced: !!job.params?.voiced, cachedVoiceOnly: !!job.params?.cachedVoiceOnly };
       });
       if (!picked) break;
       if (picked.skip) continue;
@@ -212,12 +218,12 @@ export class RenderWorker {
     }
   }
 
-  private async process(j: { jobId: string; projectId: string; title: string; version: number; hash: string; episode: EpisodeT; templateId?: string; attempt: number; restarts: number; voiced?: boolean }): Promise<void> {
+  private async process(j: { jobId: string; projectId: string; title: string; version: number; hash: string; episode: EpisodeT; templateId?: string; attempt: number; restarts: number; voiced?: boolean; cachedVoiceOnly?: boolean }): Promise<void> {
     const chat = this.d.ownerChatId;
     const platform = this.d.platform ?? 'youtube';
-    const out = path.join(this.d.store.videosDir, `${j.projectId}-v${j.version}-${j.hash.slice(0, 12)}-${platform}.mp4`);
+    const out = path.join(this.d.store.videosDir, `${j.projectId}-v${j.version}-${j.hash.slice(0, 12)}-${platform}${j.cachedVoiceOnly ? `-${j.jobId}` : ''}.mp4`);
     // рабочий каталог на Volume: готовые сегменты переживают перезапуск контейнера
-    const workDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}`);
+    const workDir = path.join(this.d.store.dir, 'work', `${j.projectId}-${j.hash.slice(0, 12)}-${platform}-visual-qa-${VISUAL_LAYOUT_REVISION}${j.cachedVoiceOnly ? `-${j.jobId}` : ''}`);
     const view = new ProgressView(j.voiced ? STAGE_ORDER : SILENT_STAGES);
     const head = `⚙️ <b>Рендер «${esc(j.title)}»</b> v${j.version} · задача ${j.jobId}${j.restarts ? ` · продолжение после перезапуска (${j.restarts})` : ''}`;
     const interval = this.d.progressIntervalMs ?? 15_000;
@@ -315,7 +321,7 @@ export class RenderWorker {
     let produced: ProduceResult | undefined;
     // GENNADY 3.1: образ Геннадия — только выбранный владельцем; до выбора классический (раскадровка не меняется)
     const fit = applyLook(j.episode, this.d.store.snapshot().look?.id ?? this.d.env.GENNADY_LOOK);
-    const episode = fit.episode;
+    let episode = fit.episode;
     if (fit.adjusted.length) this.log(`${j.jobId} образ ${fit.look}: кадр подогнан в сценах ${fit.adjusted.join(', ')}`);
     if (fit.fallback) this.log(`${j.jobId} классический образ: ${fit.fallback}`);
     // отдельно от каталога сегментов: рендер удаляет свой каталог после склейки
@@ -324,6 +330,16 @@ export class RenderWorker {
       this.log(`${j.jobId} старт ${j.voiced ? 'производства со звуком' : 'рендера'} → ${path.basename(out)}`);
       if (j.voiced) {
         if (!this.d.speechkit) throw new Error('озвучка не настроена (SpeechKit)');
+        const qcBlock = qcProductionBlock(this.d.env);
+        const qcRub = qcForecast(this.d.env, 60).rub;
+        const voice = voicingForecast(this.d.env, episode, this.d.speechkit);
+        if (j.cachedVoiceOnly && voice.cachedLines !== voice.lines) throw new Error('Исходная озвучка отсутствует в кеше');
+        const job = this.d.store.snapshot().jobs[j.jobId]!;
+        const ceiling = (job.approvedBudgetRub ?? 0) - (job.spentRub ?? 0);
+        const blocked = qcBlock ?? new BudgetGuard(limitsFromEnv(this.d.env), Ledger.inDataDir(this.d.env.CF_DATA_DIR)).precheckTotal(voice.rub + qcRub, true);
+        if (blocked || voice.rub + qcRub > ceiling + 1e-9) {
+          throw new BudgetCeilingError(blocked ?? 'согласованная сумма не покрывает озвучку и обязательный QC');
+        }
         produced = await produceVoiced({
           env: this.d.env,
           episode,
@@ -332,10 +348,11 @@ export class RenderWorker {
           workDir: audioWorkDir,
           dataDir: this.d.env.CF_DATA_DIR,
           speechkit: this.d.speechkit,
+          cachedVoiceOnly: j.cachedVoiceOnly,
           budget: {
             remainingRub: () => {
               const job = this.d.store.snapshot().jobs[j.jobId];
-              return (job?.approvedBudgetRub ?? 0) - (job?.spentRub ?? 0);
+              return (job?.approvedBudgetRub ?? 0) - (job?.spentRub ?? 0) - qcRub;
             },
             spend: (rub) => this.d.store.tx((s) => void (s.jobs[j.jobId]!.spentRub = Math.round(((s.jobs[j.jobId]!.spentRub ?? 0) + rub) * 1e6) / 1e6)),
           },
@@ -357,6 +374,7 @@ export class RenderWorker {
         rmSync(audioWorkDir, { recursive: true, force: true });
         view.detail.mix = `${produced.sfx.length} эффектов, ${produced.audio.integratedLufs.toFixed(1)} LUFS, пик ${produced.audio.truePeakDb.toFixed(1)} dB`;
       } else {
+        episode = prepareVisualLayout(episode, 'до рендера');
         outcome = await this.d.render({ episode, out, platform, workDir, onEvent, signal: this.abort.signal });
       }
     } catch (e) {
@@ -419,13 +437,13 @@ export class RenderWorker {
         concurrency: this.d.env.RENDER_CONCURRENCY,
       },
     };
-    // Автопроверка качества фактического MP4 (CF-03.4): только ролик со звуком — по раскадровке ПОСЛЕ синхронизации.
-    // Бесплатные проверки всегда; платные — по настройкам и в пределах согласованной суммы задачи. Ошибка проверки
-    // не теряет готовое видео: владелец получает его с пометкой «автопроверка не выполнена».
-    if (produced && this.d.env.QC_ENABLED) {
+    // Приёмка фактического MP4 по финальной раскадровке. Отсутствие QC блокирует выдачу.
+    if (this.d.env.QC_ENABLED) {
       view.detail.verify = 'автопроверка качества';
       push(true);
-      info.qc = await this.runQc(j, out, info.sha256, produced.episode);
+      const review = await this.runQc(j, out, info.sha256, produced?.episode ?? episode);
+      info.qc = review.summary;
+      info.gate = review.gate;
     }
     const refRoot = this.d.referenceRoot ?? REFERENCE_ROOT;
     const ref = referenceFor(j.templateId, refRoot);
@@ -451,6 +469,16 @@ export class RenderWorker {
       }
       job.status = 'done';
       delete job.diagnosis;
+      if (j.cachedVoiceOnly && p.autopilot) {
+        const a = p.autopilot;
+        if (p.video) a.prevVideos = [...(a.prevVideos ?? []), { file: p.video.file, sha256: p.video.sha256, verdict: p.video.qc?.verdict }];
+        a.released = true;
+        const blocked = videoReviewBlock(info);
+        if (blocked) a.blocked = { sha: info.sha256, reason: blocked };
+        else delete a.blocked;
+        const item = s.autopilot?.runs[a.runId]?.items[p.id];
+        if (item) Object.assign(item, { state: blocked ? 'blocked' : 'ready', note: blocked, verdict: info.qc?.verdict });
+      }
       p.video = info;
       this.d.store.transition(p, 'rendered', `видео ${info.sha256.slice(0, 12)}`);
       return true;
@@ -468,18 +496,19 @@ export class RenderWorker {
     // Доставка — отдельная очередь: ошибка или медленный Telegram не останавливают следующие рендеры.
     // CF-05: ролик автопилота выдаётся владельцу после оценки (критический дефект / автодоработка), а не сразу после рендера
     const held = this.d.store.snapshot().projects[j.projectId]?.autopilot;
-    const q = held && !held.released ? undefined : await this.d.delivery?.enqueue(j.projectId, 'auto');
+    const blocked = videoReviewBlock(info);
+    const q = blocked || (held && !held.released) ? undefined : await this.d.delivery?.enqueue(j.projectId, 'auto');
     this.d.onProjectRendered?.(j.projectId);
     void progressSent.then(async () => {
       await editing;
       if (msgId === undefined) return;
       // итог — в том же сообщении: «готов за … · цена» (отдельного уведомления нет; видео приходит следом)
-      await this.d.messenger.edit(chat, msgId, liveText()).catch(() => {});
+      await this.d.messenger.edit(chat, msgId, blocked ? `${reviewText(info)}\nРолик заблокирован: ${esc(blocked)}` : liveText()).catch(() => {});
       void q;
     });
   }
 
-  private async runQc(j: { jobId: string; projectId: string }, file: string, sha256: string, episode: ProduceResult['episode']): Promise<QcSummary> {
+  private async runQc(j: { jobId: string; projectId: string }, file: string, sha256: string, episode: ProduceResult['episode']): Promise<{ summary: QcSummary; gate?: VideoInfo['gate'] }> {
     const dir = path.join(this.d.env.CF_DATA_DIR, 'qc');
     const reportFile = path.join(dir, `${j.projectId}-${sha256.slice(0, 12)}.json`);
     const workDir = path.join(this.d.store.dir, 'work', `${j.jobId}-qc`);
@@ -495,6 +524,7 @@ export class RenderWorker {
         vision: this.d.qc?.vision,
         recognizer: this.d.qc?.recognizer,
         videoId: j.projectId,
+        visualLayout: visualLayoutProblems(episode),
         budget: {
           remainingRub: () => {
             const job = this.d.store.snapshot().jobs[j.jobId];
@@ -508,11 +538,11 @@ export class RenderWorker {
       this.d.store.event('qc.done', { jobId: j.jobId, verdict: r.verdict, score: r.score, critical: sum.critical, major: sum.major, costRub: r.costRub });
       this.log(`${j.jobId} автопроверка: ${r.verdict}${r.score !== undefined ? ` ${r.score}/100` : ''}, критических ${sum.critical}, серьёзных ${sum.major}, ${r.costRub.toFixed(2)} ₽`);
       if (this.d.env.QC_AUTO_REWORK) this.log(`${j.jobId} автодоработка: ${autoReworkPlan(r).reason}`);
-      return sum;
+      return { summary: sum, gate: videoGate(r) };
     } catch (e) {
       const msg = redact((e as Error).message ?? String(e)).slice(0, 200);
       this.log(`${j.jobId} автопроверка не выполнена: ${msg}`);
-      return { verdict: 'incomplete', critical: 0, major: 0, minor: 0, costRub: 0, visionRub: 0, asrRub: 0, notRun: ['вся автопроверка'], reportFile: '', error: msg };
+      return { summary: { verdict: 'incomplete', critical: 0, major: 0, minor: 0, costRub: 0, visionRub: 0, asrRub: 0, notRun: ['вся автопроверка'], reportFile: '', error: msg } };
     } finally {
       rmSync(workDir, { recursive: true, force: true });
     }
@@ -528,7 +558,7 @@ export class RenderWorker {
     const { kind, reason } = explainFailure(e, this.d.env.RENDER_FRAME_TIMEOUT_MS);
     const rf = e instanceof RenderFailure ? e : undefined;
     const diagnosis: RenderDiagnosis = {
-      stage: STAGE_LABEL[rf?.stage ?? view.stage],
+      stage: e instanceof VisualLayoutError ? `Компоновка ${e.phase}` : STAGE_LABEL[rf?.stage ?? view.stage],
       frame: rf?.frame ?? view.rendered,
       totalFrames: view.total,
       kind,
@@ -545,7 +575,8 @@ export class RenderWorker {
       const p = s.projects[j.projectId]!;
       job.error = raw;
       job.diagnosis = diagnosis;
-      if (job.attempts < MAX_RENDER_ATTEMPTS) {
+      if (kind === 'visual-layout') job.params = { ...job.params, visualLayoutRevision: VISUAL_LAYOUT_REVISION };
+      if (kind !== 'visual-layout' && job.attempts < MAX_RENDER_ATTEMPTS) {
         job.status = 'queued';
         this.d.store.transition(p, 'script_approved', 'ошибка рендера — повтор');
         return true;
@@ -558,7 +589,8 @@ export class RenderWorker {
     if (retry) return;
     const p = this.d.store.snapshot().projects[j.projectId]!;
     // человеческим языком и коротко; этап, кадр, память и исходный текст ошибки — в «Подробнее»
-    const text = `⚠️ ${qt(j.title)} не собран: ${humanError(kind, `${reason} ${raw}`)}`;
+    const message = kind === 'visual-layout' ? esc(reason.split('; ')[0]!.slice(0, 140)) : humanError(kind, `${reason} ${raw}`);
+    const text = `⚠️ ${qt(j.title)} не собран: ${message}`;
     const details = [
       `⚠️ <b>Рендер «${esc(j.title)}» не удался</b>`,
       `Этап: ${esc(diagnosis.stage)}${diagnosis.totalFrames ? ` · кадр ${diagnosis.frame} из ${diagnosis.totalFrames}` : ''}`,
@@ -566,7 +598,7 @@ export class RenderWorker {
       `Текст ошибки: <code>${esc(raw.slice(0, 300))}</code>`,
       `Время до ошибки: ${fmtDur(diagnosis.elapsedSec * 1000)}${diagnosis.peakGroupRssMb ? ` · пик памяти рендера ${diagnosis.peakGroupRssMb} МБ` : ''}${diagnosis.peakContainerMb ? `, контейнера ${diagnosis.peakContainerMb} МБ` : ''}`,
       '',
-      'Автоматический повтор не выполняется. Сценарий, утверждение и история сохранены; повтор не создаёт дубликат и не оплачивает уже озвученные реплики.',
+      kind === 'visual-layout' ? 'Сценарий и кеш озвучки сохранены. Для новой попытки нужна исправленная композиция.' : 'Автоматический повтор не выполняется. Сценарий, утверждение и история сохранены; повтор не создаёт дубликат и не оплачивает уже озвученные реплики.',
     ].join('\n');
     if (msgId !== undefined) {
       const st = this.d.store.snapshot();

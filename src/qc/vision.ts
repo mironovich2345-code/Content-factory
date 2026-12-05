@@ -45,7 +45,11 @@ export const QC_INSTRUCTIONS = `Ты — строгий выпускающий �
   инструментальной проверки; cta (0–10) финал и призыв.
 - issues: только реальные проблемы, видимые на кадрах или следующие из текста: читаемость текста, обрезанные
   элементы, наложение субтитров/персонажей/графики, безопасные зоны Instagram и YouTube (нижние 300 px, верхние 160 px),
-  соответствие Геннадия образу, логичность визуальных метафор, соответствие графики произносимому тексту,
+  переполнение строк внутри карточек, пересечение текста с иконками, таймером, персонажем и CTA.
+  Отдельно проверь Геннадия на каждом кадре: один закрытый или полузакрытый глаз, деформация морды, съехавшие
+  черты лица и дефектная поза относятся к character. Симметричное моргание допустимо.
+  Для overlap, safe_zone, cropped, character и нечитаемого текста ставь минимум major.
+  Также оцени логичность визуальных метафор, соответствие графики произносимому тексту,
   разнообразие кадров, качество финала. Для каждой — at (таймкод кадра), category, severity (critical|major|minor),
   area (script|visual|voice|edit), problem, fix — конкретно и коротко.
 Не оценивай охват и удержание аудитории. Не выдумывай то, чего нет на кадрах.`;
@@ -82,12 +86,19 @@ export function visionPrompt(input: VisionInput): string {
     `Кадры (${input.frames.length}), по порядку: ${input.frames.map((f) => `${f.t.toFixed(1)} с — ${f.reason}`).join('; ')}.`,
     '',
     'Текст сценария:',
-    script,
+    script.slice(0, 4000),
     '',
     input.transcript ? `Фактическая речь (распознавание): ${input.transcript.slice(0, 2500)}` : 'Распознавание речи не выполнялось.',
     '',
     input.instrumental.length ? `Замечания инструментальной проверки: ${input.instrumental.map((i) => `${i.at?.toFixed(1) ?? '—'} с: ${i.problem}`).join('; ').slice(0, 1500)}` : 'Инструментальная проверка замечаний не нашла.',
   ].join('\n');
+}
+
+export const QC_OUTPUT_TOKENS = 1500;
+export const QC_SCHEMA = { name: 'qc_review', schema: SCHEMA as unknown as Record<string, unknown> };
+
+export function estimateQcVisionRub(env: Env, frames: number, input: string, model = modelFor(env, 'qc')): number {
+  return estimateVisionRub(env, QC_INSTRUCTIONS + input + JSON.stringify(QC_SCHEMA), frames, QC_OUTPUT_TOKENS, model);
 }
 
 const clampScores = (s: Partial<QcScores>): QcScores =>
@@ -113,7 +124,7 @@ export class OpenAiVisionReviewer implements VisionReviewer {
     this.name = modelFor(env, 'qc');
   }
   estimateRub(frames: number, promptChars: number): number {
-    return estimateVisionRub(this.env, 'x'.repeat(QC_INSTRUCTIONS.length + promptChars), frames, 1500, this.name);
+    return estimateQcVisionRub(this.env, frames, 'x'.repeat(promptChars), this.name);
   }
   async review(input: VisionInput, o: { videoId?: string }): Promise<VisionResult> {
     const r = await this.openai.generate({
@@ -121,8 +132,8 @@ export class OpenAiVisionReviewer implements VisionReviewer {
       input: visionPrompt(input),
       images: input.frames.map(jpegDataUrl),
       allowPaid: true,
-      jsonSchema: { name: 'qc_review', schema: SCHEMA as unknown as Record<string, unknown> },
-      maxOutputTokens: 1500,
+      jsonSchema: QC_SCHEMA,
+      maxOutputTokens: QC_OUTPUT_TOKENS,
       operation: 'qc.review',
       task: 'qc',
       videoId: o.videoId,

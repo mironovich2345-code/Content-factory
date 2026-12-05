@@ -30,6 +30,7 @@ export interface QcBudget {
 }
 
 export interface QcInput {
+  visualLayout?: string[];
   env: Env;
   file: string;
   sha256: string;
@@ -54,7 +55,7 @@ export function verdictOf(checks: QcCheck[], issues: QcIssue[], score: number | 
   if (issues.some((i) => i.severity === 'critical')) return 'blocked';
   if (checks.some((c) => c.mandatory && (c.status === 'not_run' || c.status === 'skipped')) || score === undefined) return 'incomplete';
   if (score < 70) return 'reject';
-  if (score < 85 || issues.some((i) => i.severity === 'major')) return 'rework';
+  if (score < 85 || checks.some((c) => c.mandatory && c.status === 'failed') || issues.some((i) => i.severity === 'major')) return 'rework';
   return 'accept';
 }
 
@@ -77,10 +78,11 @@ export async function runQc(q: QcInput): Promise<QcReport> {
   const recName = typeof q.recognizer === 'function' ? 'simulated-asr' : q.recognizer?.name;
   const models = { ...(visionOn ? { vision: q.vision!.name } : {}), ...(asrOn ? { asr: recName } : {}) };
   mkdirSync(q.cacheDir, { recursive: true });
-  const cached = path.join(q.cacheDir, `${cacheKey(q.sha256, models)}.json`);
+  const cached = path.join(q.cacheDir, `${cacheKey(q.sha256, models)}-${createHash('sha256').update(JSON.stringify([q.visualLayout ?? null, env.QC_FRAMES_MAX])).digest('hex').slice(0, 12)}.json`);
+  const complete = (r: QcReport) => r.verdict !== 'incomplete' && !r.checks.some((c) => c.mandatory && (c.status === 'not_run' || c.status === 'skipped'));
   if (existsSync(cached)) {
     const r = JSON.parse(readFileSync(cached, 'utf8')) as QcReport;
-    return { ...r, costRub: 0, notes: [...r.notes, 'результат взят из кеша проверки (тот же файл, критерии и модели) — без оплаты'] };
+    if (complete(r)) return { ...r, costRub: 0, notes: [...r.notes, 'результат взят из кеша проверки (тот же файл, критерии и модели) — без оплаты'] };
   }
   mkdirSync(q.workDir, { recursive: true });
   const checks: QcCheck[] = [];
@@ -103,6 +105,12 @@ export async function runQc(q: QcInput): Promise<QcReport> {
     issues.push(...sp.issues);
   }
 
+  const layout = q.visualLayout ?? [];
+  if (q.visualLayout !== undefined) checks.push({ id: 'visual-layout', title: 'Геометрия финальной раскадровки', method: 'instrumental', mandatory: true,
+    status: q.visualLayout === undefined ? 'not_run' : layout.length ? 'failed' : 'passed' });
+  for (const problem of layout) issues.push({ check: 'visual-layout', severity: 'critical', area: 'visual',
+    method: 'instrumental', problem, fix: 'переразместить элементы перед повторным рендером' });
+
   // 3. выборка кадров и OCR (бесплатно)
   const times = tech.info.hasVideo ? sampleTimes(q.episode, dur, tech.freezes, env.QC_FRAMES_MAX) : [];
   const frames = times.length ? await extractFrames(q.file, times, path.join(q.workDir, 'frames')) : [];
@@ -120,16 +128,24 @@ export async function runQc(q: QcInput): Promise<QcReport> {
   else if (!asrOn) checks.push(asrCheck('not_run', q.recognizer ? 'ИИ-проверки выключены (QC_AI_ENABLED=false)' : 'распознавание речи не подключено (QC_ASR_PROVIDER=none)'));
   else {
     const rec = typeof q.recognizer === 'function' ? q.recognizer(activity!) : q.recognizer!;
-    const est = rec.estimateRub(dur);
+    const asrKey = createHash('sha256').update(JSON.stringify([q.sha256, rec.name, 'ru-word-v1'])).digest('hex');
+    const asrFile = path.join(q.cacheDir, `asr-${asrKey}.json`);
+    const words = existsSync(asrFile) ? JSON.parse(readFileSync(asrFile, 'utf8')) as Awaited<ReturnType<Recognizer['transcribe']>>['words'] : undefined;
+    const est = words ? 0 : rec.estimateRub(dur);
     const left = q.budget?.remainingRub() ?? env.QC_BUDGET_RUB;
     if (!Number.isFinite(est)) checks.push(asrCheck('not_run', 'цена распознавания неизвестна (QC_ASR_USD_PER_MIN) — неизвестная цена не считается нулевой'));
     else if (est > Math.min(left, env.QC_BUDGET_RUB) + 1e-9) checks.push(asrCheck('not_run', `оценка ${est.toFixed(2)} ₽ больше бюджета проверки`));
     else {
-      const mp3 = path.join(q.workDir, 'speech.mp3');
-      await execFileP('ffmpeg', ['-v', 'error', '-y', '-i', q.file, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', mp3], { timeout: 120_000 });
-      const r = await rec.transcribe({ file: mp3, seconds: dur, idempotencyKey: `qc-asr-${q.sha256}`, videoId: q.videoId });
-      cost += r.costRub;
-      if (r.costRub > 0) await q.budget?.spend(r.costRub);
+      let r = { words: words ?? [], costRub: 0 };
+      if (!words) {
+        const mp3 = path.join(q.workDir, 'speech.mp3');
+        await execFileP('ffmpeg', ['-v', 'error', '-y', '-i', q.file, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', mp3], { timeout: 120_000 });
+        r = await rec.transcribe({ file: mp3, seconds: dur, idempotencyKey: `qc-asr-${q.sha256}`, videoId: q.videoId });
+        writeFileSync(`${asrFile}.tmp`, JSON.stringify(r.words));
+        renameSync(`${asrFile}.tmp`, asrFile);
+        cost += r.costRub;
+        if (r.costRub > 0) await q.budget?.spend(r.costRub);
+      }
       transcript = r.words.map((w) => w.word).join(' ');
       const c = compareTranscript(q.episode, r.words, dur);
       checks.push(...c.checks.map((x) => ({ ...x, costRub: r.costRub })));
@@ -180,8 +196,10 @@ export async function runQc(q: QcInput): Promise<QcReport> {
     notes,
     rework: reworkPlan(issues),
   };
-  const tmp = `${cached}.tmp`;
-  writeFileSync(tmp, JSON.stringify(report, null, 2));
-  renameSync(tmp, cached);
+  if (complete(report)) {
+    const tmp = `${cached}.tmp`;
+    writeFileSync(tmp, JSON.stringify(report, null, 2));
+    renameSync(tmp, cached);
+  }
   return report;
 }
