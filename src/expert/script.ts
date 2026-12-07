@@ -202,6 +202,28 @@ export function ctaSegment(spec: CtaSpecT, prevDark: boolean): SegmentT {
   });
 }
 
+/**
+ * CF-06.2: отдельная безопасная зона субтитров. Камера в сценах с героями сдвигается так, что ступни стоят на y≈1330 экрана,
+ * а полоса 1370–1540 (над интерфейсом Reels/Shorts) свободна: субтитры лежат на полу и не закрывают тело героя.
+ * Героям при этом уменьшается масштаб, чтобы голова не уходила под верхние плашки. Применяется один раз, при раскадровке.
+ */
+export const STAGE_SHIFT = 270;
+export const STAGE_SCALE = 0.88;
+
+type Track = Record<string, unknown>[];
+export function applyStage(visual: Record<string, unknown>): Record<string, unknown> {
+  const actors = visual.actors as { track?: Track }[] | undefined;
+  if (!actors?.length) return visual;
+  // сцена, где субтитры скрыты (призыв, крупная надпись), полосы не требует: герой стоит под графикой
+  if ((visual.blocks as { hideSubtitles?: boolean }[] | undefined)?.some((b) => b.hideSubtitles)) return visual;
+  const cam = ((visual.camera as Track | undefined)?.length ? (visual.camera as Track) : [{ t: 0, zoom: 1 }]).map((c) => ({ ...c, y: (typeof c.y === 'number' ? c.y : 960) + STAGE_SHIFT }));
+  return {
+    ...visual,
+    camera: cam,
+    actors: actors.map((a) => ({ ...a, track: a.track?.map((k) => (typeof k.scale === 'number' ? { ...k, scale: Math.round(k.scale * STAGE_SCALE * 1000) / 1000 } : k)) })),
+  };
+}
+
 /** Раскадровка: экспертный сценарий → эпизод движка (одна сцена на смысловой фрагмент + финал с призывом). */
 export function compileExpert(script: ExpertScriptT, ctx: CtaContext = SAFE_CTA_CONTEXT): EpisodeT {
   const cta = resolveExpertCta(script.cta, ctx);
@@ -216,7 +238,7 @@ export function compileExpert(script: ExpertScriptT, ctx: CtaContext = SAFE_CTA_
       duration: laid.duration,
       location: 'studio',
       camera: [{ t: 0, zoom: 1, x: 540, y: 960 }],
-      ...visual,
+      ...applyStage(visual),
       mode: seg.mode,
       lines: laid.lines,
     };

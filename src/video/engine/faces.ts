@@ -39,6 +39,19 @@ export function faceOnScreen(ep: EpisodeT, scene: SceneT, actorRef: string, t: n
   return { x: (wx - cam.x) * cam.zoom + 540, y: (wy - cam.y) * cam.zoom + 960, r: r0 * s.scale * cam.zoom };
 }
 
+/** Корпус и ноги актёра на экране (прямоугольник от подбородка до ступней) — субтитры не должны закрывать и их. */
+export function bodyOnScreen(ep: EpisodeT, scene: SceneT, actorRef: string, t: number): Box | null {
+  const face = faceOnScreen(ep, scene, actorRef, t);
+  const actor = scene.actors.find((a) => a.ref === actorRef);
+  if (!face || !actor) return null;
+  const s = sampleActor(ep, scene, actor, t);
+  const cam = sampleCamera(scene, t);
+  const feetY = (s.y - cam.y) * cam.zoom + 960;
+  const top = face.y + face.r * 0.8;
+  if (feetY <= top) return null;
+  return { x: face.x - face.r * 0.95, y: top, w: face.r * 1.9, h: feetY - top };
+}
+
 export function overlaps(c: Circle, b: Box): boolean {
   const nx = Math.max(b.x, Math.min(c.x, b.x + b.w));
   const ny = Math.max(b.y, Math.min(c.y, b.y + b.h));
