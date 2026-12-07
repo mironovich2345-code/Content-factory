@@ -657,6 +657,7 @@ export class AutopilotController {
           const x = ap(s).runs[r.id]!;
           if (x.status === 'waiting_budget') {
             x.status = 'running';
+            x.heartbeatAt = this.now().toISOString(); // ожидание бюджета — не зависание
             delete x.notBefore;
             delete x.waitReason;
           }
