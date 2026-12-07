@@ -1,4 +1,4 @@
-import { applyShot, chooseShots } from './director.js';
+import { applyShot, chooseShots, directCta } from './director.js';
 import { z } from 'zod';
 import { CHARACTER_IDS } from '../video/characters/specs.js';
 import { STYLE_ID } from '../video/style/tokens.js';
@@ -261,7 +261,7 @@ export function compileExpert(script: ExpertScriptT, ctx: CtaContext = SAFE_CTA_
     const visual = resolveCues(seg.visual, laid, seg.id) as Record<string, unknown>;
     const hidden = (visual.blocks as { hideSubtitles?: boolean }[] | undefined)?.some((b) => b.hideSubtitles);
     const base = { duration: laid.duration, location: 'studio', camera: [{ t: 0, zoom: 1, x: 540, y: 960 }], ...visual };
-    const staged = !direct || hidden || shots[i] === 'story' ? applyStage(visual) : applyShot(base as never, shots[i]!, lead);
+    const staged = direct && hidden && seg.mode === 'cta' ? directCta(visual) : !direct || hidden || shots[i] === 'story' ? applyStage(visual) : applyShot(base as never, shots[i]!, lead);
     return {
       id: `${String(i + 1).padStart(2, '0')}-${seg.id}`,
       duration: laid.duration,

@@ -61,6 +61,8 @@ export interface EditorInput {
   /** Описание сцен, доступных для правки: графика, реплики, времена. */
   scenes: unknown[];
   attempt: number;
+  /** Реальные кадры проблемных сцен из видео (data URL JPEG) — редактор видит картинку, а не только описание. */
+  images?: string[];
   /** Ошибки предыдущей попытки (для исправления). */
   feedback?: string[];
 }
@@ -177,7 +179,19 @@ export function applyEdits(episode: EpisodeT, edits: readonly EditOpT[], allowed
  * Автодоработка: до двух попыток. Каждая — запрос редактору, проверка, применение. Детерминированная привязка
  * пунктов к речи (repairSemanticSync) выполняется всегда — она бесплатна и не меняет текст.
  */
-export async function runVisualRework(o: { episode: EpisodeT; remarks: Remark[]; editor: VisualEditor; maxAttempts?: number }): Promise<EditResult> {
+export async function runVisualRework(o: {
+  episode: EpisodeT;
+  remarks: Remark[];
+  editor: VisualEditor;
+  maxAttempts?: number;
+  images?: string[];
+  /** Согласованная смета правок, ₽: следующая попытка не начинается, если она не укладывается. */
+  budgetRub?: number;
+  /** Оценка одной попытки, ₽ (с учётом изображений). */
+  attemptRub?: number;
+  /** Аварийная остановка / отмена: проверяется до и после каждого запроса. */
+  shouldStop?: () => boolean;
+}): Promise<EditResult & { stopped?: string }> {
   const original = structuredClone(o.episode);
   const scenes = [...new Set(o.remarks.map((r) => r.sceneId))];
   let cur = repairSemanticSync(o.episode).episode;
@@ -186,11 +200,24 @@ export async function runVisualRework(o: { episode: EpisodeT; remarks: Remark[];
   let cost = 0;
   let attempts = 0;
   let feedback: string[] | undefined;
+  let stopped: string | undefined;
   for (; attempts < (o.maxAttempts ?? MAX_EDIT_ATTEMPTS); ) {
+    if (o.shouldStop?.()) {
+      stopped = 'аварийная остановка';
+      break;
+    }
+    if (o.budgetRub !== undefined && cost + (o.attemptRub ?? 0) > o.budgetRub + 1e-9) {
+      stopped = `следующая попытка (${(o.attemptRub ?? 0).toFixed(2)} ₽) не укладывается в согласованную смету ${o.budgetRub.toFixed(2)} ₽`;
+      break;
+    }
     attempts += 1;
-    const res = await o.editor.propose({ episode: cur, remarks: o.remarks, scenes: cur.scenes.filter((s) => scenes.includes(s.id)).map(sceneBrief), attempt: attempts, ...(feedback ? { feedback } : {}) });
+    const res = await o.editor.propose({ episode: cur, remarks: o.remarks, scenes: cur.scenes.filter((s) => scenes.includes(s.id)).map(sceneBrief), attempt: attempts, ...(o.images?.length ? { images: o.images } : {}), ...(feedback ? { feedback } : {}) });
     cost += res.costRub ?? 0;
-    const plan = EditPlan.safeParse(res.edits);
+    if (o.shouldStop?.()) {
+      stopped = 'аварийная остановка';
+      break;
+    }
+    const plan = EditPlan.safeParse(Array.isArray(res.edits) ? { edits: res.edits } : res.edits);
     if (!plan.success) {
       feedback = [`ответ не соответствует схеме: ${plan.error.issues[0]?.message ?? 'ошибка'}`];
       rejected = feedback;
@@ -205,7 +232,7 @@ export async function runVisualRework(o: { episode: EpisodeT; remarks: Remark[];
     }
     feedback = r.rejected.length ? r.rejected : ['правок не предложено'];
   }
-  return { episode: cur, applied, rejected, attempts, costRub: cost, original, ok: applied.length > 0 };
+  return { episode: cur, applied, rejected, attempts, costRub: cost, original, ok: applied.length > 0, ...(stopped ? { stopped } : {}) };
 }
 
 
@@ -262,7 +289,7 @@ export class OpenAiVisualEditor implements VisualEditor {
       operation: 'visual.edit',
       task: 'qc',
       ...(this.o.videoId ? { videoId: this.o.videoId } : {}),
-      ...(this.o.images?.length ? { images: this.o.images } : {}),
+      ...((input.images ?? this.o.images)?.length ? { images: input.images ?? this.o.images } : {}),
       ...(input.attempt > 1 ? { allowDuplicate: true } : {}),
     });
     const raw = JSON.parse(r.text) as { edits: Record<string, unknown>[] };
@@ -270,4 +297,13 @@ export class OpenAiVisualEditor implements VisualEditor {
     const edits = (raw.edits ?? []).map((e) => Object.fromEntries(Object.entries(e).filter(([, v]) => v !== null)));
     return { edits, costRub: r.costRub };
   }
+}
+
+/** Кадры проблемных сцен из готового видео (по таймкодам замечаний; не более max) → data URL для редактора. */
+export async function remarkFrames(o: { file: string; remarks: readonly Remark[]; dir: string; max?: number }): Promise<string[]> {
+  const { extractFrames, jpegDataUrl } = await import('../qc/frames.js');
+  const times = [...new Set(o.remarks.filter((r) => r.at !== undefined).map((r) => Math.round(r.at! * 10) / 10))].slice(0, o.max ?? 4).map((t) => ({ t, reason: 'замечание QC' }));
+  if (!times.length) return [];
+  const frames = await extractFrames(o.file, times, o.dir);
+  return frames.map(jpegDataUrl);
 }

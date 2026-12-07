@@ -222,3 +222,16 @@ export function directionProblems(episode: { scenes: { id: string; duration: num
   }
   return out;
 }
+
+/**
+ * Финальная сцена с призывом: субтитры скрыты, надпись занимает верх кадра, поэтому ведущий ставится в нижнюю зону
+ * максимально крупно (лицо ниже надписи) — а не крошечной фигурой в углу. Реплики и cue не меняются.
+ */
+export function directCta(scene: Rec): Rec {
+  const actors = ((scene.actors as { track?: Rec[] }[] | undefined) ?? []).map((a) => structuredClone(a));
+  const first = actors[0]?.track?.[0];
+  if (!first) return scene;
+  Object.assign(first, { x: 270, y: 1900, scale: 0.76 });
+  const blocks = ((scene.blocks as Rec[] | undefined) ?? []).map((b) => (b.hideSubtitles ? { ...b, y: 690, h: 740 } : b));
+  return { ...scene, actors, blocks };
+}

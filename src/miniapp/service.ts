@@ -1,7 +1,10 @@
 import type { ScriptQueue } from '../queue/queue.js';
 import { QUEUE_STATUS_LABEL } from '../queue/types.js';
 import { reviewState, reviewStatus, videoReviewBlock } from '../qc/gate.js';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import path from 'node:path';
+import { sha256File } from '../bot/compare.js';
+import { resolveProjectPath } from '../config/env.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { AutopilotController } from '../autopilot/controller.js';
 import type { KnowledgeBase } from '../autopilot/kb.js';
@@ -70,10 +73,22 @@ export class MiniAppService {
     return p.video.file;
   }
 
-  /** CF-07.3: файл для скачивания владельцем — любой готовый MP4 (включая заблокированный QC: он нужен для ручного просмотра). */
-  downloadFile(projectId: string): string | undefined {
+  /**
+   * CF-07.3.1: файл для скачивания. Идентификатор — только проект вида pNN; файл обязан лежать внутри каталога данных
+   * (realpath, без выхода по `..` и симлинкам) и совпадать по sha256 с хешем видео, записанным при сборке/утверждении.
+   */
+  async downloadTarget(projectId: string): Promise<{ file: string; sha256: string } | { error: string; status: number }> {
+    if (!/^p\d{1,6}$/.test(projectId)) return { error: 'NOT_FOUND', status: 404 };
     const p = this.d.store.snapshot().projects[projectId];
-    return p?.video && !p.demo ? p.video.file : undefined;
+    if (!p?.video || p.demo) return { error: 'NOT_FOUND', status: 404 };
+    const abs = resolveProjectPath(p.video.file);
+    if (!existsSync(abs)) return { error: 'NOT_FOUND', status: 404 };
+    const root = realpathSync(path.resolve(this.d.env.CF_DATA_DIR));
+    const real = realpathSync(abs);
+    if (real !== root && !real.startsWith(root + path.sep)) return { error: 'FORBIDDEN_PATH', status: 403 };
+    const expected = p.approvedVideoSha256 && p.approvedVideoSha256 === p.video.sha256 ? p.approvedVideoSha256 : p.video.sha256;
+    if ((await sha256File(real)) !== expected) return { error: 'HASH_MISMATCH', status: 409 };
+    return { file: real, sha256: expected };
   }
   /** Защищённая ссылка на скачивание (живёт 10 минут; выдаётся только после проверки initData владельца). */
   downloadLink(projectId: string): { url: string; name: string } | { error: string } {

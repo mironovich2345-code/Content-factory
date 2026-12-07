@@ -94,8 +94,15 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
     if (!svc) return json(res, 503, { error: 'NOT_READY' }), true;
     const dl = url.searchParams.get('dl') === '1';
     if (!svc.mediaValid(dl ? `${id}:dl` : id, Number(url.searchParams.get('exp')), url.searchParams.get('sig') ?? '')) return json(res, 403, { error: 'FORBIDDEN' }), true;
-    const file = dl ? svc.downloadFile(id) : svc.videoFile(id);
-    const abs = file ? resolveProjectPath(file) : undefined;
+    let abs: string | undefined;
+    if (dl) {
+      const t = await svc.downloadTarget(id);
+      if ('error' in t) return json(res, t.status, { error: t.error }), true;
+      abs = t.file;
+    } else {
+      const file = svc.videoFile(id);
+      abs = file ? resolveProjectPath(file) : undefined;
+    }
     if (!abs || !existsSync(abs)) return json(res, 404, { error: 'NOT_FOUND' }), true;
     const size = statSync(abs).size;
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');

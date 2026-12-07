@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { estimateScriptRequestRub, type GenerateOptions } from '../adapters/openai.js';
 import { modelFor } from '../adapters/openaiModels.js';
-import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
+import { estimateOpenAiRub, estimateTavilyRub, estimateVisionRub } from '../adapters/pricing.js';
 import { CfError } from '../core/errors.js';
 import type { TavilyResult, TavilySearchOptions } from '../adapters/tavily.js';
 import { loadEpisode } from '../bot/catalog.js';
@@ -29,7 +29,8 @@ import { qcForecast, qcProductionBlock } from '../qc/providers.js';
 import type { QcReport } from '../qc/types.js';
 import { AUTONOMY_POLICY_VERSION, type AutonomyState, emptyAutonomy, preflight, scheduleDecision, validateActivation } from './autonomy.js';
 import { volumeUsage } from '../editorial/volume.js';
-import { MAX_EDIT_ATTEMPTS, OpenAiVisualEditor, remarksFromIssues, runVisualRework } from './visualEditor.js';
+import { MAX_EDIT_ATTEMPTS, OpenAiVisualEditor, remarkFrames, remarksFromIssues, runVisualRework, type EditResult } from './visualEditor.js';
+import { activeVersion, addRevision, claimRepair, MAX_REPAIR_ATTEMPTS, releaseRepair, type RepairGate, type RevisionMeta } from './revisions.js';
 import { MAX_REWORK_ATTEMPTS, planRework, type ReworkDecision } from './reworkPlan.js';
 import { simplifyScenes } from '../qc/visualLayout.js';
 import { episodeDurationSec, type EpisodeT } from '../video/engine/schema.js';
@@ -1729,7 +1730,7 @@ export class AutopilotController {
         for (const it of toQueue) {
           const p = s.projects[it.projectId]!;
           if (p.status !== 'script_approved') continue;
-          const v = voicingForecast(this.env, p.versions[0]!.episode, this.d.speechkit!);
+          const v = voicingForecast(this.env, activeVersion(p).episode, this.d.speechkit!);
           const f = Math.ceil((v.rub + qcPer) * 100 - 1e-9) / 100;
           if (!Number.isFinite(f) || f > available + 1e-9) {
             Object.assign(live.items[it.projectId]!, { state: 'failed', note: 'озвучка и QC не помещаются в остаток согласованного бюджета' });
@@ -1820,8 +1821,8 @@ export class AutopilotController {
     const major = (rep?.issues ?? []).filter((i) => i.severity === 'major');
     const needsFix = verdict === 'blocked' || verdict === 'reject' || (verdict === 'rework' && major.length > 0);
     // CF-06.3: решение о доработке — только проблемный компонент, до MAX_REWORK_ATTEMPTS попыток, без повторов одного и того же
-    const decision = needsFix && rep && p.versions[0]?.episode
-      ? planRework({ report: rep, episode: p.versions[0].episode, attempts: it.reworks, history: p.autopilot?.reworkHistory ?? [], sha: p.video!.sha256, prevShas: (p.autopilot?.prevVideos ?? []).map((v) => v.sha256) })
+    const decision = needsFix && rep && activeVersion(p)?.episode
+      ? planRework({ report: rep, episode: activeVersion(p).episode, attempts: it.reworks, history: p.autopilot?.reworkHistory ?? [], sha: p.video!.sha256, prevShas: (p.autopilot?.prevVideos ?? []).map((v) => v.sha256) })
       : undefined;
     if (needsFix && this.env.AUTOPILOT_AUTO_REWORK && decision && decision.kind !== 'block' && it.reworks < MAX_REWORK_ATTEMPTS && (await this.rework(r, it, p, decision))) return;
     if (needsFix && decision?.replace) await this.markItem(r.id, p.id, { needsReplacement: true });
@@ -1892,101 +1893,186 @@ export class AutopilotController {
   }
 
   /**
-   * CF-07.3: ремонт заблокированного ролика ПОСЛЕ окончания цикла. Отдельное согласование расхода (прогноз = правки GPT +
-   * обязательная повторная ИИ-проверка), в пределах общих лимитов 20/100/1500 ₽ (бюджет завершённого цикла не обходится
-   * и не расходуется). Речь и озвучка не меняются (озвучка из кеша, 0 ₽); правки только в проблемных сценах.
+   * CF-07.3 / 07.3.1: единая правка визуала через GPT-редактор — и для ремонта после цикла (`/repair`), и для штатной
+   * автодоработки. Реальные кадры проблемных сцен и их реплики передаются редактору; изображения учтены в смете.
+   * Защиты: общий предел попыток (MAX_REPAIR_ATTEMPTS), атомарный захват (нет двойного запуска), согласованная смета
+   * (попытка, не укладывающаяся в неё, не начинается), аварийная остановка (проверяется до и после запроса).
    */
-  repairForecast(projectId: string): { ok: true; rub: number; editorRub: number; qcRub: number; scenes: string[]; remarks: number } | { error: string } {
+  private editorAttemptRub(images: number): number {
+    return estimateVisionRub(this.env, 'x'.repeat(14_000), images, 4096, modelFor(this.env, 'qc'));
+  }
+
+  private stopped(): boolean {
+    return !!this.snap().autopilot?.autonomy?.stoppedAt;
+  }
+
+  repairForecast(projectId: string): { ok: true; rub: number; editorRub: number; qcRub: number; scenes: string[]; remarks: number; images: number } | { error: string } {
     const p = this.snap().projects[projectId];
     if (!p || p.supersededAt || !p.video) return { error: 'У ролика нет готового видео' };
     if (!videoReviewBlock(p.video) && p.video.qc?.verdict !== 'rework') return { error: 'Ролик не заблокирован — ремонт не нужен' };
+    if (this.stopped()) return { error: 'Включена аварийная остановка — ремонт не выполняется' };
+    if ((p.repair?.attempts ?? 0) >= MAX_REPAIR_ATTEMPTS) return { error: `Исчерпан предел попыток ремонта (${MAX_REPAIR_ATTEMPTS})` };
+    if (p.repair?.running) return { error: 'Ремонт уже идёт' };
     const rep = this.readReport(p);
-    const ep = p.versions[0]?.episode;
-    if (!rep || !ep) return { error: 'Нет отчёта QC или раскадровки' };
+    const ep = activeVersion(p).episode;
+    if (!rep) return { error: 'Нет отчёта QC' };
     const remarks = remarksFromIssues(ep, rep.issues);
     if (!remarks.length) return { error: 'В отчёте QC нет визуальных замечаний, которые можно исправить автоматически (дефект сценария/речи не чинится)' };
     if (!this.d.generate || !this.d.speechkit) return { error: 'Нет адаптера GPT или озвучки' };
     const voice = voicingForecast(this.env, ep, this.d.speechkit);
     if (voice.lines === 0 || voice.cachedLines !== voice.lines) return { error: 'Не все реплики есть в кеше озвучки — ремонт без новой оплаты озвучки невозможен' };
-    const editorRub = Math.ceil(estimateOpenAiRub(this.env, 'x'.repeat(14_000), 4096, modelFor(this.env, 'qc')) * MAX_EDIT_ATTEMPTS * 100 - 1e-9) / 100;
+    const images = Math.min(4, new Set(remarks.filter((r) => r.at !== undefined).map((r) => Math.round(r.at! * 10))).size);
+    const attempt = this.editorAttemptRub(images);
+    if (!Number.isFinite(attempt)) return { error: 'Цена запроса с изображениями неизвестна (QC_IMAGE_INPUT_TOKENS / тариф) — прогноз невозможен' };
+    const editorRub = Math.ceil(attempt * MAX_EDIT_ATTEMPTS * 100 - 1e-9) / 100;
     const qcRub = qcForecast(this.env, p.video.durationSec ?? 60).rub;
     const rub = Math.ceil((editorRub + qcRub) * 100 - 1e-9) / 100;
-    const block = qcProductionBlock(this.env) ?? (Number.isFinite(rub) ? this.guard().precheckTotal(rub, true) : 'прогноз стоимости неизвестен');
+    const block = qcProductionBlock(this.env) ?? this.guard().precheckTotal(rub, true);
     if (block) return { error: block };
-    return { ok: true, rub, editorRub, qcRub, scenes: [...new Set(remarks.map((r) => r.sceneId))], remarks: remarks.length };
+    return { ok: true, rub, editorRub, qcRub, scenes: [...new Set(remarks.map((r) => r.sceneId))], remarks: remarks.length, images };
   }
 
-  async repair(projectId: string, o: { approvedRub: number }): Promise<{ ok: true; jobId: string; applied: string[]; rejected: string[]; costRub: number } | { error: string }> {
+  /** Запрос правок у редактора. Захват права и освобождение — в вызывающем коде (одна транзакция с новой версией). */
+  private async runEditor(p: Project, o: { editorRub: number; images: number }): Promise<EditResult & { stopped?: string }> {
+    const rep = this.readReport(p)!;
+    const base = activeVersion(p).episode;
+    const remarks = remarksFromIssues(base, rep.issues);
+    let frames: string[] = [];
+    try {
+      frames = await remarkFrames({ file: p.video!.file, remarks, dir: path.join(this.env.CF_DATA_DIR, 'repair', `${p.id}-${p.video!.sha256.slice(0, 12)}`), max: o.images });
+    } catch (e) {
+      this.log(`ремонт ${p.id}: кадры не получены (${redact(String((e as Error).message)).slice(0, 80)}) — редактор работает по тексту`);
+    }
+    // с изображениями: цена попытки пересчитывается по фактическому числу кадров
+    const attemptRub = this.editorAttemptRub(frames.length);
+    return runVisualRework({
+      episode: base,
+      remarks,
+      images: frames,
+      budgetRub: o.editorRub,
+      attemptRub: Number.isFinite(attemptRub) ? attemptRub : o.editorRub,
+      shouldStop: () => this.stopped(),
+      editor: new OpenAiVisualEditor({ generate: async (g) => this.d.generate!(g) as never }, { videoId: p.id }),
+    });
+  }
+
+  async repair(projectId: string, o: { approvedRub: number }): Promise<{ ok: true; jobId: string; version: number; applied: string[]; rejected: string[]; costRub: number } | { error: string }> {
     const f = this.repairForecast(projectId);
     if ('error' in f) return f;
     if (!(o.approvedRub + 1e-9 >= f.rub)) return { error: `Расход ${f.rub.toFixed(2)} ₽ не согласован (согласовано ${o.approvedRub.toFixed(2)} ₽)` };
-    const st = this.snap();
-    const p = st.projects[projectId]!;
-    if (Object.values(st.jobs).some((j) => j.projectId === p.id && (j.status === 'queued' || j.status === 'running'))) return { error: 'Сборка уже идёт' };
-    const rep = this.readReport(p)!;
-    const base = p.versions[0]!.episode;
-    const remarks = remarksFromIssues(base, rep.issues);
-    const res = await runVisualRework({ episode: base, remarks, editor: new OpenAiVisualEditor({ generate: async (g) => this.d.generate!(g) as never }, { videoId: p.id }) });
-    const spent = res.costRub;
-    // расход записывает бюджетный шлюз адаптера GPT (operation visual.edit)
-    if (!res.ok) return { error: `GPT-редактор не предложил подтверждённых правок (${res.attempts} попытки): ${res.rejected.slice(0, 2).join('; ') || 'пусто'}. Расход ${spent.toFixed(2)} ₽` };
-    const prevFile = p.video!.file.replace(/\.mp4$/, `.prev-repair.mp4`);
-    copyFileSync(p.video!.file, prevFile);
+    const now = this.now().toISOString();
+    const claim = await this.d.store.tx((s) => {
+      const x = s.projects[projectId];
+      if (!x) return { error: 'Ролик не найден' } as RepairGate;
+      if (Object.values(s.jobs).some((j) => j.projectId === x.id && (j.status === 'queued' || j.status === 'running'))) return { error: 'Сборка уже идёт' } as RepairGate;
+      return claimRepair(x, { kind: 'repair', approvedRub: f.rub, now });
+    });
+    if ('error' in claim) return claim;
+    let res: EditResult & { stopped?: string };
+    try {
+      res = await this.runEditor(this.snap().projects[projectId]!, { editorRub: f.editorRub, images: f.images });
+    } catch (e) {
+      await this.d.store.tx((s) => releaseRepair(s.projects[projectId]!, { kind: 'repair', at: now, costRub: 0, applied: 0, note: redact(String((e as Error).message)).slice(0, 120) }));
+      return { error: `GPT-редактор недоступен: ${redact(String((e as Error).message)).slice(0, 120)}` };
+    }
+    if (!res.ok || this.stopped()) {
+      const note = res.stopped ?? (res.rejected.slice(0, 2).join('; ') || 'пусто');
+      await this.d.store.tx((s) => releaseRepair(s.projects[projectId]!, { kind: 'repair', at: now, costRub: res.costRub, applied: 0, note }));
+      return { error: `GPT-редактор не дал подтверждённых правок (${res.attempts} поп.): ${note}. Расход ${res.costRub.toFixed(2)} ₽` };
+    }
+    const snapP = this.snap().projects[projectId]!;
+    const prevFile = snapP.video!.file.replace(/\.mp4$/, `.prev-repair${snapP.repair?.attempts ?? 1}.mp4`);
+    copyFileSync(snapP.video!.file, prevFile);
     const out = await this.d.store.tx((s) => {
       const x = s.projects[projectId]!;
-      x.autopilot = x.autopilot ?? undefined;
+      const ver = addRevision(x, res.episode, { kind: 'repair', edits: res.applied, rejected: res.rejected, costRub: res.costRub, at: now });
+      releaseRepair(x, { kind: 'repair', at: now, costRub: res.costRub, applied: res.applied.length, version: ver.v });
       if (x.autopilot) x.autopilot.prevVideos = [...(x.autopilot.prevVideos ?? []), { file: prevFile, sha256: x.video!.sha256, verdict: x.video!.qc?.verdict }];
-      // исходная версия остаётся в истории: правки — отдельная копия раскадровки
-      x.versions[0]!.episode = res.episode;
       if (x.status !== 'script_approved') {
         if (!TRANSITIONS[x.status]?.includes('script_approved')) return { error: `Ролик в статусе «${x.status}» нельзя пересобрать` };
         this.d.store.transition(x, 'script_approved', 'CF-07.3: ремонт после цикла');
       }
       for (const j of Object.values(s.jobs)) if (j.projectId === x.id && j.kind === 'render' && j.status === 'done') j.status = 'cancelled';
-      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: 1, scriptHash: x.approvedHash!, paid: true, approvedBudgetRub: f.qcRub });
+      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: ver.v, scriptHash: ver.hash, paid: true, approvedBudgetRub: f.qcRub });
       job.params = { voiced: 1, cachedVoiceOnly: 1, repair: 1, ...(x.autopilot ? { autopilotRun: x.autopilot.runId } : {}) };
       if (x.autopilot) delete x.autopilot.blocked;
-      return { ok: true as const, jobId: job.id };
+      return { jobId: job.id, version: ver.v };
     });
     if (!out.jobId) return { error: out.error ?? 'ремонт не выполнен' };
     this.d.onRenderQueued?.();
-    return { ok: true, jobId: out.jobId, applied: res.applied, rejected: res.rejected, costRub: spent };
+    return { ok: true, jobId: out.jobId, version: out.version!, applied: res.applied, rejected: res.rejected, costRub: res.costRub };
   }
 
   /** Автодоработка (максимум одна на ролик): новая сборка той же версии; озвучка из кеша бесплатна. */
   private async rework(r: AutopilotRun, it: RunItem, p: Project, decision: ReworkDecision): Promise<boolean> {
-    const f = (() => {
-      const v = voicingForecast(this.env, p.versions[0]!.episode, this.d.speechkit!);
+    const activeEp = activeVersion(p).episode;
+    const remarks = decision.kind === 'visual' && this.readReport(p) ? remarksFromIssues(activeEp, this.readReport(p)!.issues) : [];
+    // CF-07.3.1: штатная доработка визуала идёт через GPT-редактор (кадры + реплики); упрощение сцен — запасной вариант
+    const editorImages = Math.min(4, new Set(remarks.filter((x) => x.at !== undefined).map((x) => Math.round(x.at! * 10))).size);
+    const editorAttempt = remarks.length && this.d.generate ? this.editorAttemptRub(editorImages) : Number.NaN;
+    const editorWanted = Number.isFinite(editorAttempt) ? Math.ceil(editorAttempt * MAX_EDIT_ATTEMPTS * 100 - 1e-9) / 100 : 0;
+    const baseRub = (() => {
+      const v = voicingForecast(this.env, activeEp, this.d.speechkit!);
       return Math.ceil((v.rub + qcForecast(this.env, 60).rub) * 100 - 1e-9) / 100;
     })();
     const st = this.snap();
     const reserveLeft = r.budget.reworkReserveRub - Object.values(st.jobs).filter((j) => j.params?.autopilotRun === r.id && j.params?.rework).reduce((a, j) => a + (j.approvedBudgetRub ?? 0), 0);
-    if (!Number.isFinite(f) || f > reserveLeft + 1e-9) {
-      this.log(`автопилот ${r.id}: доработка ${p.id} не выполнена — резерв ${reserveLeft.toFixed(2)} ₽ меньше ${f.toFixed(2)} ₽`);
+    if (!Number.isFinite(baseRub) || baseRub > reserveLeft + 1e-9) {
+      this.log(`автопилот ${r.id}: доработка ${p.id} не выполнена — резерв ${reserveLeft.toFixed(2)} ₽ меньше ${baseRub.toFixed(2)} ₽`);
       return false;
     }
+    // бюджеты цикла не менялись: редактор подключается, только если его смета помещается в оставшийся резерв, иначе — упрощение сцен
+    const editorRub = editorWanted > 0 && baseRub + editorWanted <= reserveLeft + 1e-9 ? editorWanted : 0;
+    if (editorWanted > 0 && editorRub === 0) this.log(`автопилот ${r.id}: GPT-редактор для ${p.id} пропущен — резерв ${reserveLeft.toFixed(2)} ₽ не покрывает ${(baseRub + editorWanted).toFixed(2)} ₽, упрощение сцен`);
+    const f = Math.ceil((baseRub + editorRub) * 100 - 1e-9) / 100;
+    let episode: EpisodeT | undefined;
+    let meta: RevisionMeta = { kind: 'simplify', edits: [], rejected: [], costRub: 0, at: this.now().toISOString() };
+    let claimed = false;
+    if (editorRub > 0 && !this.stopped()) {
+      const claim = await this.d.store.tx((s) => (s.projects[p.id] ? claimRepair(s.projects[p.id]!, { kind: 'rework', approvedRub: editorRub, now: meta.at }) : ({ error: 'нет ролика' } as RepairGate)));
+      claimed = 'ok' in claim;
+      if (claimed) {
+        try {
+          const res = await this.runEditor(this.snap().projects[p.id]!, { editorRub, images: editorImages });
+          meta = { ...meta, costRub: res.costRub, rejected: res.rejected };
+          if (res.ok && !this.stopped()) {
+            episode = res.episode;
+            meta = { ...meta, kind: 'rework', edits: res.applied };
+          }
+        } catch (e) {
+          this.log(`автопилот ${r.id}: GPT-редактор ${p.id} недоступен — ${redact(String((e as Error).message)).slice(0, 100)}`);
+        }
+      }
+    }
+    if (this.stopped()) {
+      if (claimed) await this.d.store.tx((s) => releaseRepair(s.projects[p.id]!, { kind: 'rework', at: meta.at, costRub: meta.costRub, applied: 0, note: 'аварийная остановка' }));
+      return false;
+    }
+    if (!episode) episode = simplifyScenes(activeEp, decision.sceneIds);
     const prevFile = p.video!.file.replace(/\.mp4$/, `.prev${it.reworks + 1}.mp4`);
     copyFileSync(p.video!.file, prevFile);
     const ok = await this.d.store.tx((s) => {
       const x = s.projects[p.id];
+      if (claimed && x) releaseRepair(x, { kind: 'rework', at: meta.at, costRub: meta.costRub, applied: meta.edits.length });
       if (ap(s).runs[r.id]!.status !== 'running' || !x?.autopilot || x.status !== 'rendered') return false;
       x.autopilot.prevVideos = [...(x.autopilot.prevVideos ?? []), { file: prevFile, sha256: x.video!.sha256, verdict: x.video!.qc?.verdict }];
       x.autopilot.reworks += 1;
       x.autopilot.reworkHistory = [...(x.autopilot.reworkHistory ?? []), decision.fingerprint];
-      if (decision.kind === 'visual' && x.versions[0]?.episode) x.versions[0].episode = simplifyScenes(x.versions[0].episode, decision.sceneIds);
+      const ver = decision.kind === 'visual' ? addRevision(x, episode!, meta) : activeVersion(x);
       this.d.store.transition(x, 'script_approved', `автодоработка ${r.id}: вердикт ${x.video!.qc?.verdict}`);
       for (const j of Object.values(s.jobs)) if (j.projectId === x.id && j.kind === 'render' && j.params?.autopilotRun === r.id && j.status === 'done') j.status = 'cancelled';
-      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: 1, scriptHash: x.approvedHash!, paid: f > 0, ...(f > 0 ? { approvedBudgetRub: f } : {}) });
+      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: ver.v, scriptHash: ver.hash, paid: f > 0, ...(f > 0 ? { approvedBudgetRub: f } : {}) });
       job.params = { voiced: 1, autopilotRun: r.id, rework: 1, ...(s.batches?.[`b${r.id}`] ? { batch: `b${r.id}` } : {}) };
       const b = s.batches?.[`b${r.id}`];
       if (b && !b.jobIds.includes(job.id)) b.jobIds.push(job.id);
       return true;
     });
     if (!ok) return false;
-    await this.markItem(r.id, p.id, { state: 'rendering', reworks: it.reworks + 1, note: `автодоработка: ${decision.reason}` });
+    await this.markItem(r.id, p.id, { state: 'rendering', reworks: it.reworks + 1, note: `автодоработка: ${meta.kind === 'rework' ? `GPT-редактор, правок ${meta.edits.length}` : decision.reason}` });
     this.d.onRenderQueued?.();
     return true;
   }
+
 
   // ------------------------------------------------------------ этап 6: итог
 

@@ -59,6 +59,8 @@ export interface ScriptVersion {
   source: 'template' | 'openai' | 'owner';
   templateId?: string;
   createdAt: string;
+  /** CF-07.3.1: версия получена правкой визуала после QC; родитель и список правок сохраняются (исходная версия не перезаписывается). */
+  revision?: { parent: number; parentHash: string; kind: 'repair' | 'rework' | 'simplify'; edits: string[]; rejected: string[]; costRub: number; at: string };
 }
 
 export interface Feedback {
@@ -143,6 +145,8 @@ export interface Project {
   currentVersion: number;
   approvedVersion?: number;
   approvedHash?: string;
+  /** CF-07.3.1: учёт ремонта визуала: общий лимит попыток, согласованная смета, защита от двойного запуска. */
+  repair?: { attempts: number; approvedRub: number; spentRub: number; running?: { at: string; kind: 'repair' | 'rework' }; history: { at: string; kind: string; version?: number; applied: number; costRub: number; note?: string }[] };
   video?: VideoInfo;
   approvedVideoSha256?: string;
   feedback: Feedback[];
