@@ -41,6 +41,8 @@ export interface EditorialDeps {
   messenger: Messenger;
   ledger: Ledger;
   ownerChatId: number;
+  /** CF-06.4: автономный автопилот владеет расписанием — утренний пакет и плановое исследование не дублируются. */
+  scheduleSuppressed?: () => boolean;
   search?: (o: TavilySearchOptions) => Promise<TavilyResult[]>;
   generate?: (o: GenerateOptions) => Promise<{ text: string; costRub: number }>;
   /** Поставлен рендер (предварительный, бесплатный) — разбудить воркер. */
@@ -1143,7 +1145,7 @@ export class EditorialController {
     const env = this.env;
     const t = this.today();
     const e = this.snap();
-    if (env.EDITORIAL_SCHEDULE_ENABLED) {
+    if (env.EDITORIAL_SCHEDULE_ENABLED && !this.d.scheduleSuppressed?.()) {
       if (validHhmm(env.MORNING_DIGEST_TIME) && isDue(t, env.MORNING_DIGEST_TIME) && e.schedule.lastDigestDate !== t.date) await this.sendDigest();
       for (const p of Object.values(e.packages)) {
         if (p.status === 'postponed' && p.resendAt && p.resendAt <= this.now().toISOString()) {

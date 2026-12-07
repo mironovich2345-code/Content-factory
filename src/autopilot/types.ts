@@ -1,3 +1,4 @@
+import type { AutonomyState } from './autonomy.js';
 import type { StatPoint } from '../publish/queue.js';
 
 /**
@@ -300,6 +301,10 @@ export interface AutopilotRun {
   waitReason?: string;
   error?: string;
   messageId?: number;
+  /** CF-06.4: основание автоматического запуска (не ручное одобрение владельца). */
+  autoStart?: { basis: 'owner-policy'; policyVersion: number; approvedAt: string; mode: string; startedAt: string };
+  /** Последнее изменение состояния цикла (для контроля зависания). */
+  heartbeatAt?: string;
   /** Срез анализа конкурентов (kb.snapshots), полученный в этом цикле. */
   snapshotId?: string;
   /** Темы, сценарий по которым не прошёл проверку (не повторяются). */
@@ -313,6 +318,8 @@ export interface AutopilotState {
   lastScheduledDate?: string;
   /** Настройки из Mini App (не секреты и не лимиты): роликов в цикле и время ежедневного предложения (ЧЧ:ММ МСК). */
   settings?: { videos?: number; scheduleTime?: string };
+  /** CF-06.4: режим автономности (по умолчанию ручной). */
+  autonomy?: AutonomyState;
   runs: Record<string, AutopilotRun>;
 }
 

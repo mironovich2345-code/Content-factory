@@ -232,6 +232,8 @@ export interface BotState {
   autopilot?: AutopilotState;
   /** CF-05: публикации приостановлены из-за ограничения площадки. */
   publishPaused?: { reason: string; at: string };
+  /** CF-06.5: политика автопубликации, утверждённая владельцем (отдельно от ручного одобрения файлов). */
+  autoPublishPolicy?: import('../publish/autoPolicy.js').AutoPublishPolicy;
 }
 
 export interface ProjectAutopilot {
@@ -250,6 +252,8 @@ export interface ProjectAutopilot {
   prevVideos?: { file: string; sha256: string; verdict?: string }[];
   /** CF-06.3: отпечатки уже применённых исправлений — одно и то же дважды не повторяется. */
   reworkHistory?: string[];
+  /** CF-06.5: основание автодопуска к публикации (не ручное одобрение владельца). */
+  autoAdmission?: import('../publish/autoPolicy.js').AutoAdmission;
 }
 
 export interface ProductionBatch {

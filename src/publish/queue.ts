@@ -10,6 +10,7 @@ import { qt, rubs } from '../bot/ui.js';
 import { composeCaption } from '../editorial/descriptions.js';
 import { currentVersion } from '../editorial/digest.js';
 import { type PlatformPublisher, PublishError } from './platforms.js';
+import { AUTO_POLICY_VERSION, evaluateAdmission, validatePolicyInput } from './autoPolicy.js';
 
 /**
  * CF-04: публикация утверждённого пакета и статистика.
@@ -77,11 +78,11 @@ export function publishable(st: BotState, platform: Platform, ids?: string[]): P
   return Object.values(st.projects).filter(
     (p) =>
       (!ids || ids.includes(p.id)) &&
-      p.status === 'video_approved' &&
       !videoReviewBlock(p.video) &&
       !p.demo &&
       !!p.video &&
-      p.approvedVideoSha256 === p.video.sha256 &&
+      // ручное одобрение владельца ИЛИ отдельно зафиксированный автодопуск по политике (CF-06.5)
+      ((p.status === 'video_approved' && p.approvedVideoSha256 === p.video.sha256) || (p.autopilot?.autoAdmission?.videoSha256 === p.video.sha256 && p.autopilot?.autoAdmission.platforms.includes(platform))) &&
       // CF-05: критический дефект автопилота блокирует публикацию именно этого файла
       !(p.autopilot?.blocked && p.autopilot.blocked.sha === p.video.sha256) &&
       !pubs.some((x) => x.key === pubKey(platform, p.video!.sha256) && ACTIVE.includes(x.status)),
@@ -145,6 +146,71 @@ export class PublishDesk {
         }
       return out;
     });
+  }
+
+  // ------------------------------------------------------------ CF-06.5: автопубликация по политике владельца
+
+  /** Утверждение политики автопубликации владельцем (отдельно от ручного одобрения файлов). Публикации по-прежнему требуют флагов окружения. */
+  async approvePolicy(by: number, input: { platforms: unknown; testMode: unknown; maxPerDay: unknown; minScore: unknown; ack: unknown }): Promise<{ ok: true } | { error: string }> {
+    const v = validatePolicyInput(input);
+    if ('error' in v) return v;
+    await this.d.store.tx((s) => {
+      s.autoPublishPolicy = { approved: true, version: AUTO_POLICY_VERSION, approvedAt: this.now().toISOString(), approvedBy: by, platforms: v.platforms, testMode: v.testMode, maxPerDay: v.maxPerDay, minScore: v.minScore };
+    });
+    return { ok: true };
+  }
+
+  async revokePolicy(): Promise<void> {
+    await this.d.store.tx((s) => {
+      if (s.autoPublishPolicy) s.autoPublishPolicy.approved = false;
+    });
+  }
+
+  /**
+   * Автодопуск готового ролика к публикации. Фиксирует основание допуска (версия файла, QC, контентная политика, режим)
+   * и ставит публикации в очередь с интервалом PUBLISH_INTERVAL_MIN. Ручное одобрение не подделывается: поле
+   * approvedVideoSha256 не трогается. Публикации исполняются только при включённых флагах окружения.
+   */
+  async autoPublish(projectId: string, autonomyAllowsPublish: boolean): Promise<{ scheduled: Platform[]; reasons: string[] }> {
+    const st = this.d.store.snapshot();
+    const p = st.projects[projectId];
+    if (!p) return { scheduled: [], reasons: ['проект не найден'] };
+    // версия файла, к которой относится прошедшая проверка (ворота QC), — сверяется с файлом при допуске
+    const g = p.video?.gate;
+    const qcSha = g && g.visual === 'passed' && g.ai === 'passed' ? g.sha256 : undefined;
+    const now = this.now();
+    const dayAgo = now.getTime() - 86_400_000;
+    const pubs = Object.values(st.publications ?? {});
+    const r = evaluateAdmission(p, {
+      policy: st.autoPublishPolicy,
+      autonomyAllowsPublish,
+      now,
+      qcSha256: qcSha,
+      usedToday: (pl) => pubs.filter((x) => x.platform === pl && ['scheduled', 'publishing', 'published', 'uncertain'].includes(x.status) && Date.parse(x.scheduledAt) > dayAgo).length,
+      duplicate: (pl, sha) => pubs.some((x) => x.key === pubKey(pl, sha) && ACTIVE.includes(x.status)),
+    });
+    if (!r.admission) return { scheduled: [], reasons: r.reasons };
+    const platforms = r.platforms.filter((pl) => !readinessFull(this.d.env, pl, !!this.d.publishers[pl]).blockers.some((b) => !/одобрения владельцем/.test(b)));
+    const scheduled = await this.d.store.tx((s) => {
+      const x = s.projects[projectId]!;
+      if (!x.autopilot) return [] as Platform[];
+      x.autopilot.autoAdmission = { ...r.admission!, platforms };
+      s.seq += 1;
+      const plan: PublishPlan = { id: `pp${s.seq}`, token: 'auto', projectIds: [projectId], platforms, status: 'scheduled', createdAt: now.toISOString() };
+      (s.publishPlans ??= {})[plan.id] = plan;
+      const out: Platform[] = [];
+      for (const pl of platforms) {
+        // интервал между публикациями: следующий слот после последней запланированной на площадке
+        const last = Object.values(s.publications ?? {}).filter((y) => y.platform === pl && y.status !== 'cancelled' && y.status !== 'failed').map((y) => Date.parse(y.scheduledAt)).reduce((a, b) => Math.max(a, b), 0);
+        const at = new Date(Math.max(now.getTime(), last + this.d.env.PUBLISH_INTERVAL_MIN * 60_000));
+        s.seq += 1;
+        const pub: Publication = { id: `pub${s.seq}`, key: pubKey(pl, x.video!.sha256), planId: plan.id, projectId, platform: pl, videoSha256: x.video!.sha256, title: x.title, scheduledAt: at.toISOString(), status: 'scheduled', attempts: 0 };
+        (s.publications ??= {})[pub.id] = pub;
+        out.push(pl);
+      }
+      return out;
+    });
+    return { scheduled, reasons: scheduled.length ? [] : ['площадки не готовы к публикации'] };
   }
 
   // ------------------------------------------------------------ предложение публикации
@@ -323,7 +389,10 @@ export class PublishDesk {
       await this.d.messenger.send(this.d.ownerChatId, text.slice(0, 250), { inline_keyboard: [[{ text: kind === 'definite' ? '🔁 Повторить' : '🔁 Повторить всё равно', callback_data: `pb|retry|${pub.id}` }]] }).catch(() => {});
     };
     try {
-      if (!p?.video || p.status !== 'video_approved' || p.approvedVideoSha256 !== pub.videoSha256) return await fail('видео больше не утверждено в этой версии', 'definite');
+      const manual = p?.status === 'video_approved' && p.approvedVideoSha256 === pub.videoSha256;
+      const adm = p?.autopilot?.autoAdmission;
+      const auto = !!adm && adm.videoSha256 === pub.videoSha256 && adm.platforms.includes(pub.platform);
+      if (!p?.video || (!manual && !auto) || p.video.sha256 !== pub.videoSha256) return await fail('видео больше не утверждено в этой версии', 'definite');
       const blocked = videoReviewBlock(p.video);
       if (blocked) return await fail(blocked, 'definite');
       const policy = publishingBlockReason(this.d.env, {
@@ -331,9 +400,13 @@ export class PublishDesk {
         videoId: p.id,
         fileSha256: pub.videoSha256,
         containsAdvertising: false,
-        approval: { videoId: p.id, versionSha256: p.approvedVideoSha256, approvedByTelegramId: (this.d.env.TELEGRAM_OWNER_ID ?? '').split(',')[0]!.trim(), approvedAt: p.updatedAt },
+        ...(manual
+          ? { approval: { videoId: p.id, versionSha256: p.approvedVideoSha256!, approvedByTelegramId: (this.d.env.TELEGRAM_OWNER_ID ?? '').split(',')[0]!.trim(), approvedAt: p.updatedAt } }
+          : { autoAdmission: { videoSha256: adm!.videoSha256, policyVersion: adm!.policyVersion, basis: adm!.basis } }),
       });
       if (policy) return await fail(policy, 'definite');
+      // автодопуск действует только пока политика утверждена и версия совпадает
+      if (!manual && !this.d.store.snapshot().autoPublishPolicy?.approved) return await fail('политика автопубликации отозвана владельцем', 'definite');
       if ((await sha256File(p.video.file)) !== pub.videoSha256) return await fail('файл изменился после утверждения (sha256)', 'definite');
       const publisher = this.d.publishers[pub.platform];
       if (!publisher) return await fail('площадка не подключена', 'definite');

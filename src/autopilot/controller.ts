@@ -26,6 +26,8 @@ import { emptyEditorial, type EditorialState, type LibraryScript, type Problem }
 import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
 import { qcForecast, qcProductionBlock } from '../qc/providers.js';
 import type { QcReport } from '../qc/types.js';
+import { AUTONOMY_POLICY_VERSION, type AutonomyMode, type AutonomyState, emptyAutonomy, preflight, scheduleDecision, validateActivation } from './autonomy.js';
+import { volumeUsage } from '../editorial/volume.js';
 import { MAX_REWORK_ATTEMPTS, planRework, type ReworkDecision } from './reworkPlan.js';
 import { simplifyScenes } from '../qc/visualLayout.js';
 import { episodeDurationSec, type EpisodeT } from '../video/engine/schema.js';
@@ -69,6 +71,10 @@ export interface AutopilotDeps {
   ledger: Ledger;
   kb: KnowledgeBase;
   ownerChatId: number;
+  /** CF-06.5: утверждена ли политика автопубликации (нужна для полностью автоматического режима). */
+  publicationPolicyApproved?: () => boolean;
+  /** CF-06.5: автодопуск к публикации по политике владельца (только в режиме auto_publish). */
+  autoPublish?: (projectId: string) => Promise<{ scheduled: string[]; reasons: string[] }>;
   search?: (o: TavilySearchOptions) => Promise<TavilyResult[]>;
   generate?: (o: GenerateOptions) => Promise<{ text: string; costRub: number }>;
   speechkit?: VoicingDeps['speechkit'];
@@ -315,11 +321,57 @@ export class AutopilotController {
 
   /** Роликов в цикле: настройка Mini App (если задана) или AUTOPILOT_VIDEOS. */
   videosPerRun(): number {
+    const a = this.autonomy();
+    if (a.enabled && a.approval) return a.approval.videos;
     return this.snap().autopilot?.settings?.videos ?? this.env.AUTOPILOT_VIDEOS;
   }
 
   scheduleTime(): string {
-    return this.snap().autopilot?.settings?.scheduleTime ?? this.env.AUTOPILOT_SCHEDULE_TIME;
+    const set = this.snap().autopilot?.settings?.scheduleTime ?? this.env.AUTOPILOT_SCHEDULE_TIME;
+    return set || (this.autonomy().enabled ? '09:00' : '');
+  }
+
+  // ------------------------------------------------------------ CF-06.4: автономность
+
+  autonomy(): AutonomyState {
+    return this.snap().autopilot?.autonomy ?? emptyAutonomy();
+  }
+
+  /** Редакционные расписания и автопилот не должны дублировать друг друга: при включённой автономности владеет автопилот. */
+  autonomyEnabled(): boolean {
+    const a = this.autonomy();
+    return a.enabled && a.mode !== 'manual';
+  }
+
+  /** Включение режима владельцем: один раз, с явным согласием. Лимиты окружения не меняются и не обходятся. */
+  async activateAutonomy(by: number, input: { mode: unknown; videos: unknown; maxRunRub: unknown; ack: unknown }): Promise<{ ok: true } | { error: string }> {
+    const v = validateActivation(input, { perOperationRub: this.env.BUDGET_PER_OPERATION_RUB, dailyRub: this.env.BUDGET_DAILY_RUB, monthlyRub: this.env.BUDGET_MONTHLY_RUB });
+    if ('error' in v) return v;
+    if (v.mode === 'auto_publish' && !this.d.publicationPolicyApproved?.()) return { error: 'Полностью автоматический режим требует отдельно утверждённой политики автопубликации' };
+    await this.d.store.tx((s) => {
+      const a = ap(s);
+      const prev = a.autonomy ?? emptyAutonomy();
+      a.autonomy = v.mode === 'manual'
+        ? { ...prev, mode: 'manual', enabled: false }
+        : { ...prev, mode: v.mode, enabled: true, stoppedAt: undefined, approval: { at: this.now().toISOString(), by, policyVersion: AUTONOMY_POLICY_VERSION, videos: v.videos, maxRunRub: v.maxRunRub } };
+    });
+    return { ok: true };
+  }
+
+  /** Аварийная остановка: выключает автономность и останавливает идущий цикл (готовое сохраняется). */
+  async emergencyStop(): Promise<{ stoppedRuns: number }> {
+    await this.d.store.tx((s) => {
+      const a = ap(s);
+      a.autonomy = { ...(a.autonomy ?? emptyAutonomy()), enabled: false, stoppedAt: this.now().toISOString() };
+    });
+    let n = 0;
+    for (const r of Object.values(this.snap().autopilot?.runs ?? {})) {
+      if (ACTIVE.includes(r.status) || r.status === 'proposed') {
+        const res = await this.stopRun(r.id, r.token);
+        if ('ok' in res) n++;
+      }
+    }
+    return { stoppedRuns: n };
   }
 
   /**
@@ -579,6 +631,16 @@ export class AutopilotController {
 
   // ------------------------------------------------------------ конвейер
 
+  /** Контроль зависания: цикл без изменений дольше AUTOPILOT_STALL_MIN. Ожидание рендера (jobs в работе) зависанием не считается. */
+  private stalled(r: AutopilotRun): string | undefined {
+    const last = Date.parse(r.heartbeatAt ?? r.startedAt ?? r.createdAt);
+    if (!Number.isFinite(last)) return undefined;
+    const minutes = (this.now().getTime() - last) / 60_000;
+    if (minutes < this.env.AUTOPILOT_STALL_MIN) return undefined;
+    const busy = Object.values(this.snap().jobs).some((j) => j.params?.autopilotRun === r.id && (j.status === 'running' || j.status === 'queued') && Date.parse(j.startedAt ?? j.createdAt) > this.now().getTime() - this.env.AUTOPILOT_STALL_MIN * 60_000);
+    return busy ? undefined : `нет прогресса ${Math.floor(minutes)} мин`;
+  }
+
   /** Один проход по активным циклам (одновременно — один). Вызывается таймером и после действий. */
   async tick(): Promise<void> {
     this.running ??= this.loop().finally(() => {
@@ -602,6 +664,16 @@ export class AutopilotController {
         r = this.snap().autopilot!.runs[r.id]!;
       }
       if (r.status !== 'running') continue;
+      const stalled = this.stalled(r);
+      if (stalled) {
+        await this.setRun(r.id, (x) => {
+          x.status = 'interrupted';
+          x.token = Math.random().toString(36).slice(2, 10);
+          x.log.push(`${this.now().toISOString()}: ${stalled}`);
+        });
+        await this.send(`⚠️ Цикл ${r.id} завис: ${esc(stalled)}. Готовое сохранено; повторной оплаты не было.`, [[{ text: '▶️ Продолжить', callback_data: `ap|resume|${r.id}|${this.snap().autopilot!.runs[r.id]!.token}` }, { text: '⏹ Остановить', callback_data: `ap|stop|${r.id}|${this.snap().autopilot!.runs[r.id]!.token}` }]]).catch(() => {});
+        continue;
+      }
       try {
         await this.advance(r.id);
       } catch (e) {
@@ -630,19 +702,85 @@ export class AutopilotController {
     const at = this.scheduleTime();
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) return false;
     const z = zoned(this.now(), this.env.EDITORIAL_TIMEZONE);
-    if (z.hhmm < at) return false;
     const st = this.snap();
-    if (st.autopilot?.lastScheduledDate === z.date) return false;
+    const auto = this.autonomyEnabled();
+    const verdict = scheduleDecision({ now: z, at, lastDate: st.autopilot?.lastScheduledDate, lateWindowMin: auto ? this.env.AUTONOMY_LATE_WINDOW_MIN : 24 * 60 });
+    if (verdict === 'wait' || verdict === 'done') return false;
+    // дата фиксируется ДО работы: повторный тик и перезапуск второй запуск не создают
     await this.d.store.tx((s) => void (ap(s).lastScheduledDate = z.date));
-    if (Object.values(st.autopilot?.runs ?? {}).some((r) => ACTIVE.includes(r.status))) return false;
-    await this.propose();
+    if (verdict === 'skip-late') {
+      await this.recordAutonomy(z.date, 'skipped', 'время запуска пропущено (сервер был недоступен); догоняющий запуск не выполняется');
+      return false;
+    }
+    if (Object.values(st.autopilot?.runs ?? {}).some((r) => ACTIVE.includes(r.status))) {
+      if (auto) await this.recordAutonomy(z.date, 'skipped', 'предыдущий цикл ещё идёт');
+      return false;
+    }
+    if (!auto) {
+      await this.propose();
+      return true;
+    }
+    return this.runAutonomous(z.date);
+  }
+
+  private async recordAutonomy(date: string, outcome: 'started' | 'skipped' | 'blocked', reason?: string, runId?: string): Promise<void> {
+    await this.d.store.tx((s) => {
+      const a = ap(s);
+      const cur = (a.autonomy ??= emptyAutonomy());
+      cur.last = { date, at: this.now().toISOString(), outcome, ...(reason ? { reason } : {}), ...(runId ? { runId } : {}) };
+      if (outcome !== 'started') cur.skipped = [...cur.skipped, { date, reason: reason ?? outcome }].slice(-30);
+    });
+  }
+
+  /** Ежедневный автоматический запуск: предпроверки → предложение → запуск по согласованной политике (без кнопки цены). */
+  async runAutonomous(date: string): Promise<boolean> {
+    const a = this.autonomy();
+    const vol = volumeUsage(this.env.CF_DATA_DIR);
+    const f = this.forecast();
+    const unused = unusedCount(this.d.kb.read());
+    const why = preflight({
+      unknown: f.unknown,
+      budgetBlock: f.unknown.length ? undefined : this.guard().precheckTotal(f.budget.totalRub, true),
+      totalRub: f.budget.totalRub,
+      freeMb: vol?.freeMb,
+      minFreeMb: this.env.AUTONOMY_MIN_FREE_MB,
+      unusedTopics: unused,
+      videos: a.approval?.videos ?? this.env.AUTOPILOT_VIDEOS,
+      refillPossible: !!this.d.generate,
+      activeRun: false,
+      approval: a.approval,
+    });
+    // резерв создаётся бесплатно при предложении, поэтому нехватка тем без пополнения учитывается только после seed
+    if (why.length && !(why.length === 1 && why[0]!.startsWith('в резерве'))) {
+      await this.recordAutonomy(date, 'blocked', why.join('; '));
+      await this.send(`⛔ Автоматический запуск ${date} не выполнен: ${esc(why.join('; ')).slice(0, 400)}`).catch(() => {});
+      return false;
+    }
+    const o = await this.createOffer();
+    if (o.kind !== 'ok') {
+      await this.recordAutonomy(date, 'blocked', o.kind === 'active' ? 'цикл уже идёт' : o.kind === 'unknown' ? `не настроено: ${o.unknown.join(', ')}` : o.block);
+      return false;
+    }
+    await this.d.store.tx((s) => {
+      const r = ap(s).runs[o.run.id];
+      if (r) r.autoStart = { basis: 'owner-policy', policyVersion: a.approval!.policyVersion, approvedAt: a.approval!.at, mode: a.mode, startedAt: this.now().toISOString() };
+    });
+    const res = await this.decide(o.run.id, o.run.token, 'go');
+    if ('error' in res) {
+      await this.recordAutonomy(date, 'blocked', res.error);
+      return false;
+    }
+    await this.recordAutonomy(date, 'started', undefined, o.run.id);
     return true;
   }
 
   private async setRun(id: string, fn: (r: AutopilotRun) => void): Promise<void> {
     await this.d.store.tx((s) => {
       const r = ap(s).runs[id];
-      if (r) fn(r);
+      if (r) {
+        fn(r);
+        r.heartbeatAt = this.now().toISOString();
+      }
     });
   }
 
@@ -1434,6 +1572,11 @@ export class AutopilotController {
     });
     const p = this.snap().projects[pid];
     if (p?.video && !videoReviewBlock(p.video)) await this.d.deliver?.(pid);
+    // полностью автоматический режим: допуск к публикации по политике владельца (не ручное одобрение)
+    if (p?.video && !videoReviewBlock(p.video) && this.autonomyEnabled() && this.autonomy().mode === 'auto_publish') {
+      const r = await this.d.autoPublish?.(pid).catch((e: unknown) => ({ scheduled: [] as string[], reasons: [redact(String((e as Error).message)).slice(0, 120)] }));
+      if (r && !r.scheduled.length) this.log(`автопубликация ${pid}: не допущен — ${r.reasons.join('; ')}`);
+    }
   }
 
   private readReport(p: Project): QcReport | undefined {

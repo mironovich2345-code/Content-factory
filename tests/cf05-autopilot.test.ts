@@ -170,7 +170,7 @@ function setup(o: Opts = {}) {
   const worker = new RenderWorker({ env, store, messenger, app, delivery, speechkit, render, ownerChatId: OWNER, progressIntervalMs: 0 });
   if (o.over?.QC_ENABLED !== 'true') mockPassedReview(worker);
   const kb = new KnowledgeBase(env.CF_DATA_DIR, now);
-  const ap = new AutopilotController({
+  const apDeps: ConstructorParameters<typeof AutopilotController>[0] = {
     env,
     store,
     messenger,
@@ -184,7 +184,14 @@ function setup(o: Opts = {}) {
     onRenderQueued: o.noWorker ? undefined : () => void worker.wake(),
     deliver: (id) => delivery.enqueue(id, 'auto'),
     now,
-  });
+    publicationPolicyApproved: () => !!store.snapshot().autoPublishPolicy?.approved,
+  };
+  const ap = new AutopilotController(apDeps);
+  // CF-06.5: автопубликация — отдельный стол публикации с имитацией площадок (реальных публикаций нет)
+  const published: { platform: string; file: string; title: string }[] = [];
+  const fakePub = (platform: 'youtube' | 'instagram') => ({ platform, async publish(i: { file: string; title: string }) { published.push({ platform, file: i.file, title: i.title }); return { externalId: `x${published.length}`, url: `https://example.test/${platform}/${published.length}` }; }, async stats() { return { metrics: {}, unavailable: [] }; } });
+  const desk = new PublishDesk({ env, store, messenger, ownerChatId: OWNER, publishers: { youtube: fakePub('youtube'), instagram: fakePub('instagram') }, now });
+  apDeps.autoPublish = (id) => desk.autoPublish(id, true);
   deps.autopilot = ap;
   const u = new UpdateFactory(OWNER, () => Math.floor(clock.now.getTime() / 1000));
   for (let i = 0; i < (o.uidBase ?? 0); i++) u.text('·');
@@ -200,7 +207,7 @@ function setup(o: Opts = {}) {
       if (r && ['done', 'failed', 'stopped', 'declined', 'interrupted', 'waiting_budget'].includes(r.status)) break;
     }
   };
-  return { env, tg, store, messenger, ledger, ap, app, worker, delivery, kb, calls, u, clock, run, drive, dataDir, speechkit };
+  return { env, tg, store, messenger, ledger, ap, app, worker, delivery, kb, calls, u, clock, run, drive, dataDir, speechkit, desk, published };
 }
 type S = ReturnType<typeof setup>;
 
@@ -806,5 +813,189 @@ describe('CF-05.2: неполный ответ OpenAI и устойчивост�
     const scriptOps = s.calls.limits.filter(([op]) => !['autopilot.annotate', 'research.analyze', 'reserve.refill'].includes(op));
     for (const [, t] of scriptOps) expect(t).toBeLessThanOrEqual(s.env.OPENAI_SCRIPT_MAX_OUTPUT_TOKENS);
     expect(scriptOps.length).toBeGreaterThan(0);
+  }, 300_000);
+});
+
+// ---------------------------------------------------------------- CF-06.4: автономный режим
+
+describe('CF-06.4: автономный запуск по расписанию', () => {
+  const MSK_0905 = new Date('2026-12-02T06:05:00Z'); // 09:05 МСК
+  const ACK = { mode: 'auto_produce', videos: 2, maxRunRub: 20, ack: true };
+
+  it('по умолчанию ручной: расписание только предлагает цикл, ничего платного без кнопки', async () => {
+    const s = setup({ over: { AUTOPILOT_SCHEDULE_TIME: '09:00' }, clock: { now: MSK_0905 } });
+    expect(s.ap.autonomy()).toMatchObject({ mode: 'manual', enabled: false });
+    await s.ap.tick();
+    expect(msgs(s).at(-1)).toMatch(/Цикл на 4 ролика/);
+    expect(s.calls.search + s.calls.research + s.calls.scripts).toBe(0);
+    expect(s.run()!.status).toBe('proposed');
+  }, 60_000);
+
+  it('включение требует явного согласия и не превышает дневной лимит', async () => {
+    const s = setup();
+    expect(await s.ap.activateAutonomy(OWNER, { ...ACK, ack: false })).toHaveProperty('error');
+    expect(await s.ap.activateAutonomy(OWNER, { ...ACK, maxRunRub: 999 })).toHaveProperty('error');
+    expect(await s.ap.activateAutonomy(OWNER, { ...ACK, mode: 'auto_publish' })).toHaveProperty('error'); // нет политики автопубликации
+    expect(s.ap.autonomy().enabled).toBe(false);
+    expect(await s.ap.activateAutonomy(OWNER, ACK)).toEqual({ ok: true });
+    expect(s.ap.autonomy()).toMatchObject({ mode: 'auto_produce', enabled: true, approval: { videos: 2, maxRunRub: 20, by: OWNER } });
+  }, 60_000);
+
+  it('09:00 МСК: цикл запускается сам без подтверждения цены, ровно один раз в сутки', async () => {
+    const clock = { now: new Date('2026-12-02T05:50:00Z') }; // 08:50 МСК — рано
+    const s = setup({ clock });
+    await s.ap.activateAutonomy(OWNER, ACK);
+    await s.ap.tick();
+    expect(s.run()).toBeUndefined(); // до 09:00 не запускается
+    clock.now = MSK_0905;
+    await Promise.all([s.ap.tick(), s.ap.tick()]); // двойной тик
+    await s.drive();
+    const runs = Object.values(s.store.snapshot().autopilot!.runs);
+    expect(runs).toHaveLength(1);
+    const r = runs[0]!;
+    expect(r.status).toBe('done');
+    expect(r.count).toBe(2);
+    expect(r.autoStart).toMatchObject({ basis: 'owner-policy', mode: 'auto_produce' });
+    expect(Object.values(r.items).every((i) => i.state === 'ready')).toBe(true);
+    expect(msgs(s).some((m) => /Запустить за/.test(m))).toBe(false); // кнопки цены не было
+    expect(s.ap.runSpent(s.store.snapshot(), r)).toBeLessThanOrEqual(r.budget.totalRub);
+    // повторный тик в тот же день и «перезапуск» (новый контроллер на том же состоянии) — второго цикла нет
+    await s.ap.tick();
+    expect(Object.keys(s.store.snapshot().autopilot!.runs)).toHaveLength(1);
+    expect(s.ap.autonomy().last).toMatchObject({ outcome: 'started', date: '2026-12-02' });
+    expect(s.store.snapshot().publications).toBeUndefined(); // публикации вручную
+  }, 300_000);
+
+  it('пропущенные дни не догоняются: поздний запуск пропускается, следующий день — один цикл', async () => {
+    const clock = { now: new Date('2026-12-02T06:00:00Z') };
+    const s = setup({ clock });
+    await s.ap.activateAutonomy(OWNER, ACK);
+    // сервер «поднялся» только в 17:30 МСК — позже окна опоздания (180 мин)
+    clock.now = new Date('2026-12-05T14:30:00Z');
+    await s.ap.tick();
+    expect(s.run()).toBeUndefined();
+    expect(s.ap.autonomy().last).toMatchObject({ outcome: 'skipped', date: '2026-12-05' });
+    expect(s.ap.autonomy().skipped).toHaveLength(1);
+    await s.ap.tick();
+    expect(s.ap.autonomy().skipped).toHaveLength(1); // повтор в тот же день ничего не пишет
+    expect(s.calls.search + s.calls.scripts).toBe(0);
+  }, 60_000);
+
+  it('предпроверки: мало места, потолок ниже стоимости цикла — запуск блокируется с причиной', async () => {
+    const s1 = setup({ clock: { now: MSK_0905 }, over: { AUTONOMY_MIN_FREE_MB: '999999999' } });
+    await s1.ap.activateAutonomy(OWNER, ACK);
+    await s1.ap.tick();
+    expect(s1.run()).toBeUndefined();
+    expect(s1.ap.autonomy().last).toMatchObject({ outcome: 'blocked' });
+    expect(s1.ap.autonomy().last!.reason).toMatch(/на диске свободно/);
+    expect(msgs(s1).join()).toMatch(/Автоматический запуск 2026-12-02 не выполнен/);
+    const s2 = setup({ clock: { now: MSK_0905 } });
+    await s2.ap.activateAutonomy(OWNER, { ...ACK, maxRunRub: 0.5 });
+    await s2.ap.tick();
+    expect(s2.ap.autonomy().last!.reason).toMatch(/выше согласованного потолка/);
+    expect(s2.calls.search + s2.calls.scripts).toBe(0);
+  }, 60_000);
+
+  it('аварийная остановка владельцем: выключает режим и останавливает идущий цикл', async () => {
+    const s = setup({ clock: { now: MSK_0905 }, noWorker: true });
+    await s.ap.activateAutonomy(OWNER, ACK);
+    await s.ap.tick();
+    expect(s.run()!.status).toBe('running');
+    const res = await s.ap.emergencyStop();
+    expect(res.stoppedRuns).toBe(1);
+    expect(s.run()!.status).toBe('stopped');
+    expect(s.ap.autonomy()).toMatchObject({ enabled: false });
+    await s.ap.tick();
+    expect(Object.keys(s.store.snapshot().autopilot!.runs)).toHaveLength(1);
+  }, 120_000);
+
+  it('автономность владеет расписанием: утренний пакет редакции подавляется', async () => {
+    const s = setup({ clock: { now: MSK_0905 } });
+    await s.ap.activateAutonomy(OWNER, ACK);
+    expect(s.ap.autonomyEnabled()).toBe(true);
+    await s.ap.emergencyStop();
+    expect(s.ap.autonomyEnabled()).toBe(false);
+  }, 60_000);
+});
+
+// ---------------------------------------------------------------- CF-06.5: автопубликация по политике владельца
+
+describe('CF-06.5: автопубликация — отдельное основание, не ручное одобрение', () => {
+  const MSK_0905 = new Date('2026-12-02T06:05:00Z');
+  const POLICY = { platforms: ['youtube'], testMode: true, maxPerDay: 3, minScore: 85, ack: true };
+  const PUB_ON = { PUBLISHING_ENABLED: 'true', YOUTUBE_UPLOAD_ENABLED: 'true', INSTAGRAM_PUBLISH_ENABLED: 'true', PUBLISH_PLATFORMS: 'youtube,instagram' };
+
+  it('режим auto_publish невозможен без утверждённой политики; тестовая политика — одна площадка', async () => {
+    const s = setup({ over: PUB_ON, clock: { now: MSK_0905 } });
+    expect(await s.ap.activateAutonomy(OWNER, { mode: 'auto_publish', videos: 2, maxRunRub: 20, ack: true })).toHaveProperty('error');
+    expect(await s.desk.approvePolicy(OWNER, { ...POLICY, platforms: ['youtube', 'instagram'] })).toHaveProperty('error');
+    expect(await s.desk.approvePolicy(OWNER, { ...POLICY, ack: false })).toHaveProperty('error');
+    expect(await s.desk.approvePolicy(OWNER, { ...POLICY, minScore: 60 })).toHaveProperty('error'); // критерии QC не ослабляются
+    expect(await s.desk.approvePolicy(OWNER, POLICY)).toEqual({ ok: true });
+    expect(await s.ap.activateAutonomy(OWNER, { mode: 'auto_publish', videos: 2, maxRunRub: 20, ack: true })).toEqual({ ok: true });
+  }, 60_000);
+
+  it('цикл → готовые ролики допускаются к публикации с зафиксированным основанием; интервал 15 мин; без ручного одобрения', async () => {
+    const s = setup({ over: PUB_ON, clock: { now: MSK_0905 } });
+    await s.desk.approvePolicy(OWNER, POLICY);
+    await s.ap.activateAutonomy(OWNER, { mode: 'auto_publish', videos: 2, maxRunRub: 20, ack: true });
+    await s.ap.tick();
+    await s.drive();
+    const st = s.store.snapshot();
+    const r = s.run()!;
+    expect(r.status).toBe('done');
+    const projects = Object.values(r.items).map((i) => st.projects[i.projectId]!);
+    for (const p of projects) {
+      expect(p.approvedVideoSha256).toBeUndefined(); // ручное одобрение не подделано
+      expect(p.status).toBe('rendered');
+      expect(p.autopilot!.autoAdmission).toMatchObject({ basis: 'owner-auto-policy', policyVersion: 1, videoSha256: p.video!.sha256, qcVerdict: 'accept', contentPolicy: 'passed', platforms: ['youtube'] });
+    }
+    const pubs = Object.values(st.publications ?? {}).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+    expect(pubs).toHaveLength(2);
+    expect(pubs.every((x) => x.platform === 'youtube')).toBe(true); // тестовый режим — одна площадка
+    expect(Date.parse(pubs[1]!.scheduledAt) - Date.parse(pubs[0]!.scheduledAt)).toBe(15 * 60_000);
+    // публикация исполняется, повторный проход дублей не создаёт
+    s.clock.now = new Date(MSK_0905.getTime() + 20 * 60_000);
+    await s.desk.tick();
+    await s.desk.tick();
+    expect(s.published).toHaveLength(2);
+    expect(Object.values(s.store.snapshot().publications!).every((x) => x.status === 'published')).toBe(true);
+  }, 300_000);
+
+  it('без флагов окружения реальной публикации нет (по умолчанию выключено)', async () => {
+    const s = setup({ over: { PUBLISH_PLATFORMS: 'youtube' }, clock: { now: MSK_0905 } });
+    await s.desk.approvePolicy(OWNER, POLICY);
+    await s.ap.activateAutonomy(OWNER, { mode: 'auto_publish', videos: 1, maxRunRub: 20, ack: true });
+    await s.ap.tick();
+    await s.drive();
+    s.clock.now = new Date(MSK_0905.getTime() + 60 * 60_000);
+    await s.desk.tick();
+    expect(s.published).toHaveLength(0);
+    expect(Object.values(s.store.snapshot().publications ?? {}).every((x) => x.status !== 'published')).toBe(true);
+  }, 300_000);
+
+  it('отзыв политики останавливает публикацию уже запланированного', async () => {
+    const s = setup({ over: PUB_ON, clock: { now: MSK_0905 } });
+    await s.desk.approvePolicy(OWNER, POLICY);
+    await s.ap.activateAutonomy(OWNER, { mode: 'auto_publish', videos: 1, maxRunRub: 20, ack: true });
+    await s.ap.tick();
+    await s.drive();
+    await s.desk.revokePolicy();
+    s.clock.now = new Date(MSK_0905.getTime() + 60 * 60_000);
+    await s.desk.tick();
+    expect(s.published).toHaveLength(0);
+  }, 300_000);
+
+  it('дефект QC: ролик не допускается к публикации', async () => {
+    const s = setup({ over: PUB_ON, clock: { now: MSK_0905 } });
+    await s.desk.approvePolicy(OWNER, POLICY);
+    await s.ap.activateAutonomy(OWNER, { mode: 'auto_publish', videos: 1, maxRunRub: 20, ack: true });
+    await s.ap.tick();
+    await s.drive();
+    const pid = Object.values(s.run()!.items)[0]!.projectId;
+    await s.store.tx((st) => void (st.projects[pid]!.autopilot!.blocked = { reason: 'тест', sha: st.projects[pid]!.video!.sha256 }));
+    const res = await s.desk.autoPublish(pid, true);
+    expect(res.scheduled).toEqual([]);
+    expect(res.reasons.join()).toMatch(/заблокирован|уже/);
   }, 300_000);
 });

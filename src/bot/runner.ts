@@ -108,7 +108,8 @@ export async function startBot(
   const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
   const messenger = new Messenger(env, transport);
   const ownerChatId = Number(env.TELEGRAM_OWNER_ID!.split(',')[0]!.trim());
-  const editorial = await makeEditorial(env, { store, messenger, ledger, ownerChatId, log: (l) => log(`[editorial] ${l}`), onRenderQueued: () => void worker.wake() }, opts.editorialAdapters);
+  let autopilotRef: AutopilotController | undefined;
+  const editorial = await makeEditorial(env, { store, messenger, ledger, ownerChatId, scheduleSuppressed: () => !!autopilotRef?.autonomyEnabled(), log: (l) => log(`[editorial] ${l}`), onRenderQueued: () => void worker.wake() }, opts.editorialAdapters);
   const publish = new PublishDesk({ env, store, messenger, ownerChatId, publishers: makePublishers(env, ledger, log), log: (l) => log(`[publish] ${l}`) });
   const appDeps = { env, store, messenger, ledger, editorial, publish, log: (l: string) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() };
   const app = new BotApp(appDeps);
@@ -139,6 +140,8 @@ export async function startBot(
   const apOpenai = new OpenAiAdapter(env, ledger, apGuard);
   const autopilot = new AutopilotController({
     env,
+    publicationPolicyApproved: () => !!store.snapshot().autoPublishPolicy?.approved,
+    autoPublish: (id) => publish.autoPublish(id, true),
     store,
     messenger,
     ledger,
@@ -189,6 +192,7 @@ export async function startBot(
   const recovered = await publish.recover();
   if (recovered.length) log(`[publish] прерванные публикации отмечены «неизвестно» (без автоповтора): ${recovered.join(', ')}`);
   // CF-05: автопилот — конвейер «исследование → … → готовые MP4»; после перезапуска цикл продолжается (или ждёт кнопки)
+  autopilotRef = autopilot;
   const apRec = await autopilot.recover();
   if (apRec.interrupted.length || apRec.resumed.length) log(`[autopilot] восстановление: ждут кнопки ${apRec.interrupted.join(', ') || '—'}, продолжены ${apRec.resumed.join(', ') || '—'}`);
   const autopilotTick = setInterval(() => void autopilot.tick().catch((e: unknown) => log(`[autopilot] ${redact((e as Error).message)}`)), 30_000);

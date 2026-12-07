@@ -270,6 +270,12 @@ export const EnvSchema = z.object({
   REUSE_COOLDOWN_DAYS: num(14),
   AI_CAREER_DIR: optionalSecret,
   AUTOPILOT_SCHEDULE_TIME: str(''),
+  /** CF-06.4: свободное место на Volume, МБ — ниже новые автоматические циклы не запускаются. */
+  AUTONOMY_MIN_FREE_MB: num(250),
+  /** Запуск позже этого окна (минут) после времени расписания пропускается, а не догоняется. */
+  AUTONOMY_LATE_WINDOW_MIN: num(180),
+  /** Цикл без изменений дольше N минут считается зависшим. */
+  AUTOPILOT_STALL_MIN: num(240),
   GENNADY_LOOK: z.enum(['classic', 'chibi', 'expressive', 'caricature']).default('chibi'),
   EDITORIAL_AGENDA_SHARE: z.coerce.number().min(0).max(1).default(0.25),
   LIBRARY_TARGET: num(28),
