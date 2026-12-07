@@ -8,6 +8,7 @@ import { AUTONOMY_LABEL, AUTONOMY_MODES } from '../autopilot/autonomy.js';
 import { PLATFORM_DAILY_CAP } from '../publish/autoPolicy.js';
 import { zoned } from '../editorial/schedule.js';
 import { volumeUsage } from '../editorial/volume.js';
+import { storageReport } from '../ops/storage.js';
 import { reserveStats } from '../generator/reserve.js';
 import { PILLAR_LABEL } from '../autopilot/types.js';
 import type { Env } from '../config/env.js';
@@ -237,6 +238,11 @@ export class MiniAppService {
   }
 
   /** Расходы — отдельный раздел: лимиты, циклы, себестоимость ролика. */
+  /** CF-06.8: аудит диска (только чтение). */
+  storage() {
+    return storageReport({ dataDir: this.d.env.CF_DATA_DIR, usage: volumeUsage(this.d.env.CF_DATA_DIR), minFreeMb: this.d.env.AUTONOMY_MIN_FREE_MB, assumeVideoMb: 8, now: this.now() });
+  }
+
   costs() {
     const st = this.d.store.snapshot();
     const sp = this.d.ledger.summary(this.now());

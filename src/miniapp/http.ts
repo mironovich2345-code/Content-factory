@@ -145,6 +145,8 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
           const r = await svc.saveSettings(await body(req));
           return json(res, 'error' in r ? 400 : 200, r), true;
         }
+        case 'GET storage':
+          return json(res, 200, svc.storage()), true;
         case 'GET costs':
           return json(res, 200, svc.costs()), true;
         case 'POST autonomy': {

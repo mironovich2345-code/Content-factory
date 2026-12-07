@@ -143,12 +143,16 @@ function policyForm(d){
  c.appendChild(h('button',{on:function(){var pl=[];if(yt.checked)pl.push('youtube');if(ig.checked)pl.push('instagram');api('POST','publish-policy',{platforms:pl,testMode:test.checked,maxPerDay:Number(per.value),minScore:Number(score.value),ack:ack.checked}).then(function(r){msg.textContent=r.error?r.error:'Политика утверждена';msg.className='hint '+(r.error?'bad':'ok');if(!r.error)settings();});}},'Утвердить политику'));
  if(p.approved)c.appendChild(h('button',{class:'danger',on:function(){api('POST','publish-policy',{revoke:true}).then(function(){settings();});}},'Отозвать политику'));
  c.appendChild(msg);return c;}
-function costs(){return api('GET','costs').then(function(d){
+function costs(){return Promise.all([api('GET','costs'),api('GET','storage')]).then(function(rs){var d=rs[0],sg=rs[1];
  if(d.error)return show([fail(d)]);
  var n=[h('h1',{},'Расходы'),sec('Лимиты'),card(row('Сегодня',rub(d.limits.todayRub)+' из '+d.limits.dailyRub+' ₽'),row('Месяц',rub(d.limits.monthRub)+' из '+d.limits.monthlyRub+' ₽'),row('На запрос',d.limits.perOperationRub+' ₽')),
   sec('Себестоимость ролика'),card(row('Среднее',d.avgPerVideoRub==null?'нет данных':rub(d.avgPerVideoRub)),row('Ориентир',rub(d.targetPerVideoRub)),h('div',{class:'hint'},'Ориентир продукта; глобальные лимиты он не меняет.')),sec('Циклы')];
  if(!d.runs.length)n.push(card(h('div',{class:'hint'},'Завершённых циклов ещё нет.')));
  d.runs.forEach(function(c){n.push(card(row('Цикл '+c.id+' · '+c.date,rub(c.spentRub)+' из '+rub(c.ceilingRub)),row('Готово роликов',c.ready),row('За ролик',c.perVideoRub==null?'—':rub(c.perVideoRub))));});
+ if(sg&&!sg.error){n.push(sec('Диск'));var mb=function(b){return Math.round(b/1048576)+' МБ';};
+  n.push(card(row('Свободно',sg.freeMb+' МБ из '+sg.totalMb+' МБ',sg.verdict==='stop'?'bad':''),row('Роликов до остановки',sg.videosUntilStop==null?'—':sg.videosUntilStop),row('Хватит при 4 / 10 в день',(sg.daysUntilStopAt4==null?'—':sg.daysUntilStopAt4)+' / '+(sg.daysUntilStopAt10==null?'—':sg.daysUntilStopAt10)+' дн.')));
+  n.push(card.apply(null,sg.categories.map(function(c){return row(c.label,mb(c.bytes)+' · '+c.files+' ф.');})));
+  n.push(card.apply(null,sg.policy.map(function(x){return h('div',{class:'hint'},x);})));}
  show(n);
 });}
 
