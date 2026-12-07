@@ -138,6 +138,8 @@ function scriptCard(i){
  if(i.status==='blocked'&&i.projectId&&!i.removed)b.appendChild(h('button',{class:'sec',on:act('rebuild')},'🔁 Пересобрать'));
  if(i.status==='blocked'&&i.projectId&&!i.removed)b.appendChild(h('button',{class:'sec',on:act('recheck')},'🔎 Повторить QC'));
  if(i.status==='blocked'&&i.projectId&&!i.removed)b.appendChild(h('button',{class:'sec',on:act('review')},'👁 Смотреть (QC не пройден)'));
+ if(i.status==='blocked'&&i.projectId&&!i.removed)b.appendChild(h('button',{class:'sec',on:function(){api('POST','scripts/action',{id:i.id,op:'repair'}).then(function(r){if(r.error){window.alert(r.error);return;}if(r.needsApproval&&window.confirm('Ремонт: правки визуала в сценах '+r.scenes.join(', ')+'. Речь и озвучка не меняются. Расход ≈ '+r.rub.toFixed(2)+' ₽ (правки GPT + обязательная ИИ-проверка), в пределах общих лимитов. Запустить?'))api('POST','scripts/action',{id:i.id,op:'repair',approve:true}).then(function(x){window.alert(x.error||'Ремонт запущен');scriptsList();});});}},'🛠 Починить'));
+ if(i.projectId&&!i.removed&&(i.status==='blocked'||i.status==='ready'))b.appendChild(h('button',{class:'sec',on:function(){api('GET','video-link?id='+encodeURIComponent(i.projectId)).then(function(r){if(r.error){window.alert(r.error);return;}if(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.openLink)window.Telegram.WebApp.openLink(location.origin+r.url);else window.location.href=r.url;});}},'⬇ Скачать MP4'));
  c.appendChild(b);c.appendChild(pv);return c;}
 function previewView(p){
  if(p.error)return h('div',{class:'bad'},p.error);

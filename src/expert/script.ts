@@ -1,3 +1,4 @@
+import { applyShot, chooseShots } from './director.js';
 import { z } from 'zod';
 import { CHARACTER_IDS } from '../video/characters/specs.js';
 import { STYLE_ID } from '../video/style/tokens.js';
@@ -245,20 +246,28 @@ export function applyStage(visual: Record<string, unknown>): Record<string, unkn
 }
 
 /** Раскадровка: экспертный сценарий → эпизод движка (одна сцена на смысловой фрагмент + финал с призывом). */
-export function compileExpert(script: ExpertScriptT, ctx: CtaContext = SAFE_CTA_CONTEXT): EpisodeT {
+/** direct=true — режиссёр кадров CF-07.3 (ведущий крупно, графика рядом, реакции); без него — прежняя раскладка (старые сценарии и эталоны). */
+export function compileExpert(script: ExpertScriptT, ctx: CtaContext = SAFE_CTA_CONTEXT, opts: { direct?: boolean } = {}): EpisodeT {
   const cta = resolveExpertCta(script.cta, ctx);
   const lastVisual = script.segments.at(-1)!.visual as { location?: string; lighting?: string };
   const prevDark = lastVisual.location === 'studioDark' || lastVisual.lighting === 'night';
   const segments = [...script.segments, ctaSegment(cta.spec, prevDark)];
+  const shots = chooseShots(segments.map((s) => s.mode));
+  const direct = opts.direct === true;
+  const first = script.cast[0];
+  const lead = typeof first === 'string' ? first : (first?.id ?? 'gennady');
   const scenes = segments.map((seg, i) => {
     const laid = layout(seg, script.narrator);
     const visual = resolveCues(seg.visual, laid, seg.id) as Record<string, unknown>;
+    const hidden = (visual.blocks as { hideSubtitles?: boolean }[] | undefined)?.some((b) => b.hideSubtitles);
+    const base = { duration: laid.duration, location: 'studio', camera: [{ t: 0, zoom: 1, x: 540, y: 960 }], ...visual };
+    const staged = !direct || hidden || shots[i] === 'story' ? applyStage(visual) : applyShot(base as never, shots[i]!, lead);
     return {
       id: `${String(i + 1).padStart(2, '0')}-${seg.id}`,
       duration: laid.duration,
       location: 'studio',
       camera: [{ t: 0, zoom: 1, x: 540, y: 960 }],
-      ...applyStage(visual),
+      ...staged,
       mode: seg.mode,
       lines: laid.lines,
     };

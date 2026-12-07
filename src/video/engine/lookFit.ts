@@ -1,5 +1,6 @@
 import type { LookId } from '../characters/specs.js';
 import type { EpisodeT } from './schema.js';
+import { visualLayoutProblems } from '../../qc/visualLayout.js';
 import { checkEpisode } from './validate.js';
 
 /**
@@ -8,7 +9,9 @@ import { checkEpisode } from './validate.js';
  * персонажей (±8–30 %, опускание до 300 px) — пропорции образа сохраняются, меняется только место в кадре.
  * Если подогнать не удалось, ролик остаётся в классическом образе, причина возвращается для отчёта.
  */
-const FACE = /закрывает лицо/;
+const FACE = /закрывает лицо|перекрывает лицо/;
+/** Ошибки движка плюс геометрия графики относительно лиц (режиссёр CF-07.3 ставит графику вплотную к ведущему). */
+const allErrors = (ep: EpisodeT) => [...checkEpisode(ep).errors, ...visualLayoutProblems(ep, { geometryOnly: true }).filter((e) => /перекрывает лицо/.test(e))];
 /** Варианты подгонки по возрастанию вмешательства: масштаб в кадре и опускание персонажа (низ тела уходит за кадр, как у ведущего «по пояс»). */
 const FITS: { k: number; dy: number }[] = [
   { k: 1.08, dy: 0 },
@@ -40,13 +43,13 @@ function transform(s: EpisodeT['scenes'][number], f: { k: number; dy: number }):
   };
 }
 
-const sceneErrors = (ep: EpisodeT, id: string, base: string[]) => checkEpisode(ep).errors.filter((e) => !base.includes(e) && e.startsWith(`${id}:`));
+const sceneErrors = (ep: EpisodeT, id: string, base: string[]) => allErrors(ep).filter((e) => !base.includes(e) && e.startsWith(`${id}:`));
 
 export function applyLook(ep: EpisodeT, look: LookId | undefined): { episode: EpisodeT; look?: LookId; adjusted: string[]; fallback?: string } {
   if (!look || look === 'classic' || ep.look) return { episode: ep, adjusted: [] };
-  const base = checkEpisode(ep).errors;
+  const base = allErrors(ep);
   let cur: EpisodeT = { ...structuredClone(ep), look };
-  const errs = checkEpisode(cur).errors.filter((e) => !base.includes(e));
+  const errs = allErrors(cur).filter((e) => !base.includes(e));
   if (!errs.length) return { episode: cur, look, adjusted: [] };
   if (errs.some((e) => !FACE.test(e))) return { episode: ep, adjusted: [], fallback: `образ не подходит раскадровке: ${errs.find((e) => !FACE.test(e))!.slice(0, 120)}` };
   const bad = [...new Set(errs.map((e) => e.split(':')[0]!))];

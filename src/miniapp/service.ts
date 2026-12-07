@@ -70,6 +70,19 @@ export class MiniAppService {
     return p.video.file;
   }
 
+  /** CF-07.3: файл для скачивания владельцем — любой готовый MP4 (включая заблокированный QC: он нужен для ручного просмотра). */
+  downloadFile(projectId: string): string | undefined {
+    const p = this.d.store.snapshot().projects[projectId];
+    return p?.video && !p.demo ? p.video.file : undefined;
+  }
+  /** Защищённая ссылка на скачивание (живёт 10 минут; выдаётся только после проверки initData владельца). */
+  downloadLink(projectId: string): { url: string; name: string } | { error: string } {
+    const p = this.d.store.snapshot().projects[projectId];
+    if (!p?.video || p.demo) return { error: 'У ролика нет готового видео' };
+    const exp = Math.floor(this.now().getTime() / 1000) + 600;
+    return { url: `/app/media/${encodeURIComponent(projectId)}?exp=${exp}&sig=${this.mediaSig(`${projectId}:dl`, exp)}&dl=1`, name: `${projectId}.mp4` };
+  }
+
   // ---- главная
 
   home() {
@@ -198,6 +211,14 @@ export class MiniAppService {
       case 'recheck': {
         const pid = this.sq.get(id)?.projectId;
         return pid && this.d.recheck ? this.d.recheck(pid) : { error: 'У сценария нет собранного видео' };
+      }
+      case 'repair': {
+        const pid = this.sq.get(id)?.projectId;
+        if (!pid) return { error: 'У сценария нет собранного видео' };
+        const f = this.d.autopilot.repairForecast(pid);
+        if ('error' in f) return f;
+        if (b.approve !== true) return { needsApproval: true, rub: f.rub, editorRub: f.editorRub, qcRub: f.qcRub, scenes: f.scenes, remarks: f.remarks };
+        return this.d.autopilot.repair(pid, { approvedRub: f.rub });
       }
       case 'review': {
         const pid = this.sq.get(id)?.projectId;

@@ -154,7 +154,9 @@ export class HttpTelegramTransport implements TgTransport {
       const err = e as Error & { cause?: { code?: string; message?: string } };
       const code = err.cause?.code ?? (err.name === 'AbortError' ? 'ABORT_TIMEOUT' : undefined);
       // соединение не установлено — запрос до Telegram не дошёл
-      if (code && /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|CERT_|ERR_TLS)/.test(code)) {
+      // ETIMEDOUT на этапе connect — соединение не установлено (CF-07.3: /getvideo падал с ETIMEDOUT без понятной причины)
+      const connectTimeout = code === 'ETIMEDOUT' && (err.cause as { syscall?: string } | undefined)?.syscall === 'connect';
+      if (connectTimeout || (code && /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|CERT_|ERR_TLS)/.test(code))) {
         return fail('definite', `соединение не установлено (${code})`, { code });
       }
       const why = err.name === 'AbortError' ? `тайм-аут ${Math.round(timeoutMs / 1000)} с (AbortError)` : `${err.message}${code ? ` (${code})` : ''}`;
@@ -335,6 +337,13 @@ export class Messenger {
         ...(upload.markup ? { reply_markup: upload.markup } : {}),
       },
     });
+  }
+
+  /** CF-07.3: повторная отправка уже загруженного в Telegram файла по file_id — без повторной загрузки. */
+  async sendByFileId(chatId: number, o: { method: 'sendVideo' | 'sendDocument'; fileId: string; caption: string; markup?: ReplyMarkup }): Promise<TgMessage> {
+    this.assertAllowed(chatId);
+    const field = o.method === 'sendVideo' ? 'video' : 'document';
+    return this.transport.call<TgMessage>(o.method, { chat_id: String(chatId), [field]: o.fileId, caption: o.caption, parse_mode: 'HTML', ...(o.markup ? { reply_markup: o.markup } : {}) });
   }
 
   /** Ответ на нажатие кнопки (всплывающая подсказка). Не является сообщением в чат. */

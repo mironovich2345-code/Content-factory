@@ -24,7 +24,7 @@ const env = parseEnv({ CF_DATA_DIR: dataDir, PAID_OPERATIONS_ALLOWED: 'true', YA
 const ledger = Ledger.inDataDir(dataDir);
 const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), new FakeTtsTransport());
 const plan = EXPERT_PLAN_FIXTURES[idx % EXPERT_PLAN_FIXTURES.length]!;
-const episode = compileExpert(planToScript(plan, `pilot${idx}`));
+const episode = compileExpert(planToScript(plan, `pilot${idx}`), undefined, { direct: true });
 const out = path.join(PROJECT_ROOT, 'out', 'cf06', `pilot-${idx}.mp4`);
 mkdirSync(path.dirname(out), { recursive: true });
 let last = -1;

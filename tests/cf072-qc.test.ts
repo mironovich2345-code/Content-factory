@@ -301,6 +301,19 @@ describe('CF-07.2: повторная проверка готового виде
     expect(await app.sendBlockedForReview(OWNER, 'p1')).toMatchObject({ error: expect.stringMatching(/QC этого видео пройден/) });
   }, 240_000);
 
+  it('CF-07.3: повторный /getvideo переиспользует file_id (без новой загрузки); устаревший id — обычная загрузка', async () => {
+    const h = await harness({ vision: new FakeVisionReviewer({ scores: good }, undefined, 0.5) });
+    const app = new BotApp({ env: h.env, store: h.store, messenger: h.messenger, ledger: Ledger.inDataDir(h.dir) });
+    expect(await app.sendBlockedForReview(OWNER, 'p1')).toEqual({ ok: true });
+    const uploads = () => h.tg.calls.filter((c) => c.method === 'sendVideo' && c.file).length;
+    expect(uploads()).toBe(1);
+    const saved = h.store.snapshot().projects.p1!.video!.telegramFileId;
+    expect(saved).toBeTruthy();
+    expect(await app.sendBlockedForReview(OWNER, 'p1')).toEqual({ ok: true });
+    expect(uploads()).toBe(1); // загрузки не было
+    expect(h.tg.calls.filter((c) => c.method === 'sendVideo' && !c.file && c.params.video === saved)).toHaveLength(1);
+  }, 240_000);
+
   it('Telegram /recheck pNN и /getvideo pNN; Mini App: действия «recheck» и «review»', async () => {
     const h = await harness({ vision: new FakeVisionReviewer({ scores: good }, undefined, 0.5) });
     const recheck = (pid: string) => h.rc.start(pid);

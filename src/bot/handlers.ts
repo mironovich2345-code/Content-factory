@@ -5,6 +5,7 @@ import { PROJECT_ROOT } from '../config/env.js';
 import { GENNADY_LOOKS, LOOK_VARIANTS, type LookId } from '../video/characters/specs.js';
 import type { Env } from '../config/env.js';
 import { isOwner } from '../adapters/telegram.js';
+import { redact } from '../core/redact.js';
 import { miniAppUrl } from '../miniapp/auth.js';
 import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
 import type { Ledger } from '../core/ledger.js';
@@ -19,7 +20,7 @@ import { CTA_SHORT, fmtMin, humanError, qt, rubs, short } from './ui.js';
 import { checkEpisode } from '../video/engine/validate.js';
 import { episodeDurationSec } from '../video/engine/schema.js';
 import { BotStore, currentVersion, TransitionError } from './store.js';
-import { esc, type InlineKeyboard, Messenger, type ReplyKeyboard, splitMessage, type TgCallbackQuery, type TgMessage, type TgUpdate } from './telegram.js';
+import { esc, type InlineKeyboard, Messenger, type ReplyKeyboard, type ReplyMarkup, splitMessage, type TgCallbackQuery, type TgMessage, type TgUpdate } from './telegram.js';
 import { type BotState, type PendingInput, type Project, type ProjectStatus, STATUS_LABEL } from './types.js';
 import type { EditorialController } from '../editorial/controller.js';
 import { volumeUsage } from '../editorial/volume.js';
@@ -181,6 +182,26 @@ export class BotApp {
     if (rc) {
       const r = this.d.recheck ? await this.d.recheck(rc[1]!) : { error: 'Повторная проверка не подключена' };
       await this.d.messenger.send(chat, 'error' in r ? `⛔ ${r.error}` : `🔎 Повторная проверка ${rc[1]} запущена: используется готовый MP4 и сохранённая транскрипция, рендера и озвучки не будет. Платным остаётся только анализ кадров.`, this.menu());
+      return;
+    }
+    const rp = /^\/repair\s+(p\d+)(\s+ok)?$/.exec(text);
+    if (rp) {
+      const ap = this.d.autopilot;
+      if (!ap) {
+        await this.d.messenger.send(chat, '⛔ Автопилот не подключён', this.menu());
+        return;
+      }
+      const f = ap.repairForecast(rp[1]!);
+      if ('error' in f) {
+        await this.d.messenger.send(chat, `⛔ ${f.error}`, this.menu());
+        return;
+      }
+      if (!rp[2]) {
+        await this.d.messenger.send(chat, `🛠 Ремонт ${rp[1]}: правки визуала в сценах ${f.scenes.join(', ')} (замечаний: ${f.remarks}). Речь и озвучка не меняются (озвучка из кеша). Расход ≈ ${f.rub.toFixed(2)} ₽ (правки GPT ${f.editorRub.toFixed(2)} + обязательная ИИ-проверка ${f.qcRub.toFixed(2)}), в пределах общих лимитов. Подтвердить: /repair ${rp[1]} ok`, this.menu());
+        return;
+      }
+      const r = await ap.repair(rp[1]!, { approvedRub: f.rub });
+      await this.d.messenger.send(chat, 'error' in r ? `⛔ ${r.error}` : `🛠 Ремонт ${rp[1]} запущен: принято правок ${r.applied.length}, отклонено ${r.rejected.length}. Идёт пересборка с озвучкой из кеша и обязательная ИИ-проверка.`, this.menu());
       return;
     }
     const gv = /^\/getvideo\s+(p\d+)$/.exec(text);
@@ -696,6 +717,33 @@ export class BotApp {
     );
   }
 
+  /**
+   * CF-07.3: отправка видео с повторным использованием file_id. Если этот файл уже загружен в Telegram (id сохранён для
+   * текущего sha256), он отправляется без повторной загрузки — исчезают тайм-ауты на больших файлах. Недействительный id → обычная загрузка.
+   */
+  private async sendVideoFile(chat: number, p: Project, o: { method: 'sendVideo' | 'sendDocument'; caption: string; markup?: ReplyMarkup }): Promise<string | undefined> {
+    const vid = p.video!;
+    const reuse = o.method === 'sendVideo' && vid.telegramFileId;
+    if (reuse) {
+      try {
+        const m = await this.d.messenger.sendByFileId(chat, { method: o.method, fileId: vid.telegramFileId!, caption: o.caption, ...(o.markup ? { markup: o.markup } : {}) });
+        this.d.store.event('video.sent_by_file_id', { projectId: p.id });
+        return m.video?.file_id ?? vid.telegramFileId;
+      } catch {
+        /* file_id устарел — загрузка файла */
+      }
+    }
+    const msg = await this.d.messenger.sendFile(chat, { method: o.method, field: o.method === 'sendVideo' ? 'video' : 'document', file: vid.file, caption: o.caption, ...(o.markup ? { markup: o.markup } : {}) });
+    const id = msg.video?.file_id ?? msg.document?.file_id;
+    if (id && o.method === 'sendVideo') {
+      await this.d.store.tx((s) => {
+        const v = s.projects[p.id]?.video;
+        if (v && v.sha256 === vid.sha256) v.telegramFileId = id;
+      });
+    }
+    return id;
+  }
+
   /** Отправка видео владельцу с кнопками решения. Возвращает file_id Telegram. */
   async sendVideo(chat: number, p: Project, as: 'video' | 'document'): Promise<string | undefined> {
     const blocked = videoReviewBlock(p.video);
@@ -732,8 +780,7 @@ export class BotApp {
       kb.push([await this.d.store.detailsButton(details), { text: '⬇️ Файлом', callback_data: `vd|${p.id}|${sha}` }]);
     } else if (as === 'video') kb.push([await this.d.store.detailsButton(details)]);
     const markup = kb.length ? { inline_keyboard: kb } : undefined;
-    const msg = await this.d.messenger.sendFile(chat, { method: as === 'video' ? 'sendVideo' : 'sendDocument', field: as, file: vid.file, caption: caption.slice(0, 1024), markup });
-    return msg.video?.file_id ?? msg.document?.file_id;
+    return this.sendVideoFile(chat, p, { method: as === 'video' ? 'sendVideo' : 'sendDocument', caption: caption.slice(0, 1024), ...(markup ? { markup } : {}) });
   }
 
   /**
@@ -749,7 +796,13 @@ export class BotApp {
     const caption = [`⛔ QC не пройден — только для ручного просмотра. Публикация запрещена.`, `${qt(p.title, 60)} · ${p.id} · ${Math.round(p.video.durationSec)} с`, `Причина: ${esc(reason).slice(0, 300)}`].join('\n');
     const details = `${qcReportText(p.video.qc)}<code>${p.video.sha256}</code>`;
     const markup = { inline_keyboard: [[await this.d.store.detailsButton(details)]] };
-    await this.d.messenger.sendFile(chat, { method: 'sendVideo', field: 'video', file: p.video.file, caption: caption.slice(0, 1024), markup });
+    try {
+      await this.sendVideoFile(chat, p, { method: 'sendVideo', caption: caption.slice(0, 1024), markup });
+    } catch (e) {
+      // CF-07.3: тайм-аут/обрыв загрузки — понятная причина и запасной путь (защищённая скачка в Mini App), а не голый ETIMEDOUT
+      const why = redact((e as Error).message).slice(0, 160);
+      return { error: `Telegram не принял загрузку (${why}). Видео цело на Volume (${Math.round(p.video.bytes / 1048576)} МБ): откройте Mini App → ролик → «Скачать MP4» или повторите /getvideo ${projectId}` };
+    }
     this.d.store.event('qc.blocked_review_sent', { projectId });
     return { ok: true };
   }

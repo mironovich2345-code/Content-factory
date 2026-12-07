@@ -218,7 +218,7 @@ export function validateExpert(env: Env, raw: unknown, id: string, v: number, ex
     const chk = checkExpertScript(script, env.YANDEX_TTS_CHARS_PER_SECOND, ctaContext);
     errors.push(...chk.errors);
     warnings.push(...chk.warnings);
-    episode = compileExpert(script, ctaContext);
+    episode = compileExpert(script, ctaContext, { direct: true });
     const ec = checkEpisode(episode, { deferDuration: true });
     errors.push(...ec.errors);
     warnings.push(...ec.warnings);

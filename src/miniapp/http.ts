@@ -92,8 +92,9 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
   if (path.startsWith('/app/media/') && req.method === 'GET') {
     const id = decodeURIComponent(path.slice('/app/media/'.length));
     if (!svc) return json(res, 503, { error: 'NOT_READY' }), true;
-    if (!svc.mediaValid(id, Number(url.searchParams.get('exp')), url.searchParams.get('sig') ?? '')) return json(res, 403, { error: 'FORBIDDEN' }), true;
-    const file = svc.videoFile(id);
+    const dl = url.searchParams.get('dl') === '1';
+    if (!svc.mediaValid(dl ? `${id}:dl` : id, Number(url.searchParams.get('exp')), url.searchParams.get('sig') ?? '')) return json(res, 403, { error: 'FORBIDDEN' }), true;
+    const file = dl ? svc.downloadFile(id) : svc.videoFile(id);
     const abs = file ? resolveProjectPath(file) : undefined;
     if (!abs || !existsSync(abs)) return json(res, 404, { error: 'NOT_FOUND' }), true;
     const size = statSync(abs).size;
@@ -109,7 +110,7 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
       }
       if (start > end || start >= size) return res.writeHead(416, { 'Content-Range': `bytes */${size}` }), res.end(), true;
     }
-    res.writeHead(range ? 206 : 200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff', ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) });
+    res.writeHead(range ? 206 : 200, { ...(dl ? { 'Content-Disposition': `attachment; filename="${id.replace(/[^a-z0-9_-]/gi, '')}.mp4"` } : {}), 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff', ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) });
     createReadStream(abs, { start, end }).pipe(res);
     return true;
   }
@@ -164,6 +165,11 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
           const b = await body(req, 2_500_000);
           if (typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'BAD_REQUEST', message: 'Нет текста пакета' }), true;
           return json(res, 200, await svc.importScripts(b.text, typeof b.fileName === 'string' ? b.fileName.slice(0, 80) : undefined)), true;
+        }
+        case 'GET video-link': {
+          const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? '';
+          const r = svc.downloadLink(id);
+          return json(res, 'error' in r ? 404 : 200, r), true;
         }
         case 'GET scripts/preview': {
           const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? '';
