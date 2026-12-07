@@ -12,7 +12,6 @@ import { KnowledgeBase } from '../src/autopilot/kb.js';
 import { MockTelegram } from '../src/bot/mockTransport.js';
 import { BotStore } from '../src/bot/store.js';
 import { Messenger } from '../src/bot/telegram.js';
-import { menuKeyboard } from '../src/bot/handlers.js';
 import { parseEnv } from '../src/config/env.js';
 import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
 import { Ledger } from '../src/core/ledger.js';
