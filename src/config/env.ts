@@ -145,6 +145,10 @@ export const EnvSchema = z.object({
   QC_ASR_USD_PER_MIN: optionalNum,
   /** Целевой бюджет ИИ-проверки одного ролика, ₽ (ориентир; превышение блокирует ИИ-часть). */
   QC_BUDGET_RUB: num(1),
+  /** CF-07.2: лимит выходных токенов ИИ-редактора (включая рассуждение). Рекомендуется 8192; входит в смету, резерв и preflight. */
+  QC_MAX_OUTPUT_TOKENS: num(8192),
+  /** CF-07.2: reasoning.effort только для QC (minimal | low | medium | high). Пусто — как OPENAI_REASONING_EFFORT; остальные операции не затрагиваются. */
+  QC_REASONING_EFFORT: optionalSecret,
   /** Автоматический цикл доработки по замечаниям — архитектурно предусмотрен, выключен до согласования. */
   QC_AUTO_REWORK: boolFlag,
   /** Переопределение тарифов: "gpt-6-luna=0.10/0.50;model=in/out" ($ за 1 млн токенов). */

@@ -104,6 +104,8 @@ export interface VideoInfo {
   /** Автопроверка качества (CF-03.4): краткая сводка; полный отчёт — qc.reportFile на Volume. */
   qc?: QcSummary;
   gate?: import('../qc/gate.js').VideoGate;
+  /** CF-07.2: повторная проверка готового MP4 (без рендера и озвучки). running после перезапуска → interrupted, без автоплатежей. */
+  qcRecheck?: { status: 'running' | 'done' | 'failed' | 'interrupted'; startedAt: string; finishedAt?: string; attempts: number; note?: string };
 }
 
 export interface RenderStats {

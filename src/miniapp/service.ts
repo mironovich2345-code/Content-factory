@@ -37,6 +37,9 @@ export interface MiniAppDeps {
   funnel?: FunnelService;
   /** CF-07: очередь внешних сценариев. */
   queue?: ScriptQueue;
+  /** CF-07.2: повторная ИИ-проверка готового MP4 и выдача заблокированного видео владельцу на просмотр. */
+  recheck?: (projectId: string) => Promise<{ ok: true } | { error: string }>;
+  sendForReview?: (projectId: string) => Promise<{ ok?: true; error?: string }>;
   now?: () => Date;
 }
 
@@ -191,6 +194,14 @@ export class MiniAppService {
       case 'rebuild': {
         const pid = this.sq.get(id)?.projectId;
         return pid ? this.d.autopilot.rebuild(pid) : { error: 'У сценария нет собранного проекта' };
+      }
+      case 'recheck': {
+        const pid = this.sq.get(id)?.projectId;
+        return pid && this.d.recheck ? this.d.recheck(pid) : { error: 'У сценария нет собранного видео' };
+      }
+      case 'review': {
+        const pid = this.sq.get(id)?.projectId;
+        return pid && this.d.sendForReview ? this.d.sendForReview(pid) : { error: 'У сценария нет собранного видео' };
       }
       case 'title':
         return this.sq.setTitle(id, String(b.title ?? ''));

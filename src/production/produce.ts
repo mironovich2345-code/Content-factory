@@ -59,8 +59,12 @@ export const MAX_TEMPO = 1.18;
 /** Для сюжетных сценок с диалогами — осторожнее, чтобы реплики персонажей не звучали торопливо. */
 export const MAX_TEMPO_STORY = 1.12;
 
-export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
-  const t0 = Date.now();
+/**
+ * Озвучка (реплики из кеша или платно по бюджету) → темп → синхронизация раскадровки с фактической речью.
+ * CF-07.2: выделено из produceVoiced, чтобы повторная проверка могла бесплатно восстановить финальную раскадровку
+ * ролика по оплаченной озвучке (cachedOnly) без рендера и без новых платных запросов.
+ */
+export async function syncVoiced(o: Pick<ProduceOptions, 'env' | 'episode' | 'projectId' | 'dataDir' | 'speechkit' | 'cachedVoiceOnly' | 'budget' | 'onLine' | 'onStage'>) {
   const source = prepareVisualLayout(o.episode, 'до озвучки');
   o.onStage?.('voice');
   const rb = await hasRubberband();
@@ -95,6 +99,12 @@ export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
     if (!errors.length) break;
   }
   if (errors.length) throw new VisualLayoutError('после синхронизации', errors);
+  return { source, voiced, tempoApplied, episode, timeline };
+}
+
+export async function produceVoiced(o: ProduceOptions): Promise<ProduceResult> {
+  const t0 = Date.now();
+  const { voiced, tempoApplied, episode, timeline } = await syncVoiced(o);
   const duration = episode.scenes.reduce((a, s) => a + s.duration, 0) + (episode.cta.enabled ? episode.cta.duration : 0);
   const voiceTrack = await buildVoiceTrack(
     timeline.map((t) => ({ file: voiced.lines.find((l) => l.scene === t.scene && l.line === t.line)!.file, atSec: t.startSec })),

@@ -40,6 +40,8 @@ export interface QcCheck {
   reason?: string;
   metrics?: Record<string, number | string | boolean>;
   costRub?: number;
+  /** CF-07.2: причина остановки платной проверки (неполный ответ): лимит и фактический расход токенов. */
+  stop?: { reason: string; limit: number; outputTokens?: number; reasoningTokens?: number; retried?: boolean };
 }
 
 export interface QcScores {

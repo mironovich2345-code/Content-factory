@@ -97,7 +97,9 @@ export class OpenAiAdapter {
       max_output_tokens: maxOut,
       store: false,
     };
-    if (this.env.OPENAI_REASONING_EFFORT && !(opts.task === 'qc' && /^gpt-4\.1(?:-|$)/.test(model))) body.reasoning = { effort: this.env.OPENAI_REASONING_EFFORT };
+    // CF-07.2: для QC — собственная настройка рассуждения (QC_REASONING_EFFORT), остальные операции используют глобальную
+    const effort = opts.task === 'qc' && this.env.QC_REASONING_EFFORT ? this.env.QC_REASONING_EFFORT : this.env.OPENAI_REASONING_EFFORT;
+    if (effort && !(opts.task === 'qc' && /^gpt-4\.1(?:-|$)/.test(model))) body.reasoning = { effort };
     if (opts.jsonSchema) {
       body.text = { format: { type: 'json_schema', name: opts.jsonSchema.name, schema: opts.jsonSchema.schema, strict: true } };
     }
@@ -141,7 +143,7 @@ export class OpenAiAdapter {
     );
     // Ответ, оборванный лимитом токенов, оплачен, но непригоден (JSON неполный) — сообщаем, а не разбираем.
     if (res.data.status === 'incomplete') {
-      throw new OpenAiIncompleteError(`ответ OpenAI неполный (${res.data.incomplete_details?.reason ?? 'incomplete'}), оплачено ${charged.toFixed(4)} ₽`, charged, usage?.input_tokens, usage?.output_tokens, usage?.output_tokens_details?.reasoning_tokens);
+      throw new OpenAiIncompleteError(`ответ OpenAI неполный (${res.data.incomplete_details?.reason ?? 'incomplete'}), оплачено ${charged.toFixed(4)} ₽`, charged, usage?.input_tokens, usage?.output_tokens, usage?.output_tokens_details?.reasoning_tokens, res.data.incomplete_details?.reason, maxOut);
     }
     return { text: extractText(res.data), costRub: charged, model: res.data.model ?? model, inputTokens: usage?.input_tokens, outputTokens: usage?.output_tokens, reasoningTokens: usage?.output_tokens_details?.reasoning_tokens };
   }

@@ -60,6 +60,7 @@ export function qcForecast(env: Env, durationSec: number): QcForecast {
   if (!(env.QC_ASR_USD_PER_MIN! > 0)) unknown.push('QC_ASR_USD_PER_MIN');
   if (!(env.QC_IMAGE_INPUT_TOKENS! > 0)) unknown.push('QC_IMAGE_INPUT_TOKENS');
   if (!Number.isInteger(env.QC_FRAMES_MAX) || env.QC_FRAMES_MAX < 1 || env.QC_FRAMES_MAX > 24) unknown.push('QC_FRAMES_MAX');
+  if (!Number.isInteger(env.QC_MAX_OUTPUT_TOKENS) || env.QC_MAX_OUTPUT_TOKENS < 1024 || env.QC_MAX_OUTPUT_TOKENS > 32768) unknown.push('QC_MAX_OUTPUT_TOKENS (1024–32768)');
   if (!(env.USD_RUB_RATE! > 0)) unknown.push('USD_RUB_RATE');
 
   // Запас под сценарий, расшифровку, таймкоды выборки и инструментальные замечания.
@@ -68,7 +69,9 @@ export function qcForecast(env: Env, durationSec: number): QcForecast {
   if (!(visionRub > 0 && Number.isFinite(visionRub))) unknown.push('тариф анализа кадров (OPENAI_PRICES)');
   if (visionRub > env.BUDGET_PER_OPERATION_RUB || asrRub > env.BUDGET_PER_OPERATION_RUB) unknown.push('ИИ-проверка превышает лимит запроса');
   const total = visionRub + asrRub;
-  if (total > env.QC_BUDGET_RUB || !(env.QC_BUDGET_RUB > 0)) unknown.push('ИИ-проверка превышает QC_BUDGET_RUB');
+  if (total > env.QC_BUDGET_RUB || !(env.QC_BUDGET_RUB > 0)) {
+    unknown.push(Number.isFinite(total) ? `ИИ-проверка ≈ ${total.toFixed(2)} ₽ превышает QC_BUDGET_RUB=${env.QC_BUDGET_RUB} ₽ (при лимите ответа ${env.QC_MAX_OUTPUT_TOKENS} токенов); рекомендуется QC_BUDGET_RUB=${Math.max(3, Math.ceil(total))}` : 'ИИ-проверка превышает QC_BUDGET_RUB');
+  }
   return {
     rub: unknown.length ? 0 : Math.ceil(total * 100 - 1e-9) / 100,
     visionRub, asrRub, unknown,

@@ -1837,6 +1837,17 @@ export class AutopilotController {
     await this.release(p.id);
   }
 
+  /** CF-07.2: после повторной ИИ-проверки готового видео — переоценка ролика (разблокировка и выдача либо блокировка). */
+  async afterRecheck(projectId: string): Promise<void> {
+    const st = this.snap();
+    const p = st.projects[projectId];
+    if (!p?.autopilot || !p.video || p.status !== 'rendered') return;
+    const run = st.autopilot?.runs[p.autopilot.runId];
+    const it = run?.items[projectId];
+    if (!run || !it) return;
+    await this.evaluate(run, it, p);
+  }
+
   /**
    * CF-07.1: повторная сборка ролика, остановленного технической ошибкой (например, длительность после синхронизации),
    * с уже оплаченной озвучкой: реплики берутся только из кеша (0 ₽), платным остаётся лишь обязательный QC.

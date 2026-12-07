@@ -91,6 +91,8 @@ export interface BotDeps {
   autopilot?: AutopilotController;
   /** CF-07: постоянная очередь сценариев. */
   queue?: ScriptQueue;
+  /** CF-07.2: повторная ИИ-проверка готового видео (без рендера и озвучки). */
+  recheck?: (projectId: string) => Promise<{ ok: true } | { error: string }>;
   log?: (line: string) => void;
   now?: () => Date;
 }
@@ -173,6 +175,18 @@ export class BotApp {
     if (rb) {
       const r = this.d.autopilot ? await this.d.autopilot.rebuild(rb[1]!) : { error: 'Автопилот не подключён' };
       await this.d.messenger.send(chat, 'error' in r ? `⛔ ${r.error}` : `🔁 Повторная сборка ${rb[1]} запущена: озвучка из кеша (0 ₽), платным остаётся только обязательный QC.`, this.menu());
+      return;
+    }
+    const rc = /^\/recheck\s+(p\d+)$/.exec(text);
+    if (rc) {
+      const r = this.d.recheck ? await this.d.recheck(rc[1]!) : { error: 'Повторная проверка не подключена' };
+      await this.d.messenger.send(chat, 'error' in r ? `⛔ ${r.error}` : `🔎 Повторная проверка ${rc[1]} запущена: используется готовый MP4 и сохранённая транскрипция, рендера и озвучки не будет. Платным остаётся только анализ кадров.`, this.menu());
+      return;
+    }
+    const gv = /^\/getvideo\s+(p\d+)$/.exec(text);
+    if (gv) {
+      const r = await this.sendBlockedForReview(chat, gv[1]!);
+      if (r.error) await this.d.messenger.send(chat, `⛔ ${r.error}`, this.menu());
       return;
     }
     if (text === '/queue') {
@@ -720,6 +734,24 @@ export class BotApp {
     const markup = kb.length ? { inline_keyboard: kb } : undefined;
     const msg = await this.d.messenger.sendFile(chat, { method: as === 'video' ? 'sendVideo' : 'sendDocument', field: as, file: vid.file, caption: caption.slice(0, 1024), markup });
     return msg.video?.file_id ?? msg.document?.file_id;
+  }
+
+  /**
+   * CF-07.2: заблокированное видео — владельцу для ручного просмотра. Подпись «QC не пройден», без кнопок утверждения
+   * и публикации; в очередь доставки и публикации оно не попадает.
+   */
+  async sendBlockedForReview(chat: number, projectId: string): Promise<{ ok?: true; error?: string }> {
+    const p = this.d.store.snapshot().projects[projectId];
+    if (!p?.video) return { error: 'У ролика нет собранного видео' };
+    const reason = videoReviewBlock(p.video);
+    if (!reason) return { error: 'QC этого видео пройден — оно выдаётся обычным способом' };
+    if (!existsSync(p.video.file)) return { error: 'Файл видео не найден на Volume' };
+    const caption = [`⛔ QC не пройден — только для ручного просмотра. Публикация запрещена.`, `${qt(p.title, 60)} · ${p.id} · ${Math.round(p.video.durationSec)} с`, `Причина: ${esc(reason).slice(0, 300)}`].join('\n');
+    const details = `${qcReportText(p.video.qc)}<code>${p.video.sha256}</code>`;
+    const markup = { inline_keyboard: [[await this.d.store.detailsButton(details)]] };
+    await this.d.messenger.sendFile(chat, { method: 'sendVideo', field: 'video', file: p.video.file, caption: caption.slice(0, 1024), markup });
+    this.d.store.event('qc.blocked_review_sent', { projectId });
+    return { ok: true };
   }
 
   /** Кнопки действий по статусу мультфильма. Все привязаны к версии/sha256 и токену состояния. */

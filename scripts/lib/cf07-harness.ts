@@ -27,7 +27,7 @@ export const OWNER = 4242;
 
 export async function startHarness() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'cf07-ui-'));
-  const env = parseEnv({ CF_DATA_DIR: dir, CONTENT_SOURCE: 'queue', TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', PUBLIC_BASE_URL: 'https://content-factory.example', OPENAI_PRICES: 'gpt-6-luna=0.10/0.50', USD_RUB_RATE: '100', PAID_OPERATIONS_ALLOWED: 'true', QC_ENABLED: 'true', QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_ASR_PROVIDER: 'openai', QC_ASR_MODEL: 'whisper-1', QC_ASR_USD_PER_MIN: '0.006', QC_IMAGE_INPUT_TOKENS: '173', OPENAI_MODEL_QC: 'gpt-6-luna', OPENAI_API_KEY: 'sk-test-fake-0000000000000000', YANDEX_SPEECHKIT_API_KEY: 'fake-yandex-api-key-000', YANDEX_FOLDER_ID: 'fake-folder', YANDEX_TTS_PRICE_RUB_PER_UNIT: '0.25' }); // cf-allow-fake-secret
+  const env = parseEnv({ CF_DATA_DIR: dir, CONTENT_SOURCE: 'queue', TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', PUBLIC_BASE_URL: 'https://content-factory.example', OPENAI_PRICES: 'gpt-6-luna=0.10/0.50', USD_RUB_RATE: '100', PAID_OPERATIONS_ALLOWED: 'true', QC_BUDGET_RUB: '3', QC_ENABLED: 'true', QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_ASR_PROVIDER: 'openai', QC_ASR_MODEL: 'whisper-1', QC_ASR_USD_PER_MIN: '0.006', QC_IMAGE_INPUT_TOKENS: '173', OPENAI_MODEL_QC: 'gpt-6-luna', OPENAI_API_KEY: 'sk-test-fake-0000000000000000', YANDEX_SPEECHKIT_API_KEY: 'fake-yandex-api-key-000', YANDEX_FOLDER_ID: 'fake-folder', YANDEX_TTS_PRICE_RUB_PER_UNIT: '0.25' }); // cf-allow-fake-secret
   const store = new BotStore(dir);
   const ledger = Ledger.inDataDir(dir);
   const kb = new KnowledgeBase(dir);

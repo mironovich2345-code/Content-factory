@@ -242,10 +242,10 @@ describe('CF-03.4: выборка кадров, прогноз, Telegram', () =>
     expect(qcForecast(baseEnv, 60)).toMatchObject({ rub: 0, ai: false });
     const unk = qcForecast(parseEnv({ CF_DATA_DIR: tmp, QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_ASR_PROVIDER: 'openai' }), 60);
     expect(unk.unknown).toEqual(expect.arrayContaining(['QC_IMAGE_INPUT_TOKENS', 'QC_ASR_USD_PER_MIN']));
-    const known = qcForecast(parseEnv({ CF_DATA_DIR: tmp, USD_RUB_RATE: '100', QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_IMAGE_INPUT_TOKENS: '85', QC_ASR_PROVIDER: 'openai', QC_ASR_MODEL: 'whisper-1', OPENAI_API_KEY: FAKE.openai, QC_ASR_USD_PER_MIN: '0.006', OPENAI_MODEL_QC: 'gpt-6-luna' }), 60);
+    const known = qcForecast(parseEnv({ CF_DATA_DIR: tmp, USD_RUB_RATE: '100', QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_IMAGE_INPUT_TOKENS: '85', QC_ASR_PROVIDER: 'openai', QC_ASR_MODEL: 'whisper-1', OPENAI_API_KEY: FAKE.openai, QC_ASR_USD_PER_MIN: '0.006', OPENAI_MODEL_QC: 'gpt-6-luna', QC_BUDGET_RUB: '3' }), 60);
     expect(known.unknown).toEqual([]);
     expect(known.asrRub).toBeCloseTo(0.6, 2);
-    expect(known.rub).toBeLessThanOrEqual(1);
+    expect(known.rub).toBeLessThanOrEqual(3);
   });
 
   it('подпись ≤ 250 символов: «готов + качество + расходы» или «требуется доработка + N проблем»', async () => {

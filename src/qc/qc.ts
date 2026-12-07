@@ -10,7 +10,7 @@ import { compareTranscript, type Recognizer } from './asr.js';
 import { extractFrames, ocrChecks, sampleTimes } from './frames.js';
 import { technicalCheck } from './technical.js';
 import { type FixArea, QC_CRITERIA_VERSION, type QcCheck, type QcIssue, type QcReport, type QcScores, type Verdict } from './types.js';
-import { type VisionReviewer, VisionResponseError, visionPrompt } from './vision.js';
+import { type VisionReviewer, VisionIncompleteError, VisionResponseError, retryTokens, visionPrompt } from './vision.js';
 
 const execFileP = promisify(execFile);
 
@@ -45,6 +45,10 @@ export interface QcInput {
   budget?: QcBudget;
   videoId?: string;
   now?: () => Date;
+  /** CF-07.2: начальный лимит выходных токенов ИИ-редактора (повторная проверка после остановки по лимиту); по умолчанию QC_MAX_OUTPUT_TOKENS. */
+  visionMaxTokens?: number;
+  /** CF-07.2: явный повтор владельцем — защита от двойной оплаты идентичного запроса снимается. */
+  repeat?: boolean;
 }
 
 export function cacheKey(sha256: string, models: { vision?: string; asr?: string }, floor = 85): string {
@@ -165,27 +169,55 @@ export async function runQc(q: QcInput): Promise<QcReport> {
   else if (!env.QC_VISION_CONFIRMED) checks.push(visCheck('not_run', 'поддержка изображений моделью не подтверждена (QC_VISION_CONFIRMED=false)'));
   else {
     const input = { frames, episode: q.episode, transcript, instrumental: issues };
-    const est = q.vision.estimateRub(frames.length, visionPrompt(input).length);
-    const left = Math.min(q.budget?.remainingRub() ?? env.QC_BUDGET_RUB, env.QC_BUDGET_RUB - cost);
+    const promptLen = visionPrompt(input).length;
+    let limit = q.visionMaxTokens ?? env.QC_MAX_OUTPUT_TOKENS;
+    const est = q.vision.estimateRub(frames.length, promptLen, limit);
+    const room = () => Math.min(q.budget?.remainingRub() ?? env.QC_BUDGET_RUB, env.QC_BUDGET_RUB - cost);
     if (!Number.isFinite(est)) checks.push(visCheck('not_run', 'цена анализа кадров неизвестна (тариф модели или QC_IMAGE_INPUT_TOKENS) — неизвестная цена не считается нулевой'));
-    else if (est > left + 1e-9) checks.push(visCheck('not_run', `оценка ${est.toFixed(2)} ₽ больше остатка бюджета проверки ${left.toFixed(2)} ₽`));
+    else if (est > room() + 1e-9) checks.push(visCheck('not_run', `оценка ${est.toFixed(2)} ₽ (лимит ответа ${limit} токенов) больше остатка бюджета проверки ${room().toFixed(2)} ₽`));
     else {
       let r: Awaited<ReturnType<typeof q.vision.review>> | undefined;
-      try {
-        r = await q.vision.review(input, { videoId: q.videoId });
-      } catch (e) {
-        if (!(e instanceof VisionResponseError)) throw e;
-        cost += e.costRub;
-        if (e.costRub > 0) await q.budget?.spend(e.costRub);
-        checks.push(visCheck('failed', e.message, e.costRub));
-        issues.push({ check: 'vision:invalid_response', area: 'edit', severity: 'major', problem: e.message, fix: 'повторить ИИ-проверку: ответ не принят как результат', method: 'ai-frames' });
+      let visionCost = 0;
+      let retried = false;
+      for (let attempt = 1; attempt <= 2 && !r; attempt++) {
+        try {
+          r = await q.vision.review(input, { videoId: q.videoId, maxOutputTokens: limit, repeat: q.repeat || attempt > 1 });
+        } catch (e) {
+          if (!(e instanceof VisionResponseError)) throw e;
+          cost += e.costRub;
+          visionCost += e.costRub;
+          if (e.costRub > 0) await q.budget?.spend(e.costRub);
+          if (e instanceof VisionIncompleteError) {
+            // Остановка по лимиту токенов: одна контролируемая повторная проверка с увеличенным лимитом, если позволяет бюджет.
+            let why = '';
+            if (e.byTokens && attempt === 1) {
+              const next = retryTokens(limit);
+              const estNext = q.vision.estimateRub(frames.length, promptLen, next);
+              if (next > limit && Number.isFinite(estNext) && estNext <= room() + 1e-9) {
+                notes.push(`ИИ-проверка остановлена по лимиту ${limit} токенов (оплачено ${e.costRub.toFixed(2)} ₽); повтор с лимитом ${next}`);
+                limit = next;
+                retried = true;
+                continue;
+              }
+              why = `; повтор с лимитом ${next} не выполнен: ${next <= limit ? 'достигнут предел лимита' : `оценка ${Number.isFinite(estNext) ? estNext.toFixed(2) + ' ₽' : 'неизвестна'} больше остатка бюджета ${room().toFixed(2)} ₽`}`;
+            }
+            const c = visCheck('not_run', `${e.message}${retried ? '; повтор с увеличенным лимитом тоже остановлен' : ''}${why}`, visionCost);
+            c.stop = { ...e.stop, retried };
+            checks.push(c);
+            break;
+          }
+          checks.push(visCheck('failed', e.message, visionCost));
+          issues.push({ check: 'vision:invalid_response', area: 'edit', severity: 'major', problem: e.message, fix: 'повторить ИИ-проверку: ответ не принят как результат', method: 'ai-frames' });
+          break;
+        }
       }
       if (r) {
         cost += r.costRub;
+        visionCost += r.costRub;
         if (r.costRub > 0) await q.budget?.spend(r.costRub);
         scores = r.scores;
         issues.push(...r.issues);
-        checks.push(visCheck(r.issues.some((i) => i.severity !== 'minor') ? 'failed' : 'passed', undefined, r.costRub));
+        checks.push(visCheck(r.issues.some((i) => i.severity !== 'minor') ? 'failed' : 'passed', undefined, visionCost));
         notes.push(`ИИ-редактор видел ${frames.length} кадров выборки, а не непрерывное видео: ${r.summary}`);
       }
     }

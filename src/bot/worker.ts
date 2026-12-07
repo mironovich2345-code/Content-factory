@@ -24,6 +24,7 @@ import { batchText, type LiveStage } from './batch.js';
 import { humanError, qt } from './ui.js';
 import type { Recognizer } from '../qc/asr.js';
 import { runQc } from '../qc/qc.js';
+import { qcEpisodeFile } from './recheck.js';
 import { applyLook } from '../video/engine/lookFit.js';
 import { autoReworkPlan } from '../qc/rework.js';
 import { summarize, type QcSummary } from '../qc/summary.js';
@@ -514,6 +515,8 @@ export class RenderWorker {
     const workDir = path.join(this.d.store.dir, 'work', `${j.jobId}-qc`);
     try {
       mkdirSync(dir, { recursive: true });
+      // CF-07.2: финальная раскадровка нужна повторной проверке (положение кадров выборки); сохраняется рядом с отчётом
+      writeFileSync(qcEpisodeFile(this.d.env.CF_DATA_DIR, j.projectId, sha256), JSON.stringify(episode));
       const r = await runQc({
         env: this.d.env,
         file,

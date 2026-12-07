@@ -136,6 +136,8 @@ function scriptCard(i){
  if(i.removed)b.appendChild(h('button',{class:'sec',on:act('restore')},'↩ Вернуть'));
  if(i.status==='blocked'&&!i.removed)b.appendChild(h('button',{class:'sec',on:act('unblock')},'🔓'));
  if(i.status==='blocked'&&i.projectId&&!i.removed)b.appendChild(h('button',{class:'sec',on:act('rebuild')},'🔁 Пересобрать'));
+ if(i.status==='blocked'&&i.projectId&&!i.removed)b.appendChild(h('button',{class:'sec',on:act('recheck')},'🔎 Повторить QC'));
+ if(i.status==='blocked'&&i.projectId&&!i.removed)b.appendChild(h('button',{class:'sec',on:act('review')},'👁 Смотреть (QC не пройден)'));
  c.appendChild(b);c.appendChild(pv);return c;}
 function previewView(p){
  if(p.error)return h('div',{class:'bad'},p.error);

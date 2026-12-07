@@ -56,7 +56,7 @@ export class HttpError extends CfError {
 }
 
 export class OpenAiIncompleteError extends CfError {
-  constructor(message: string, readonly costRub: number, readonly inputTokens?: number, readonly outputTokens?: number, readonly reasoningTokens?: number) {
+  constructor(message: string, readonly costRub: number, readonly inputTokens?: number, readonly outputTokens?: number, readonly reasoningTokens?: number, readonly reason?: string, readonly maxOutputTokens?: number) {
     super(message, 'OPENAI_INCOMPLETE');
   }
 }

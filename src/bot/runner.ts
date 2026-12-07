@@ -24,6 +24,7 @@ import { BotStore } from './store.js';
 import { esc, HttpTelegramTransport, Messenger, type TgTransport, type TgUpdate } from './telegram.js';
 import { type RenderFn, RenderWorker } from './worker.js';
 import { DeliveryWorker, recoverDeliveries } from './delivery.js';
+import { QcRechecker } from './recheck.js';
 
 /**
  * Запуск бота в процессе сервера (long polling). Webhook и настройки бота не меняются:
@@ -165,6 +166,9 @@ export async function startBot(
     log: (l) => log(`[autopilot] ${l}`),
   });
   (appDeps as { autopilot?: AutopilotController }).autopilot = autopilot;
+  // CF-07.2: повторная ИИ-проверка готового MP4 (хеш, сохранённая транскрипция, без рендера и озвучки)
+  const rechecker = new QcRechecker({ env, store, messenger, ownerChatId, speechkit, qc: qcProviders(env, new OpenAiAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger))), onDone: (pid) => autopilot.afterRecheck(pid), log: (l) => log(`[recheck] ${l}`) });
+  (appDeps as { recheck?: QcRechecker['start'] }).recheck = (pid: string) => rechecker.start(pid);
 
   const rec = await store.tx((s) => store.recover(s));
   if (rec.requeued.length || rec.attention.length) {
@@ -198,6 +202,8 @@ export async function startBot(
   // Расписание редакции: утренний пакет, отложенные пакеты, недельное предложение, очередь платных задач редакции.
   // CF-04: публикация утверждённых пакетов и статистика (в этом же процессе, без новых серверов)
   const publishTick = setInterval(() => void publish.tick().catch((e: unknown) => log(`[publish] ${redact((e as Error).message)}`)), env.PUBLISH_TICK_SEC * 1000);
+  const interrupted = await rechecker.recover();
+  if (interrupted.length) log(`[recheck] повторные проверки прерваны перезапуском (без автоплатежа): ${interrupted.join(', ')}`);
   const recovered = await publish.recover();
   if (recovered.length) log(`[publish] прерванные публикации отмечены «неизвестно» (без автоповтора): ${recovered.join(', ')}`);
   // CF-05: автопилот — конвейер «исследование → … → готовые MP4»; после перезапуска цикл продолжается (или ждёт кнопки)
@@ -242,7 +248,7 @@ export async function startBot(
     store,
     worker,
     funnel,
-    miniApp: new MiniAppService({ env, store, ledger, kb, autopilot, publish, funnel, queue }),
+    miniApp: new MiniAppService({ env, store, ledger, kb, autopilot, publish, funnel, queue, recheck: (pid) => rechecker.start(pid), sendForReview: (pid) => app.sendBlockedForReview(ownerChatId, pid) }),
     async stop() {
       stopped = true;
       clearInterval(redeliver);
