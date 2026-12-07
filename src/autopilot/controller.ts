@@ -45,6 +45,7 @@ import { generateTopics, refillCostEstimate } from '../generator/refill.js';
 import { planText } from '../generator/quality.js';
 import { reviewAutopilotPlan, scriptDirective } from './scriptAcceptance.js';
 import type { TrendseeClient } from './trendsee.js';
+import { estimateSpeechkitRequestRub } from '../adapters/pricing.js';
 import { ScriptQueue } from '../queue/queue.js';
 import { ADAPT_INSTRUCTIONS, adaptText } from '../queue/adapt.js';
 import { normalizeStoryboard, classify, type Reason } from '../queue/normalize.js';
@@ -244,10 +245,16 @@ export class AutopilotController {
     const adaptOne = texts ? must('адаптация текста (тариф OpenAI)', estimateOpenAiRub(env, ADAPT_INSTRUCTIONS + 'x'.repeat(3500), 3000, modelFor(env, 'scripts'))) : 0;
     const adapt = adaptOne * texts;
     const ref = loadEpisode('ai-more-work');
-    const voiceOne = this.d.speechkit ? must('озвучка (тариф SpeechKit)', expertForecastRub(env, ref)) : (unknown.push('озвучка не настроена (SpeechKit)'), 0);
+    const voiceRef = this.d.speechkit ? must('озвучка (тариф SpeechKit)', expertForecastRub(env, ref)) : (unknown.push('озвучка не настроена (SpeechKit)'), 0);
+    // озвучка считается по реальному тексту каждого сценария (плюс призыв ≈ 110 знаков и запас 15 %), но не меньше эталона
+    const perItem = picks.map((i) => {
+      const chars = i.plan ? i.plan.segments.reduce((a, x) => a + x.text.length + 1, 0) + i.plan.cta.primary.say.length : (i.sourceText ?? '').length + 110;
+      return Math.max(voiceRef, must('озвучка (тариф SpeechKit)', estimateSpeechkitRequestRub(env, 'x'.repeat(chars))) * 1.15);
+    });
+    const voiceOne = perItem.length ? Math.max(...perItem) : voiceRef;
     const qcOne = qcForecast(env, 60);
     for (const u of qcOne.unknown) unknown.push(`ИИ-проверка: ${u}`);
-    const voice = voiceOne * n;
+    const voice = perItem.length ? perItem.reduce((a, b) => a + b, 0) : voiceRef;
     const qc = qcOne.rub * n;
     const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub : 0;
     const meterRub = Math.ceil(adapt * 100 - 1e-9) / 100;
@@ -1050,7 +1057,7 @@ export class AutopilotController {
           x.scriptRequest = { ledgerId: requestId, problemIds: [id] };
         });
         try {
-          const out = await adaptText({ generate: m.generate, title: item.title, text: item.sourceText ?? '', descriptions: item.descriptions as never, requestId });
+          const out = await adaptText({ generate: m.generate, env: this.env, title: item.title, text: item.sourceText ?? '', descriptions: item.descriptions as never, requestId });
           if ('error' in out) throw new Error(out.error.message);
           const n = normalizeStoryboard(this.env, out.storyboard);
           await this.flight(r.id, undefined);

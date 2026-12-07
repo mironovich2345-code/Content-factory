@@ -284,10 +284,23 @@ export function normalizeStoryboard(env: Env, raw: ImportStoryboard): NormalizeR
   const ctaOne = (c: NonNullable<typeof ctaIn.primary>) => {
     const lines = c.headline.map((h) => (typeof h === 'string' ? { text: h, cue: '', accent: false } : { text: h.text, cue: h.cue ?? '', accent: !!h.accent }));
     const say = c.say.replace(/\s+/g, ' ').trim();
-    const out = lines.slice(0, 3).map((l) => {
+    const sayLow = say.toLowerCase();
+    const len = [...say].length;
+    let prev = -10;
+    // привязки надписей к речи: слово из текста, если оно стоит в первой половине и после предыдущей строки; иначе позиция по доле речи
+    // (так надписи не сбиваются в конец ролика и между акцентами нет «мёртвых» пауз)
+    const out = lines.slice(0, 3).map((l, k) => {
       const text = fitString(l.text, 28);
       const w = norm(text).split(' ').find((x) => x.length > 2);
-      const found = l.cue && say.toLowerCase().includes(l.cue.toLowerCase()) ? l.cue : w && say.toLowerCase().includes(w) ? w : `@c${Math.floor([...say].length / 2)}`;
+      const pos = (word: string | undefined) => (word ? sayLow.indexOf(word.toLowerCase()) : -1);
+      const ok = (p: number) => p >= 0 && p <= len * 0.5 && p > prev + 6;
+      const byCue = l.cue && ok(pos(l.cue)) ? l.cue : undefined;
+      const byWord = !byCue && w && ok(pos(w)) ? w : undefined;
+      // слово речи около нужной доли текста (привязка надписей к словам обязательна: к позиции символа она не допускается)
+      const target = Math.max(prev + 8, Math.round(len * [0.02, 0.28, 0.5][k]!));
+      const near = [...say.matchAll(/[\p{L}\p{N}-]{3,}/gu)].find((m) => m.index! >= target);
+      const found = byCue ?? byWord ?? near?.[0] ?? [...say.matchAll(/[\p{L}\p{N}-]{3,}/gu)].at(-1)?.[0] ?? say.slice(0, 5);
+      prev = pos(found);
       return { text, cue: found, accent: l.accent };
     });
     const first = out.findIndex((l) => l.accent);

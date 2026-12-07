@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import type { GenerateOptions } from '../adapters/openai.js';
-import { CTA_TYPES } from '../expert/cta.js';
+import { CTA_TYPES, checkCtaSpec, type CtaSpecT } from '../expert/cta.js';
 import { MODES, ROLES, splitSentences } from '../expert/script.js';
 import { STORY_CAST, STORY_LOCATIONS, VISUAL_KINDS } from '../expert/plan.js';
 import { fitString } from '../generator/sanitize.js';
+import { checkDescriptions } from '../editorial/descriptions.js';
+import type { Env } from '../config/env.js';
 import { GAG_TYPES, ICONS } from '../video/engine/schema.js';
 import type { Reason } from './normalize.js';
 import { ImportStoryboardZ, type ImportStoryboard } from './schema.js';
@@ -69,6 +71,7 @@ export interface AdaptRequest {
   title: string;
   text: string;
   descriptions?: ImportStoryboard['descriptions'];
+  env?: Env;
   requestId: string;
 }
 
@@ -92,7 +95,7 @@ export function fallbackFragments(n: number): Adapted['fragments'] {
 const FALLBACK_CTA = { type: 'subscribe', say: 'Подпишись, чтобы не пропустить следующие рабочие разборы с ИИ.', headline: ['Подпишись', 'на разборы'] };
 
 /** Собирает сценарий для нормализатора: текст фрагментов — только из исходных предложений. */
-export function assemble(o: { title: string; text: string; adapted?: Adapted; descriptions?: ImportStoryboard['descriptions'] }): { storyboard: ImportStoryboard; notes: string[] } {
+export function assemble(o: { title: string; text: string; adapted?: Adapted; descriptions?: ImportStoryboard['descriptions']; env?: Env }): { storyboard: ImportStoryboard; notes: string[] } {
   const sentences = splitSentences(o.text.replace(/\s+/g, ' ').trim());
   const notes: string[] = [];
   let frags = o.adapted?.fragments ?? [];
@@ -108,9 +111,23 @@ export function assemble(o: { title: string; text: string; adapted?: Adapted; de
     notes.push(o.adapted ? 'разметка модели не покрыла все предложения по порядку — раскладка построена детерминированно' : 'раскладка построена детерминированно');
     frags = fallbackFragments(sentences.length);
   }
-  const cta = o.adapted?.cta && o.adapted.cta.say.length >= 35 && o.adapted.cta.say.length <= 110 ? o.adapted.cta : (notes.push('призыв модели не подошёл по длине — использован стандартный'), FALLBACK_CTA);
-  const fb = (t: string) => ({ title: o.title.slice(0, 120), description: fitString(t, 600), hashtags: ['#офис', '#ИИ', '#работа'] });
-  const dm = o.descriptions ?? o.adapted?.descriptions ?? { youtube: fb(sentences.slice(0, 2).join(' ')), instagram: fb(sentences.slice(0, 2).join(' ')) };
+  // призыв придумывает модель (его нет в тексте автора): негодный — заменяется стандартным, сценарий из-за него не отклоняется
+  const cand = o.adapted?.cta;
+  const ctaOk = !!cand && cand.say.length >= 35 && cand.say.length <= 110 && checkCtaSpec({ type: cand.type as CtaSpecT['type'], say: cand.say, headline: cand.headline.map((t, i) => ({ text: t, accent: i === 0 })) }, 'cta').length === 0;
+  const cta = ctaOk ? cand! : (notes.push('призыв модели не подошёл (длина, тип или запрещённые обороты) — использован стандартный'), FALLBACK_CTA);
+  const fb = (t: string, pre = '') => ({ title: o.title.slice(0, 120), description: fitString(`${pre}${t}`, 600), hashtags: ['#офис', '#ИИ', '#работа'] });
+  const base = sentences.slice(0, 2).join(' ');
+  const engineDesc = { youtube: fb(base), instagram: fb(base, 'Узнаёшь ситуацию? ') };
+  // описания придумывает модель (если автор их не дал): негодные заменяются описаниями движка, сценарий не отклоняется
+  let md = o.adapted?.descriptions;
+  if (!o.descriptions && md && o.env) {
+    const asSet = (d: typeof md) => ({ youtube: { ...d!.youtube, takeaway: fitString(d!.youtube.description, 300) }, instagram: { ...d!.instagram, takeaway: fitString(d!.instagram.description, 300) } });
+    if (!checkDescriptions(o.env, asSet(md) as never).ok) {
+      notes.push('описания модели не прошли проверку — использованы описания движка');
+      md = undefined;
+    }
+  }
+  const dm = o.descriptions ?? md ?? engineDesc;
   const segments = frags.map((f) => ({
     role: f.role,
     mode: f.mode,
@@ -152,7 +169,7 @@ export async function adaptText(r: AdaptRequest): Promise<{ storyboard: ImportSt
   } catch {
     adapted = undefined;
   }
-  const a = assemble({ title: r.title, text: r.text, adapted, descriptions: r.descriptions });
+  const a = assemble({ title: r.title, text: r.text, adapted, descriptions: r.descriptions, env: r.env });
   if (!adapted) a.notes.push('ответ модели не разобран — использована детерминированная раскладка');
   return { storyboard: a.storyboard, costRub: Number.isFinite(out.costRub) ? out.costRub : 0, notes: a.notes };
 }
