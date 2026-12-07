@@ -16,6 +16,7 @@ import { OpenAiAdapter } from '../adapters/openai.js';
 import { TavilyAdapter } from '../adapters/tavily.js';
 import { EditorialController, type EditorialDeps } from '../editorial/controller.js';
 import { redact } from '../core/redact.js';
+import { FunnelService } from '../funnel/service.js';
 import { MiniAppService } from '../miniapp/service.js';
 import { BotApp } from './handlers.js';
 import { BotStore } from './store.js';
@@ -84,6 +85,8 @@ export interface RunningBot {
   worker: RenderWorker;
   /** CF-05.2: данные и действия Mini App (поверх того же состояния, без второго конвейера). */
   miniApp: MiniAppService;
+  /** CF-06.7: приём событий воронки. */
+  funnel: FunnelService;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -108,8 +111,8 @@ export async function startBot(
   const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
   const messenger = new Messenger(env, transport);
   const ownerChatId = Number(env.TELEGRAM_OWNER_ID!.split(',')[0]!.trim());
-  let autopilotRef: AutopilotController | undefined;
-  const editorial = await makeEditorial(env, { store, messenger, ledger, ownerChatId, scheduleSuppressed: () => !!autopilotRef?.autonomyEnabled(), log: (l) => log(`[editorial] ${l}`), onRenderQueued: () => void worker.wake() }, opts.editorialAdapters);
+  const autopilotRef: { current?: AutopilotController } = {};
+  const editorial = await makeEditorial(env, { store, messenger, ledger, ownerChatId, scheduleSuppressed: () => !!autopilotRef.current?.autonomyEnabled(), log: (l) => log(`[editorial] ${l}`), onRenderQueued: () => void worker.wake() }, opts.editorialAdapters);
   const publish = new PublishDesk({ env, store, messenger, ownerChatId, publishers: makePublishers(env, ledger, log), log: (l) => log(`[publish] ${l}`) });
   const appDeps = { env, store, messenger, ledger, editorial, publish, log: (l: string) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() };
   const app = new BotApp(appDeps);
@@ -192,7 +195,7 @@ export async function startBot(
   const recovered = await publish.recover();
   if (recovered.length) log(`[publish] прерванные публикации отмечены «неизвестно» (без автоповтора): ${recovered.join(', ')}`);
   // CF-05: автопилот — конвейер «исследование → … → готовые MP4»; после перезапуска цикл продолжается (или ждёт кнопки)
-  autopilotRef = autopilot;
+  autopilotRef.current = autopilot;
   const apRec = await autopilot.recover();
   if (apRec.interrupted.length || apRec.resumed.length) log(`[autopilot] восстановление: ждут кнопки ${apRec.interrupted.join(', ') || '—'}, продолжены ${apRec.resumed.join(', ') || '—'}`);
   const autopilotTick = setInterval(() => void autopilot.tick().catch((e: unknown) => log(`[autopilot] ${redact((e as Error).message)}`)), 30_000);
@@ -227,10 +230,12 @@ export async function startBot(
     `бот запущен (long polling, владелец ${ownerChatId}); рендер: отдельный процесс, параллельность ${env.RENDER_CONCURRENCY}, GL ${env.RENDER_GL}, сегмент ${env.RENDER_SEGMENT_FRAMES} кадров, тайм-аут кадра ${env.RENDER_FRAME_TIMEOUT_MS / 1000} с, задачи ${env.RENDER_JOB_TIMEOUT_MIN} мин, сборка Remotion: ${env.REMOTION_BUNDLE_DIR ?? 'webpack при рендере'}`,
   );
   const kb = apKb;
+  const funnel = new FunnelService(store);
   return {
     store,
     worker,
-    miniApp: new MiniAppService({ env, store, ledger, kb, autopilot }),
+    funnel,
+    miniApp: new MiniAppService({ env, store, ledger, kb, autopilot, publish, funnel }),
     async stop() {
       stopped = true;
       clearInterval(redeliver);

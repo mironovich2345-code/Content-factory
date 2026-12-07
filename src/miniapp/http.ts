@@ -145,6 +145,18 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
           const r = await svc.saveSettings(await body(req));
           return json(res, 'error' in r ? 400 : 200, r), true;
         }
+        case 'GET costs':
+          return json(res, 200, svc.costs()), true;
+        case 'POST autonomy': {
+          const r = await svc.saveAutonomy(init.userId, await body(req));
+          return json(res, 'error' in r ? 400 : 200, r), true;
+        }
+        case 'POST emergency-stop':
+          return json(res, 200, await svc.emergencyStop()), true;
+        case 'POST publish-policy': {
+          const r = await svc.savePublishPolicy(init.userId, await body(req));
+          return json(res, 'error' in r ? 400 : 200, r), true;
+        }
         case 'POST offer':
           return json(res, 200, await svc.offer()), true;
         case 'POST confirm': {

@@ -302,6 +302,9 @@ export interface AutopilotRun {
   error?: string;
   messageId?: number;
   /** CF-06.4: основание автоматического запуска (не ручное одобрение владельца). */
+  /** CF-06.3: цикл-замена заблокированных роликов родительского цикла (один раунд). */
+  replaces?: string;
+  replacedBy?: string;
   autoStart?: { basis: 'owner-policy'; policyVersion: number; approvedAt: string; mode: string; startedAt: string };
   /** Последнее изменение состояния цикла (для контроля зависания). */
   heartbeatAt?: string;

@@ -26,7 +26,7 @@ import { emptyEditorial, type EditorialState, type LibraryScript, type Problem }
 import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
 import { qcForecast, qcProductionBlock } from '../qc/providers.js';
 import type { QcReport } from '../qc/types.js';
-import { AUTONOMY_POLICY_VERSION, type AutonomyMode, type AutonomyState, emptyAutonomy, preflight, scheduleDecision, validateActivation } from './autonomy.js';
+import { AUTONOMY_POLICY_VERSION, type AutonomyState, emptyAutonomy, preflight, scheduleDecision, validateActivation } from './autonomy.js';
 import { volumeUsage } from '../editorial/volume.js';
 import { MAX_REWORK_ATTEMPTS, planRework, type ReworkDecision } from './reworkPlan.js';
 import { simplifyScenes } from '../qc/visualLayout.js';
@@ -378,13 +378,13 @@ export class AutopilotController {
    * Предложение цикла: резерв (бесплатно) → прогноз → проверка лимитов → запись предложения. Общая часть для кнопки Telegram и
    * Mini App; платных операций здесь нет.
    */
-  async createOffer(): Promise<Offer> {
+  async createOffer(count: number = this.videosPerRun()): Promise<Offer> {
     const st0 = this.snap();
     const active = Object.values(st0.autopilot?.runs ?? {}).find((r) => ACTIVE.includes(r.status));
     if (active) return { kind: 'active', run: structuredClone(active), status: this.statusLine(active, st0) };
     // бесплатный резерв из 50 тем создаётся до любых платных операций: прогноз не закладывает его пополнение
     await this.d.kb.update((kb) => void seedReserve(kb, this.now().toISOString(), (k) => this.d.kb.nextId(k, 'kt')));
-    const f = this.forecast();
+    const f = this.forecast(count);
     const sp = this.spentToday();
     if (f.unknown.length) return { kind: 'unknown', unknown: f.unknown };
     const block = this.guard().precheckTotal(f.budget.totalRub, true);
@@ -413,7 +413,7 @@ export class AutopilotController {
       x.seq += 1;
       const prop = { id: `bp${x.seq}`, kind: 'autopilot' as const, estimateRub: f.budget.totalRub, params: { runId: id }, token: Math.random().toString(36).slice(2, 10), status: 'proposed' as const, createdAt: this.now().toISOString() };
       x.proposals[prop.id] = prop;
-      const r: AutopilotRun = { id, token: Math.random().toString(36).slice(2, 10), status: 'proposed', stage: 'research', createdAt: this.now().toISOString(), proposalId: prop.id, budget: f.budget, count: this.videosPerRun(), strategyVersion: this.d.kb.read().strategy.version, limitations: [], selected: [], scriptIds: [], items: {}, done: {}, log: [] };
+      const r: AutopilotRun = { id, token: Math.random().toString(36).slice(2, 10), status: 'proposed', stage: 'research', createdAt: this.now().toISOString(), proposalId: prop.id, budget: f.budget, count, strategyVersion: this.d.kb.read().strategy.version, limitations: [], selected: [], scriptIds: [], items: {}, done: {}, log: [] };
       a.runs[id] = r;
       return structuredClone(r);
     });
@@ -1571,7 +1571,9 @@ export class AutopilotController {
       if (p?.autopilot) p.autopilot.released = true;
     });
     const p = this.snap().projects[pid];
-    if (p?.video && !videoReviewBlock(p.video)) await this.d.deliver?.(pid);
+    // автономный цикл: ролики смотрят в Mini App, поштучная отправка в чат не нужна (итоговый отчёт — один)
+    const quiet = !!(p?.autopilot && this.snap().autopilot?.runs[p.autopilot.runId]?.autoStart);
+    if (p?.video && !videoReviewBlock(p.video) && !quiet) await this.d.deliver?.(pid);
     // полностью автоматический режим: допуск к публикации по политике владельца (не ручное одобрение)
     if (p?.video && !videoReviewBlock(p.video) && this.autonomyEnabled() && this.autonomy().mode === 'auto_publish') {
       const r = await this.d.autoPublish?.(pid).catch((e: unknown) => ({ scheduled: [] as string[], reasons: [redact(String((e as Error).message)).slice(0, 120)] }));
@@ -1691,6 +1693,37 @@ export class AutopilotController {
       `🤖 Цикл ${r.id} завершён: готово ${ready} из ${items.length}${blocked ? `, заблокировано ${blocked}` : ''}${failed ? `, ошибок ${failed}` : ''}.\nРасходы ${rubs(spent)} из ${rubs(run.budget.totalRub)}.${blocked ? '\n⛔ Ролики с дефектом не публикуются.' : ''}`,
       [[{ text: '🎞 Готовые ролики', callback_data: 'ap|ready' }, await this.d.store.detailsButton(det)]],
     );
+    await this.maybeReplace(r.id).catch((e: unknown) => this.log(`замена роликов: ${redact(String((e as Error).message)).slice(0, 120)}`));
+  }
+
+  /**
+   * CF-06.3: заблокированный после доработок ролик заменяется другим сценарием — дочерним циклом в ОСТАТКЕ потолка,
+   * согласованного владельцем для родительского цикла. Один раунд замены; остальные ролики цикла не затрагиваются.
+   */
+  private async maybeReplace(parentId: string): Promise<void> {
+    const parent = this.snap().autopilot?.runs[parentId];
+    const a = this.autonomy();
+    if (!parent?.autoStart || parent.replaces || parent.replacedBy || !a.enabled || !a.approval) return;
+    const need = Object.values(parent.items).filter((i) => i.state === 'blocked' && i.needsReplacement).length;
+    if (!need) return;
+    const remaining = a.approval.maxRunRub - this.runSpent(this.snap(), parent);
+    const offer = await this.createOffer(need);
+    if (offer.kind !== 'ok') return;
+    if (offer.forecast.budget.totalRub > remaining + 1e-9) {
+      await this.setRun(offer.run.id, (x) => void (x.status = 'declined'));
+      await this.setRun(parentId, (x) => void x.limitations.push(`замена ${need} ролика не выполнена: остаток согласованного потолка ${remaining.toFixed(2)} ₽ меньше нужных ${offer.forecast.budget.totalRub.toFixed(2)} ₽`));
+      return;
+    }
+    await this.d.store.tx((s) => {
+      const c = ap(s).runs[offer.run.id];
+      const p = ap(s).runs[parentId];
+      if (c) {
+        c.replaces = parentId;
+        c.autoStart = { basis: 'owner-policy', policyVersion: a.approval!.policyVersion, approvedAt: a.approval!.at, mode: a.mode, startedAt: this.now().toISOString() };
+      }
+      if (p) p.replacedBy = offer.run.id;
+    });
+    await this.decide(offer.run.id, offer.run.token, 'go');
   }
 
   private runDetails(r: AutopilotRun): string {
@@ -1722,6 +1755,8 @@ export class AutopilotController {
     const st = this.snap();
     const r = st.autopilot?.runs[id];
     if (!r) return;
+    // CF-06.6: в автономном режиме владелец получает один итоговый отчёт, а не поток служебных обновлений
+    if (r.autoStart) return;
     const items = Object.values(r.items);
     const parts = [
       `🤖 Цикл ${r.id}: ${this.statusLine(r, st)}`,

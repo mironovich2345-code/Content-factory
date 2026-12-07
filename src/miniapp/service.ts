@@ -2,6 +2,12 @@ import { reviewState, reviewStatus, videoReviewBlock } from '../qc/gate.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { AutopilotController } from '../autopilot/controller.js';
 import type { KnowledgeBase } from '../autopilot/kb.js';
+import type { PublishDesk } from '../publish/queue.js';
+import type { FunnelService } from '../funnel/service.js';
+import { AUTONOMY_LABEL, AUTONOMY_MODES } from '../autopilot/autonomy.js';
+import { PLATFORM_DAILY_CAP } from '../publish/autoPolicy.js';
+import { zoned } from '../editorial/schedule.js';
+import { volumeUsage } from '../editorial/volume.js';
 import { reserveStats } from '../generator/reserve.js';
 import { PILLAR_LABEL } from '../autopilot/types.js';
 import type { Env } from '../config/env.js';
@@ -21,6 +27,10 @@ export interface MiniAppDeps {
   ledger: Ledger;
   kb: KnowledgeBase;
   autopilot: AutopilotController;
+  /** CF-06.5/06.6: стол публикаций (политика автопубликации, очередь). */
+  publish?: PublishDesk;
+  /** CF-06.7: воронка. */
+  funnel?: FunnelService;
   now?: () => Date;
 }
 
@@ -68,6 +78,7 @@ export class MiniAppService {
         ? { id: run.id, token: run.token, status: run.status, stage: run.stage, statusLine: ap.statusLine(run, st), count: run.count, ready: items.filter((i) => i.state === 'ready').length, blocked: items.filter((i) => i.state === 'blocked' || i.state === 'failed').length, items: items.map((i) => ({ title: i.title, state: i.state })), spentRub: round2(ap.runSpent(st, run)), ceilingRub: run.budget.totalRub, expectedRub: run.budget.expectedRub ?? run.budget.totalRub, limitations: run.limitations.slice(-4), active: ['running', 'interrupted', 'waiting_budget'].includes(run.status) }
         : undefined,
       videosPerRun: ap.videosPerRun(),
+      autonomy: this.autonomyView(),
       spend: { todayRub: round2(sp.today), monthRub: round2(sp.month), dailyLimitRub: this.d.env.BUDGET_DAILY_RUB, monthlyLimitRub: this.d.env.BUDGET_MONTHLY_RUB, perOperationLimitRub: this.d.env.BUDGET_PER_OPERATION_RUB },
       totals: { ready: videos.filter((p) => !p.autopilot!.blocked && !videoReviewBlock(p.video)).length, published: pubs.filter((p) => p.status === 'published').length },
       publishingEnabled: this.d.env.PUBLISHING_ENABLED,
@@ -123,6 +134,7 @@ export class MiniAppService {
     const rs = reserveStats(kb);
     return {
       videos,
+      queue: this.queue(),
       reserve: { ...rs, byPillar: Object.entries(rs.byPillar).map(([k, n]) => ({ pillar: PILLAR_LABEL[k as keyof typeof PILLAR_LABEL], unused: n })) },
       history: (kb.reserveHistory ?? []).slice(-30).reverse().map((h) => ({ at: h.at, event: h.event, title: kb.topics[h.topicId]?.title ?? h.note ?? h.topicId, angle: h.angle })),
     };
@@ -146,20 +158,122 @@ export class MiniAppService {
         row.comments += last.metrics.comments ?? 0;
       }
     }
-    const runs = Object.values(st.autopilot?.runs ?? {}).filter((r) => ['done', 'stopped', 'failed'].includes(r.status));
-    const cost = runs.map((r) => {
-      const ready = Object.values(r.items).filter((i) => i.state === 'ready').length;
-      const spent = this.d.autopilot.runSpent(st, r);
-      return { id: r.id, spentRub: round2(spent), ready, perVideoRub: ready ? round2(spent / ready) : undefined };
-    });
     const sum = (k: 'views' | 'likes' | 'comments') => Object.values(per).reduce((a, r) => a + r[k], 0);
     const views = sum('views');
     return {
       platforms: Object.values(per),
       totals: { views, likes: sum('likes'), comments: sum('comments'), engagementPct: views ? round2(((sum('likes') + sum('comments')) / views) * 100) : undefined },
-      cost,
-      conversions: { available: false, note: 'Переходы и продажи не показываются: подтверждённого источника данных (ChatPlace, продажи) к системе не подключено.' },
+      funnel: this.funnel(),
+      chatplace: this.chatplaceStatus(),
       noData: pubs.length === 0 ? 'Публикаций ещё нет (публикация выключена) — статистики площадок нет.' : undefined,
+    };
+  }
+
+  // ---- CF-06.6/06.7: автономность, очередь, расходы, воронка
+
+  private nextRun(): { date: string; at: string; label: string } | undefined {
+    const a = this.d.autopilot.autonomy();
+    if (!a.enabled || a.mode === 'manual') return undefined;
+    const at = this.d.autopilot.scheduleTime() || '09:00';
+    const z = zoned(this.now(), this.d.env.EDITORIAL_TIMEZONE);
+    const doneToday = this.d.store.snapshot().autopilot?.lastScheduledDate === z.date || z.hhmm >= at;
+    const base = new Date(this.now().getTime() + (doneToday ? 86_400_000 : 0));
+    const date = zoned(base, this.d.env.EDITORIAL_TIMEZONE).date;
+    return { date, at, label: `${date} ${at} МСК` };
+  }
+
+  autonomyView() {
+    const a = this.d.autopilot.autonomy();
+    const vol = volumeUsage(this.d.env.CF_DATA_DIR);
+    return {
+      mode: a.mode,
+      modeLabel: AUTONOMY_LABEL[a.mode],
+      enabled: a.enabled && a.mode !== 'manual',
+      next: this.nextRun(),
+      approval: a.approval ? { at: a.approval.at, videos: a.approval.videos, maxRunRub: a.approval.maxRunRub, policyVersion: a.approval.policyVersion } : undefined,
+      last: a.last,
+      skipped: a.skipped.slice(-5),
+      stoppedAt: a.stoppedAt,
+      disk: vol ? { freeMb: vol.freeMb, usedPercent: vol.usedPercent, minFreeMb: this.d.env.AUTONOMY_MIN_FREE_MB } : undefined,
+    };
+  }
+
+  /** Включение режима автономности (владелец, один раз): согласие, число роликов и потолок цикла. */
+  async saveAutonomy(by: number, b: Record<string, unknown>) {
+    return this.d.autopilot.activateAutonomy(by, { mode: b.mode, videos: b.videos, maxRunRub: b.maxRunRub, ack: b.ack });
+  }
+  emergencyStop() {
+    return this.d.autopilot.emergencyStop();
+  }
+
+  /** Политика автопубликации — отдельное явное решение; публикации по-прежнему требуют флагов окружения и приёмки. */
+  async savePublishPolicy(by: number, b: Record<string, unknown>) {
+    if (!this.d.publish) return { error: 'Публикации недоступны' };
+    if (b.revoke === true) {
+      await this.d.publish.revokePolicy();
+      return { ok: true as const };
+    }
+    return this.d.publish.approvePolicy(by, { platforms: b.platforms, testMode: b.testMode, maxPerDay: b.maxPerDay, minScore: b.minScore, ack: b.ack });
+  }
+
+  publishPolicyView() {
+    const p = this.d.store.snapshot().autoPublishPolicy;
+    const e = this.d.env;
+    return {
+      approved: !!p?.approved,
+      policy: p?.approved ? { platforms: p.platforms.map((x) => PLATFORM_LABEL[x]), testMode: p.testMode, maxPerDay: p.maxPerDay, minScore: p.minScore, approvedAt: p.approvedAt } : undefined,
+      caps: { youtube: PLATFORM_DAILY_CAP.youtube, instagram: PLATFORM_DAILY_CAP.instagram },
+      envFlags: { publishing: e.PUBLISHING_ENABLED, youtube: e.YOUTUBE_UPLOAD_ENABLED, instagram: e.INSTAGRAM_PUBLISH_ENABLED },
+    };
+  }
+
+  /** Очередь публикаций и причины ошибок. */
+  queue() {
+    const st = this.d.store.snapshot();
+    return Object.values(st.publications ?? {})
+      .sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt))
+      .slice(0, 30)
+      .map((p) => ({ id: p.id, title: p.title, platform: PLATFORM_LABEL[p.platform], status: p.status, scheduledAt: p.scheduledAt, url: p.url, error: p.error, basis: st.projects[p.projectId]?.autopilot?.autoAdmission ? 'автодопуск по политике' : 'одобрено владельцем' }));
+  }
+
+  /** Расходы — отдельный раздел: лимиты, циклы, себестоимость ролика. */
+  costs() {
+    const st = this.d.store.snapshot();
+    const sp = this.d.ledger.summary(this.now());
+    const runs = Object.values(st.autopilot?.runs ?? {})
+      .filter((r) => ['done', 'stopped', 'failed'].includes(r.status))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 20)
+      .map((r) => {
+        const ready = Object.values(r.items).filter((i) => i.state === 'ready').length;
+        const spent = this.d.autopilot.runSpent(st, r);
+        return { id: r.id, date: r.createdAt.slice(0, 10), spentRub: round2(spent), ceilingRub: r.budget.totalRub, ready, perVideoRub: ready ? round2(spent / ready) : undefined };
+      });
+    const totalReady = runs.reduce((a, r) => a + r.ready, 0);
+    const totalSpent = runs.reduce((a, r) => a + r.spentRub, 0);
+    return {
+      limits: { todayRub: round2(sp.today), dailyRub: this.d.env.BUDGET_DAILY_RUB, monthRub: round2(sp.month), monthlyRub: this.d.env.BUDGET_MONTHLY_RUB, perOperationRub: this.d.env.BUDGET_PER_OPERATION_RUB },
+      runs,
+      avgPerVideoRub: totalReady ? round2(totalSpent / totalReady) : undefined,
+      targetPerVideoRub: 20,
+    };
+  }
+
+  private funnel() {
+    const st = this.d.store.snapshot();
+    const labels = {
+      video: (id: string) => st.projects[id]?.title ?? id,
+      rubric: (id: string) => id,
+    };
+    return this.d.funnel?.report(labels);
+  }
+
+  /** «КАК»-призыв (ChatPlace) — только на площадках с проверенной доставкой материала. */
+  private chatplaceStatus() {
+    const confirmed = (this.d.env.CHATPLACE_CONFIRMED_PLATFORMS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    return {
+      platforms: (['youtube', 'instagram'] as const).map((p) => ({ platform: PLATFORM_LABEL[p], verified: confirmed.includes(p) })),
+      note: confirmed.length ? 'Призыв «КАК» используется только на площадках с проверенной доставкой.' : 'Доставка материала через ChatPlace ни на одной площадке не подтверждена — призыв «КАК» не используется (CTA ведёт в профиль).',
     };
   }
 
@@ -170,6 +284,8 @@ export class MiniAppService {
     const st = this.d.store.snapshot();
     const strategy = this.d.kb.read().strategy;
     return {
+      autonomy: { ...this.autonomyView(), modes: AUTONOMY_MODES.map((m) => ({ id: m, label: AUTONOMY_LABEL[m] })) },
+      publishPolicy: this.publishPolicyView(),
       videosPerRun: this.d.autopilot.videosPerRun(),
       scheduleTime: this.d.autopilot.scheduleTime(),
       strategy: { version: strategy.version, weights: strategy.categoryWeights },

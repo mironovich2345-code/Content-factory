@@ -999,3 +999,34 @@ describe('CF-06.5: автопубликация — отдельное осно�
     expect(res.reasons.join()).toMatch(/заблокирован|уже/);
   }, 300_000);
 });
+
+// ---------------------------------------------------------------- CF-06.3: замена заблокированного ролика
+
+describe('CF-06.3: блокировка и замена другим сценарием', () => {
+  it('дефект остаётся после доработки → ролик заблокирован → один раунд замены в остатке согласованного потолка; остальное продолжается', async () => {
+    const MSK_0905 = new Date('2026-12-02T06:05:00Z');
+    // настоящий QC на тестовом ролике 216×384 → критический дефект «формат» у каждого ролика
+    const s = setup({ over: { QC_ENABLED: 'true', AUTOPILOT_AUTO_REWORK: 'true' }, clock: { now: MSK_0905 } });
+    await s.ap.activateAutonomy(OWNER, { mode: 'auto_produce', videos: 1, maxRunRub: 20, ack: true });
+    await s.ap.tick();
+    for (let k = 0; k < 6; k++) await s.drive(120);
+    const runs = Object.values(s.store.snapshot().autopilot!.runs).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+    expect(runs.length).toBe(2); // родитель + ровно один раунд замены
+    const [parent, child] = runs as [typeof runs[0], typeof runs[0]];
+    expect(parent.replacedBy).toBe(child.id);
+    expect(child.replaces).toBe(parent.id);
+    expect(child.count).toBe(1);
+    expect(Object.values(parent.items)[0]).toMatchObject({ state: 'blocked', needsReplacement: true });
+    // замена — другой сценарий/тема, не тот же ролик
+    expect(Object.values(child.items)[0]!.topicId).not.toBe(Object.values(parent.items)[0]!.topicId);
+    // оба цикла вместе не выходят за согласованный потолок владельца
+    const st = s.store.snapshot();
+    expect(s.ap.runSpent(st, parent) + s.ap.runSpent(st, child)).toBeLessThanOrEqual(20 + 1e-9);
+    // заблокированный ролик не публикуется и не отправлялся в чат (автономный цикл тихий)
+    expect(publishable(st, 'youtube')).toHaveLength(0);
+    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(0);
+    // третьего цикла не было: замена — один раунд
+    await s.drive(20);
+    expect(Object.keys(s.store.snapshot().autopilot!.runs)).toHaveLength(2);
+  }, 560_000);
+});

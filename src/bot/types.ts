@@ -234,6 +234,8 @@ export interface BotState {
   publishPaused?: { reason: string; at: string };
   /** CF-06.5: политика автопубликации, утверждённая владельцем (отдельно от ручного одобрения файлов). */
   autoPublishPolicy?: import('../publish/autoPolicy.js').AutoPublishPolicy;
+  /** CF-06.7: события воронки (переходы, заявки, оплаты) от подключённых источников. */
+  funnel?: import('../funnel/types.js').FunnelState;
 }
 
 export interface ProjectAutopilot {

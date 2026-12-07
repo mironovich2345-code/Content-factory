@@ -184,6 +184,8 @@ export const EnvSchema = z.object({
 
   /** Площадки, где подтверждена интеграция ChatPlace («КАК» → Direct). Пусто — CTA-воронка нигде не показывается. */
   CHATPLACE_CONFIRMED_PLATFORMS: optionalSecret,
+  /** CF-06.7: общий секрет подписи событий воронки (POST /funnel/events). Пусто — приём событий выключен. */
+  FUNNEL_WEBHOOK_SECRET: optionalSecret,
 
   // --- Бот @gena_content_factory_bot (CF-03.1) ---
   /** Запуск бота (long polling) вместе с сервером. Выключен по умолчанию. */
