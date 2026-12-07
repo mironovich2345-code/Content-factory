@@ -1025,6 +1025,33 @@ describe('CF-06.5: автопубликация — отдельное осно�
     expect(s.published).toHaveLength(0);
   }, 300_000);
 
+  it('аварийная остановка: новые платные операции, новые циклы и запланированные публикации прекращаются', async () => {
+    const s = setup({ over: PUB_ON, clock: { now: MSK_0905 } });
+    await s.desk.approvePolicy(OWNER, POLICY);
+    await s.ap.activateAutonomy(OWNER, { mode: 'auto_publish', videos: 2, maxRunRub: 20, ack: true });
+    await s.ap.tick();
+    await s.drive();
+    const st = s.store.snapshot();
+    expect(Object.values(st.publications ?? {}).filter((x) => x.status === 'scheduled')).toHaveLength(2);
+    const spent = s.ledger.spentRub();
+    const paid = s.calls.search + s.calls.research + s.calls.annotate + s.calls.scripts;
+    await s.ap.emergencyStop();
+    // время подходит и публикации, и следующему суточному запуску
+    s.clock.now = new Date(MSK_0905.getTime() + 25 * 3600_000);
+    for (let i = 0; i < 3; i++) {
+      await s.desk.tick();
+      await s.ap.tick();
+      await s.drive(5);
+    }
+    expect(s.published).toHaveLength(0); // на площадки ничего не ушло
+    expect(Object.values(s.store.snapshot().publications!).every((x) => x.status === 'scheduled')).toBe(true);
+    expect(s.store.snapshot().autoPublishPolicy?.approved).toBe(false);
+    expect(s.ap.autonomyEnabled()).toBe(false);
+    expect(s.ledger.spentRub()).toBe(spent); // ни одной платной операции после остановки
+    expect(s.calls.search + s.calls.research + s.calls.annotate + s.calls.scripts).toBe(paid);
+    expect(Object.keys(s.store.snapshot().autopilot!.runs)).toHaveLength(1); // новый цикл не стартовал
+  }, 300_000);
+
   it('отзыв политики останавливает публикацию уже запланированного', async () => {
     const s = setup({ over: PUB_ON, clock: { now: MSK_0905 } });
     await s.desk.approvePolicy(OWNER, POLICY);

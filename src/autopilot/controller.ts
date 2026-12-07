@@ -363,6 +363,10 @@ export class AutopilotController {
     await this.d.store.tx((s) => {
       const a = ap(s);
       a.autonomy = { ...(a.autonomy ?? emptyAutonomy()), enabled: false, stoppedAt: this.now().toISOString() };
+      // публикации тоже останавливаются: политика автопубликации отзывается (повторное утверждение — только владельцем),
+      // очередь ставится на паузу (уже запланированное не уходит на площадки)
+      if (s.autoPublishPolicy) s.autoPublishPolicy.approved = false;
+      s.publishPaused = { reason: 'аварийная остановка владельцем', at: this.now().toISOString() };
     });
     let n = 0;
     for (const r of Object.values(this.snap().autopilot?.runs ?? {})) {
