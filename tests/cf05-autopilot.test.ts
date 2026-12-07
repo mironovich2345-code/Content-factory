@@ -75,6 +75,8 @@ interface Opts {
   annotateFail?: () => Error | undefined;
   scriptFail?: () => Error | undefined;
   renderFail?: (title: string) => boolean;
+  /** SpeechKit недоступен: каждый запрос синтеза падает. */
+  ttsDown?: boolean;
   /** Не запускать воркер рендера (имитация: сервер перезапустится до рендера). */
   noWorker?: boolean;
   dataDir?: string;
@@ -90,6 +92,12 @@ function fakeVideo(file: string, sec: number) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=white:s=216x384:r=30:d=${sec.toFixed(3)}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', file]);
 }
 
+class DownTts extends FakeTtsTransport {
+  override async synthesize(): Promise<never> {
+    throw new Error('SpeechKit: сервис недоступен (имитация)');
+  }
+}
+
 function setup(o: Opts = {}) {
   const clock = o.clock ?? { now: new Date('2026-12-01T09:00:00Z') };
   const now = () => clock.now;
@@ -100,7 +108,7 @@ function setup(o: Opts = {}) {
   const store = new BotStore(env.CF_DATA_DIR, now);
   const messenger = new Messenger(env, tg);
   const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
-  const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), new FakeTtsTransport());
+  const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), o.ttsDown ? new DownTts() : new FakeTtsTransport());
   const calls = { search: 0, research: 0, annotate: 0, scripts: 0, scriptInputs: [] as string[], limits: [] as [string, number | undefined][], renders: [] as string[] };
   let fixture = 0;
   let firstTitle: string | undefined;
@@ -383,6 +391,17 @@ describe('CF-05: недостаток тем, частичные ошибки', 
     expect(none.run()!.status).toBe('done'); // без новостей — практический контент из резерва
     expect(none.run()!.selected.every((x) => x.origin === 'reserve')).toBe(true);
     expect(none.calls.scripts).toBeGreaterThan(0);
+  }, 240_000);
+
+  it('отказ SpeechKit: озвучка недоступна — цикл завершается управляемо, ролики не выдаются, цикл не зависает', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '2' }, ttsDown: true });
+    await start(s);
+    await s.drive(80);
+    const run = s.run()!;
+    expect(['done', 'failed', 'stopped']).toContain(run.status);
+    expect(Object.values(run.items).filter((i) => i.state === 'ready')).toHaveLength(0);
+    expect(s.tg.calls.filter((c) => c.method === 'sendVideo')).toHaveLength(0);
+    expect(s.ap.currentRun(s.store.snapshot())?.status ?? 'none').not.toBe('running');
   }, 240_000);
 
   it('сценарий отклонён проверкой — подставляется запасная тема; рендер одного ролика упал — остальные готовы', async () => {
@@ -972,6 +991,38 @@ describe('CF-06.5: автопубликация — отдельное осно�
     await s.desk.tick();
     expect(s.published).toHaveLength(0);
     expect(Object.values(s.store.snapshot().publications ?? {}).every((x) => x.status !== 'published')).toBe(true);
+  }, 300_000);
+
+  it('отказ публикации: определённая ошибка → failed без дублей; неопределённый исход загрузки → uncertain и автоматически не повторяется', async () => {
+    const s = setup({ over: PUB_ON, clock: { now: MSK_0905 } });
+    await s.desk.approvePolicy(OWNER, POLICY);
+    await s.ap.activateAutonomy(OWNER, { mode: 'auto_publish', videos: 2, maxRunRub: 20, ack: true });
+    await s.ap.tick();
+    await s.drive();
+    const attempts: string[] = [];
+    let n = 0;
+    const flaky = {
+      platform: 'youtube' as const,
+      async publish() {
+        attempts.push('try');
+        n++;
+        if (n === 1) throw new PublishError('YouTube: соединение оборвано после отправки файла', 'uncertain');
+        throw new PublishError('YouTube: недопустимые метаданные', 'definite');
+      },
+      async stats() {
+        return { metrics: {}, unavailable: [] };
+      },
+    };
+    const desk = new PublishDesk({ env: s.env, store: s.store, messenger: s.messenger, ownerChatId: OWNER, publishers: { youtube: flaky }, now: () => s.clock.now });
+    for (let i = 0; i < 6; i++) {
+      s.clock.now = new Date(s.clock.now.getTime() + 20 * 60_000);
+      await desk.tick();
+    }
+    const pubs = Object.values(s.store.snapshot().publications!).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+    expect(pubs.map((x) => x.status).sort()).toEqual(['failed', 'uncertain']);
+    expect(attempts.length).toBeLessThanOrEqual(2); // ни одна запись не повторялась сама
+    expect(pubs.find((x) => x.status === 'uncertain')!.error ?? '').toMatch(/оборвано/);
+    expect(s.published).toHaveLength(0);
   }, 300_000);
 
   it('отзыв политики останавливает публикацию уже запланированного', async () => {
