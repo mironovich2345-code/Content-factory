@@ -1,4 +1,5 @@
-import { latestRenderJob } from '../bot/types.js';
+import { latestRenderJob, TRANSITIONS } from '../bot/types.js';
+import { VISUAL_LAYOUT_REVISION } from '../qc/visualLayout.js';
 import { reviewText, videoReviewBlock } from '../qc/gate.js';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -1834,6 +1835,48 @@ export class AutopilotController {
       await this.markItem(r.id, p.id, { state: 'ready', verdict });
     }
     await this.release(p.id);
+  }
+
+  /**
+   * CF-07.1: повторная сборка ролика, остановленного технической ошибкой (например, длительность после синхронизации),
+   * с уже оплаченной озвучкой: реплики берутся только из кеша (0 ₽), платным остаётся лишь обязательный QC.
+   * Сценарий и текст озвучки не меняются; повтор неизменённой сборки с той же ошибкой композиции блокируется.
+   */
+  async rebuild(projectId: string): Promise<{ ok: true; jobId: string } | { error: string }> {
+    const st = this.snap();
+    const p = st.projects[projectId];
+    if (!p?.autopilot || p.supersededAt) return { error: 'Ролик не найден' };
+    const run = st.autopilot?.runs[p.autopilot.runId];
+    const it = run?.items[p.id];
+    if (!run || !it) return { error: 'Ролик не относится к циклу автопилота' };
+    if (p.video && it.state === 'ready') return { error: 'Ролик уже собран' };
+    if (Object.values(st.jobs).some((j) => j.projectId === p.id && (j.status === 'queued' || j.status === 'running'))) return { error: 'Сборка уже идёт' };
+    const last = latestRenderJob(st, p);
+    if (last?.diagnosis?.kind === 'visual-layout' && last.params?.visualLayoutRevision === VISUAL_LAYOUT_REVISION) return { error: 'Сначала нужно исправить композицию: повтор той же сборки заблокирован' };
+    const version = p.versions.find((v) => v.v === p.approvedVersion && v.hash === p.approvedHash);
+    if (!version || !this.d.speechkit) return { error: 'Нет утверждённой версии сценария или адаптера озвучки' };
+    const voice = voicingForecast(this.env, version.episode, this.d.speechkit);
+    if (voice.lines === 0 || voice.cachedLines !== voice.lines) return { error: 'Не все реплики есть в кеше озвучки — повтор без новой оплаты невозможен' };
+    const qcRub = qcForecast(this.env, 60).rub;
+    const block = qcProductionBlock(this.env) ?? this.guard().precheckTotal(qcRub, true);
+    if (block) return { error: block };
+    const out = await this.d.store.tx((s) => {
+      const x = s.projects[projectId]!;
+      if (x.status !== 'script_approved') {
+        if (!TRANSITIONS[x.status]?.includes('script_approved')) return { error: `Ролик в статусе «${x.status}» нельзя пересобрать` };
+        this.d.store.transition(x, 'script_approved', 'CF-07.1: повторная сборка с оплаченной озвучкой');
+      }
+      for (const j of Object.values(s.jobs)) if (j.projectId === x.id && j.kind === 'render' && j.status === 'needs_attention') j.status = 'cancelled';
+      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: x.approvedVersion!, scriptHash: x.approvedHash!, paid: true, approvedBudgetRub: qcRub });
+      job.params = { voiced: 1, cachedVoiceOnly: 1, autopilotRun: run.id, rebuild: 1 };
+      const live = ap(s).runs[run.id]!.items[x.id]!;
+      Object.assign(live, { state: 'rendering', note: 'повторная сборка: озвучка из кеша' });
+      if (x.autopilot) delete x.autopilot.blocked;
+      return { ok: true as const, jobId: job.id };
+    });
+    if ('error' in out) return out;
+    this.d.onRenderQueued?.();
+    return out;
   }
 
   /** Автодоработка (максимум одна на ролик): новая сборка той же версии; озвучка из кеша бесплатна. */

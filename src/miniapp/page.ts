@@ -135,6 +135,7 @@ function scriptCard(i){
  if(!i.projectId&&!i.removed)b.appendChild(h('button',{class:'sec',on:act('remove')},'✖'));
  if(i.removed)b.appendChild(h('button',{class:'sec',on:act('restore')},'↩ Вернуть'));
  if(i.status==='blocked'&&!i.removed)b.appendChild(h('button',{class:'sec',on:act('unblock')},'🔓'));
+ if(i.status==='blocked'&&i.projectId&&!i.removed)b.appendChild(h('button',{class:'sec',on:act('rebuild')},'🔁 Пересобрать'));
  c.appendChild(b);c.appendChild(pv);return c;}
 function previewView(p){
  if(p.error)return h('div',{class:'bad'},p.error);

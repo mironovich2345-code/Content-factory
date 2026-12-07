@@ -169,6 +169,12 @@ export class BotApp {
       await this.sendLooks(chat);
       return;
     }
+    const rb = /^\/rebuild\s+(p\d+)$/.exec(text);
+    if (rb) {
+      const r = this.d.autopilot ? await this.d.autopilot.rebuild(rb[1]!) : { error: 'Автопилот не подключён' };
+      await this.d.messenger.send(chat, 'error' in r ? `⛔ ${r.error}` : `🔁 Повторная сборка ${rb[1]} запущена: озвучка из кеша (0 ₽), платным остаётся только обязательный QC.`, this.menu());
+      return;
+    }
     if (text === '/queue') {
       await this.d.messenger.send(chat, this.queueSummary(), this.menu());
       return;

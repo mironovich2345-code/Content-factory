@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { CHARACTER_IDS } from '../video/characters/specs.js';
 import { STYLE_ID } from '../video/style/tokens.js';
 import { EPISODE_SCHEMA_VERSION, type EpisodeT, parseEpisode } from '../video/engine/schema.js';
-import { FORBIDDEN_IN_VIDEO } from '../video/engine/validate.js';
+import { EXPERT_DURATION_RANGE, EXPERT_DURATION_RECOMMENDED, FORBIDDEN_IN_VIDEO } from '../video/engine/validate.js';
 import { CTA_ICON, checkExpertCta, type CtaContext, type CtaSpecT, ExpertCta, resolveExpertCta, SAFE_CTA_CONTEXT } from './cta.js';
 
 /**
@@ -134,6 +134,26 @@ export function cueTime(laid: Laid, cue: string, segId: string): number {
   for (const l of laid.lines) {
     const idx = l.text.toLowerCase().indexOf(needle);
     if (idx >= 0) return Math.round((l.t + (idx / Math.max(1, [...l.text].length)) * l.d + off) * 1000) / 1000;
+  }
+  // CF-07.1: привязка, пересекающая границу предложений (реплик), — технический дефект: ищем по сплошному тексту фрагмента,
+  // а если и там нет, привязываемся к первому найденному слову привязки; время берётся по реплике, где слово звучит
+  const at = (n: string): number | undefined => {
+    let base = 0;
+    const joined = laid.lines.map((l) => l.text).join(' ').toLowerCase();
+    const i = joined.indexOf(n);
+    if (i < 0) return undefined;
+    for (const l of laid.lines) {
+      const len = [...l.text].length;
+      if (i < base + len + 1) return Math.round((l.t + (Math.max(0, i - base) / Math.max(1, len)) * l.d + off) * 1000) / 1000;
+      base += len + 1;
+    }
+    return undefined;
+  };
+  const direct = at(needle.replace(/\s+/g, ' '));
+  if (direct !== undefined) return direct;
+  for (const w of needle.split(/[^\p{L}\p{N}]+/u).filter((x) => x.length > 2)) {
+    const t = at(w);
+    if (t !== undefined) return t;
   }
   throw new Error(`фрагмент ${segId}: в речи нет слов «${word}» для визуальной привязки`);
 }
@@ -284,8 +304,8 @@ export function checkExpertScript(script: ExpertScriptT, cps = 14, ctaContext = 
   const text = lines.map((l) => l.text).join(' ');
   const words = wordCount(script);
   const chars = [...text].length;
-  if (words < 80 || words > 160) errors.push(`${words} слов — вне допустимых 80–160`);
-  else if (words < 100 || words > 130) warnings.push(`${words} слов — ориентир 100–130`);
+  // CF-07.1: допустимость определяет длительность (25–90 с), а не число слов; слова — только защита от пустого текста
+  if (words < 25) errors.push(`${words} слов — слишком мало для связного ролика`);
   const estimatedSec = chars / cps + lines.length * GAP + lines.reduce((a, l) => a + (l.pauseBefore ?? 0), 0) + script.segments.length * (LEAD + 0.1);
   for (const [re, what] of FORBIDDEN_IN_VIDEO) if (re.test(text)) errors.push(`в тексте нельзя упоминать ${what}`);
   if (PROMISE.test(text)) errors.push('в тексте обещание роста зарплаты, повышения или сохранения работы');
@@ -304,10 +324,11 @@ export function checkExpertScript(script: ExpertScriptT, cps = 14, ctaContext = 
   const speechSec = chars / cps;
   const fixedSec = estimatedSec - speechSec + ctaSec;
   const totalSec = speechSec + fixedSec;
-  // речь можно мягко ускорить до ×1,18 (LiveTTS без подсказки скорости); дальше — сокращать текст
-  if (totalSec < 44) errors.push(`ролик ≈ ${totalSec.toFixed(1)} с — короче 45 с`);
-  if (speechSec / 1.18 + fixedSec > 60) errors.push(`текст с финалом ≈ ${totalSec.toFixed(0)} с не помещается в 60 с даже с ускорением ×1,18 — сократите речь минимум на ${Math.ceil((speechSec / 1.18 + fixedSec - 60) * cps * 1.18)} символов`);
-  else if (totalSec > 60) warnings.push(`по расчётному темпу ${cps} симв./с ролик ≈ ${totalSec.toFixed(0)} с — понадобится ускорение речи ×${(speechSec / (60 - fixedSec)).toFixed(2)}`);
+  // речь можно мягко ускорить до ×1,18 только если иначе не помещается в предел формата; ради формальной длительности речь не меняется
+  if (totalSec < EXPERT_DURATION_RANGE.min - 0.5) errors.push(`ролик ≈ ${totalSec.toFixed(1)} с — короче допустимых ${EXPERT_DURATION_RANGE.min} с`);
+  else if (speechSec / 1.18 + fixedSec > EXPERT_DURATION_RANGE.max) errors.push(`текст с финалом ≈ ${totalSec.toFixed(0)} с не помещается в ${EXPERT_DURATION_RANGE.max} с даже с ускорением ×1,18 — сократите речь минимум на ${Math.ceil((speechSec / 1.18 + fixedSec - EXPERT_DURATION_RANGE.max) * cps * 1.18)} символов`);
+  else if (totalSec > EXPERT_DURATION_RANGE.max) warnings.push(`по расчётному темпу ${cps} симв./с ролик ≈ ${totalSec.toFixed(0)} с — понадобится ускорение речи ×${(speechSec / (EXPERT_DURATION_RANGE.max - fixedSec)).toFixed(2)}`);
+  if (totalSec >= EXPERT_DURATION_RANGE.min - 0.5 && (totalSec < EXPERT_DURATION_RECOMMENDED.min || totalSec > EXPERT_DURATION_RECOMMENDED.max)) warnings.push(`ролик ≈ ${totalSec.toFixed(0)} с — вне рекомендуемых ${EXPERT_DURATION_RECOMMENDED.min}–${EXPERT_DURATION_RECOMMENDED.max} с (допустимо ${EXPERT_DURATION_RANGE.min}–${EXPERT_DURATION_RANGE.max})`);
   for (const r of ['problem', 'practice', 'conclusion'] as const) if (!script.segments.some((s) => s.role === r)) errors.push(`нет фрагмента «${r}»`);
   // доля режимов по оценке длительности
   const dur: Record<string, number> = {};

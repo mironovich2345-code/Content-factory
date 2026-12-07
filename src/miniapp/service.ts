@@ -188,6 +188,10 @@ export class MiniAppService {
         return this.sq.setRemoved(id, false);
       case 'unblock':
         return this.sq.unblock(id);
+      case 'rebuild': {
+        const pid = this.sq.get(id)?.projectId;
+        return pid ? this.d.autopilot.rebuild(pid) : { error: 'У сценария нет собранного проекта' };
+      }
       case 'title':
         return this.sq.setTitle(id, String(b.title ?? ''));
       case 'replace':

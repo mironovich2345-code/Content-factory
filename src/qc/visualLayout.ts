@@ -197,7 +197,7 @@ export function repairVisualLayout(episode: EpisodeT): EpisodeT {
   return result;
 }
 
-export const VISUAL_LAYOUT_REVISION = 2;
+export const VISUAL_LAYOUT_REVISION = 3;
 
 export class VisualLayoutError extends Error {
   constructor(readonly phase: 'до озвучки' | 'после синхронизации' | 'до рендера', readonly problems: string[]) {

@@ -359,11 +359,18 @@ export function classify(message: string): Reason {
   if (/нельзя упоминать|обещание|ссылка на исследование|источник|цифры не помечены|условные цифры/i.test(message)) {
     return { code: /источник|исследование/.test(message) ? 'honesty' : 'policy', message, hint: 'Уберите обещание/упоминание или добавьте проверяемый источник (facts.kind=sourced, source=https://…); условные цифры помечаются kind=illustrative' };
   }
-  if (/слов — вне допустимых/.test(message)) return { code: 'duration', message, hint: 'Объём озвучки должен быть 80–160 слов (лучше 100–130); дословный текст автоматически не меняется' };
-  if (/короче 45|не помещается в 60|финал с призывом|длиннее 60/.test(message)) return { code: 'duration', message, hint: 'Скорректируйте объём текста озвучки: ролик должен укладываться в 45–60 секунд' };
+  if (/слов — вне допустимых/.test(message)) return { code: 'duration', message, hint: 'Текст слишком короткий для связного ролика; дословный текст автоматически не меняется' };
+  if (/короче допустимых|не помещается в 90|финал с призывом|длиннее 90|короче 25/.test(message)) return { code: 'duration', message, hint: 'Скорректируйте объём текста озвучки: ролик должен укладываться в 25–90 секунд (рекомендуется 45–60)' };
   if (/CTA|призыв/.test(message)) return { code: 'cta', message, hint: 'Призыв: say 35–110 символов по теме; «КАК» — только с утверждённой фразой и запасным subscribe/comment/save' };
   if (/повторяет/.test(message)) return { code: 'duplicate', message };
   if (/описани/.test(message)) return { code: 'content', message, hint: 'Описания должны быть по теме ролика, без названия продукта, цены и обещаний' };
   if (/нет фрагмента|первый фрагмент|режима визуализации/.test(message)) return { code: 'structure', message };
   return { code: 'technical', message };
+}
+
+/** CF-07.1: оценка длительности ролика из обычного текста (речь ≈ 14 симв./с, паузы между фразами, финал с призывом ≈ 4,5 с). */
+export function estimateTextSec(text: string): { total: number; minWithTempo: number } {
+  const chars = [...text.replace(/\s+/g, ' ').trim()].length;
+  const fixed = 6 + splitSentences(text).length * 0.3;
+  return { total: chars / 14 + fixed, minWithTempo: chars / 14 / 1.18 + fixed };
 }

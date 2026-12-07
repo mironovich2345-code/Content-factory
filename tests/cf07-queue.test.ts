@@ -169,7 +169,7 @@ function setup(o: Opts = {}) {
       if (r && ['done', 'failed', 'stopped', 'declined', 'interrupted', 'waiting_budget'].includes(r.status)) break;
     }
   };
-  return { env, tg, store, queue, ap, app, worker, delivery, kb, calls, u, clock, run, drive, dataDir };
+  return { env, tg, store, queue, ap, app, worker, delivery, kb, calls, u, clock, run, drive, dataDir, ledger };
 }
 type S = ReturnType<typeof setup>;
 
@@ -500,5 +500,90 @@ describe('CF-07: GPT-QC — порог 88 и целевая доработка',
     const blocked = items.filter((i) => i.state === 'blocked');
     for (const b of blocked) expect(b.reworks).toBeLessThanOrEqual(2);
     expect(s.queue.list().some((i) => i.view === 'blocked' && i.blockedReason)).toBe(blocked.length > 0);
+  }, 300_000);
+});
+
+// ------------------------------------------------------------------- CF-07.1: допустимая длительность 25–90 с
+
+describe('CF-07.1: длительность 25–90 с, финал с призывом, привязки', () => {
+  const sents = (i: number) => splitSentences(fixtureText(i));
+  const build = (n: number) => [...sents(0), ...sents(1), ...sents(2)].slice(0, n).join(' ');
+
+  it.each([
+    ['≈30 с', 8],
+    ['≈39 с', 9],
+    ['≈45 с', 11],
+    ['≈60 с', 15],
+    ['≈85 с', 22],
+  ])('текстовый сценарий %s: собирается без искусственных ограничений, речь не меняется, финал 4–7 с, QC-кадры покрывают все сцены', async (_n, count) => {
+    const text = build(count);
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '1' }, adapt: () => 'не JSON' });
+    const rep = await s.queue.importRaw(JSON.stringify([{ format: 'text', title: `Длительность ${count}`, text }]), 'miniapp');
+    expect(rep.rejected, JSON.stringify(rep.rejected)).toHaveLength(0);
+    await start(s);
+    await s.drive();
+    const run = s.run()!;
+    const item = Object.values(run.items)[0]!;
+    expect(item.state, item.note ?? msgs(s).slice(-2).join(' | ')).toBe('ready');
+    const p = s.store.snapshot().projects[item.projectId]!;
+    const dur = p.video!.durationSec!;
+    expect(dur).toBeGreaterThanOrEqual(25);
+    expect(dur).toBeLessThanOrEqual(90.01);
+    expect(narration(p)).toContain(norm(text)); // речь не менялась, не ускорялась и не дополнялась ради длительности
+    const ep = p.versions.at(-1)!.episode as { scenes: { mode?: string; duration: number }[] };
+    const cta = ep.scenes.at(-1)!;
+    expect(cta.mode).toBe('cta');
+    expect(cta.duration).toBeGreaterThanOrEqual(3.99);
+    expect(cta.duration).toBeLessThanOrEqual(7.01);
+    // покрытие кадров GPT-QC: в каждой сцене есть кадр, не больше 24, первые 3 с и финал покрыты
+    const { sampleTimes } = await import('../src/qc/frames.js');
+    const total = ep.scenes.reduce((a, x) => a + x.duration, 0);
+    const times = sampleTimes(ep as never, total, [], 24);
+    expect(times.length).toBeLessThanOrEqual(24);
+    let st = 0;
+    for (const sc of ep.scenes) {
+      expect(times.some((x) => x.t >= st - 1e-6 && x.t <= st + sc.duration + 1e-6), `сцена ${st.toFixed(1)}–${(st + sc.duration).toFixed(1)}`).toBe(true);
+      st += sc.duration;
+    }
+    expect(times.some((x) => x.t < 3)).toBe(true);
+    expect(times.some((x) => x.t > total - 1.2)).toBe(true);
+  }, 300_000);
+
+  it('привязка cue, пересекающая границу предложений, находится автоматически; без совпадения — по первому найденному слову', async () => {
+    const { cueTime } = await import('../src/expert/script.js');
+    const laid = { duration: 8, lines: [{ text: 'Первое предложение закончилось.', t: 0.4, d: 3 }, { text: 'Второе начинается здесь.', t: 3.6, d: 3 }] } as never;
+    const a = cueTime(laid, 'закончилось. Второе', 's1');
+    expect(a).toBeGreaterThan(0.4);
+    expect(a).toBeLessThan(3.6);
+    expect(cueTime(laid, 'начинается тут', 's1')).toBeGreaterThanOrEqual(3.6);
+    expect(() => cueTime(laid, 'нет таких слов', 's1')).toThrow();
+  });
+
+  it('финал с призывом удерживается до читаемой длительности, пауз в речь не добавляется', async () => {
+    const { CTA_READABLE_MIN } = await import('../src/production/retime.js');
+    expect(CTA_READABLE_MIN).toBeGreaterThanOrEqual(4);
+  });
+
+  it('повторная сборка p29-подобного ролика: озвучка из кеша бесплатна, ролик собирается; чужой и уже собранный — отказ', async () => {
+    const s = setup({ over: { AUTOPILOT_VIDEOS: '1' }, renderFail: () => true });
+    await s.queue.importRaw(pack(1), 'miniapp');
+    await start(s);
+    await s.drive();
+    const it = Object.values(s.run()!.items)[0]!;
+    expect(['failed', 'blocked']).toContain(it.state);
+    const spentBefore = s.store.snapshot().autopilot!.runs.ap1!;
+    void spentBefore;
+    // «исправление»: рендер теперь работает (в проде — исправленные ограничения), озвучка берётся из кеша
+    const s2 = setup({ over: { AUTOPILOT_VIDEOS: '1' }, dataDir: s.dataDir, uidBase: 100 });
+    const ttsBefore = s2.ledger.summary(s2.clock.now).today;
+    const res = await s2.ap.rebuild(it.projectId);
+    expect(res, JSON.stringify(res)).toHaveProperty('ok', true);
+    await s2.worker.drain();
+    const after = s2.store.snapshot();
+    expect(after.projects[it.projectId]!.video).toBeTruthy();
+    expect(after.autopilot!.runs.ap1!.items[it.projectId]!.state).toBe('ready');
+    expect(s2.ledger.summary(s2.clock.now).today - ttsBefore).toBeLessThan(0.01); // новой озвучки не оплачивалось
+    expect(await s2.ap.rebuild(it.projectId)).toHaveProperty('error'); // уже собран
+    expect(await s2.ap.rebuild('p999')).toHaveProperty('error');
   }, 300_000);
 });

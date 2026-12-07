@@ -13,7 +13,7 @@ import { nearest, SCRIPT_REPEAT } from './semantic.js';
  */
 const WEAK_OPENING = /^\s*(привет|здравствуйте|добрый день|друзья|сегодня\s+(?:я\s+)?(?:расскажу|поговорим|разберём|разберем)|в\s+этом\s+(?:видео|ролике))/i;
 export const HOOK_MAX_WORDS = 16;
-export const MIN_SEC = 44; // черновая оценка до озвучки; после выравнивания по речи итог должен быть 45–60 с
+export const MIN_SEC = 24; // черновая оценка до озвучки; допустимо 25–90 с (CF-07.1), 45–60 с — рекомендация
 
 export interface QualityOpts {
   durationAlreadyChecked?: boolean;
@@ -53,8 +53,8 @@ export function scriptQuality(plan: ExpertPlan, opts: QualityOpts = {}): string[
   // длительность 45–60 с по черновой раскадровке (после озвучки уточняется)
   if (!opts.durationAlreadyChecked) try {
     const sec = episodeDurationSec(compileExpert(planToScript(plan, 'q')));
-    if (sec < MIN_SEC) errors.push(`ролик ≈ ${sec.toFixed(0)} с — короче 45 с`);
-    if (sec > 62) errors.push(`ролик ≈ ${sec.toFixed(0)} с — длиннее 60 с`);
+    if (sec < MIN_SEC) errors.push(`ролик ≈ ${sec.toFixed(0)} с — короче 25 с`);
+    if (sec > 92) errors.push(`ролик ≈ ${sec.toFixed(0)} с — длиннее 90 с`);
   } catch (e) {
     errors.push(`раскадровка не собирается: ${(e as Error).message.slice(0, 100)}`);
   }

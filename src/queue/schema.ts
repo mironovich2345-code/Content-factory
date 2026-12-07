@@ -78,7 +78,7 @@ export const ImportStoryboardZ = z.object({
   takeaway: z.string().optional().describe('Главный вывод для зрителя'),
   triggers: z.array(z.string()).optional().describe('Рабочие триггеры аудитории (1–5)'),
   facts: z.array(z.object({ claim: z.string(), kind: z.enum(['illustrative', 'sourced']), source: z.string().nullish() })).optional().describe('Цифры и утверждения: illustrative — условный пример, sourced — только с реальной ссылкой source'),
-  segments: z.array(ImportSegmentZ).describe('6–12 смысловых фрагментов озвучки (хук → проблема → причина → практика → вывод). Суммарно 100–130 слов, ролик 45–60 с'),
+  segments: z.array(ImportSegmentZ).describe('6–12 смысловых фрагментов озвучки (хук → проблема → причина → практика → вывод). Ролик 25–90 с по фактической речи (рекомендуется 45–60 с, примерно 100–130 слов)'),
   cta: z.object({ primary: Cta, fallback: Cta.nullish() }).or(Cta).describe('Один основной призыв (допустимо указать объект призыва сразу)'),
   descriptions: z.object({ youtube: Platform, instagram: Platform }).describe('Описания публикаций для YouTube и Instagram'),
 });

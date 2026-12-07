@@ -22,8 +22,9 @@ export interface EpisodeCheck {
 }
 
 export const DURATION_RANGE = { min: 30, max: 45 } as const;
-/** GENNADY 3.0: экспертный ролик 45–60 с. */
-export const EXPERT_DURATION_RANGE = { min: 45, max: 60 } as const;
+/** CF-07.1: допустимая длительность экспертного ролика 25–90 с; 45–60 с — рекомендация. */
+export const EXPERT_DURATION_RANGE = { min: 25, max: 90 } as const;
+export const EXPERT_DURATION_RECOMMENDED = { min: 45, max: 60 } as const;
 /** Максимальный промежуток без нового визуального акцента в экспертном ролике, с. */
 export const MAX_ACCENT_GAP = { warn: 3, error: 3.6 } as const;
 

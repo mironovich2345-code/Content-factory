@@ -5,7 +5,7 @@ import type { Env } from '../config/env.js';
 import { nearest, SCRIPT_REPEAT } from '../generator/semantic.js';
 import { planText } from '../generator/quality.js';
 import { splitSentences } from '../expert/script.js';
-import { classify, normalizeStoryboard, spokenFingerprint, spokenWords, type Reason } from './normalize.js';
+import { classify, estimateTextSec, normalizeStoryboard, spokenFingerprint, spokenWords, type Reason } from './normalize.js';
 import { ImportScriptZ, ImportStoryboardZ, ImportTextZ, MAX_BATCH } from './schema.js';
 import { emptyQueue, type ImportReport, type QueueItem, type QueueStatus, type ScriptQueueState } from './types.js';
 
@@ -107,7 +107,8 @@ export class ScriptQueue {
           const words = spokenWords(text).length;
           const reasons: Reason[] = [];
           if (data.title.trim().length < 3 || data.title.trim().length > 80) reasons.push({ code: 'content', where: 'title', message: 'название: 3–80 символов' });
-          if (words < 70 || words > 150) reasons.push({ code: 'duration', where: 'text', message: `${words} слов в тексте озвучки — нужно около 80–130 (допустимо 70–150) без призыва`, hint: 'Текст автоматически не сокращается и не дописывается' });
+          const est = estimateTextSec(text);
+          if (est.total < 24 || est.minWithTempo > 90) reasons.push({ code: 'duration', where: 'text', message: `${words} слов ≈ ${Math.round(est.total)} с — допустимо 25–90 с (рекомендуется 45–60)`, hint: 'Текст автоматически не сокращается и не дописывается' });
           if (splitSentences(text).length < 6) reasons.push({ code: 'structure', where: 'text', message: 'в тексте меньше шести предложений — не из чего собрать 6 смысловых фрагментов' });
           if (reasons.length) return reject(reasons, data.title);
           item = { status: 'imported', format: 'text', title: data.title.trim(), sourceText: text, descriptions: data.descriptions as never, fingerprint: sha(spokenWords(text).join(' ')), externalId: ext, repairs: [], warnings: ['обычный текст: перед производством выполняется техническая адаптация к движку (один платный запрос OpenAI); слова текста не меняются'], words, durationSec: 0, text };
@@ -287,7 +288,8 @@ export class ScriptQueue {
     if (sc.data.format === 'text') {
       const text = sc.data.text.replace(/\s+/g, ' ').trim();
       const words = spokenWords(text).length;
-      if (words < 70 || words > 150) return { error: `${words} слов — нужно около 80–130`, reasons: [classify(`${words} слов — вне допустимых 80–160`)] };
+      const est = estimateTextSec(text);
+      if (est.total < 24 || est.minWithTempo > 90) return { error: `${words} слов ≈ ${Math.round(est.total)} с — допустимо 25–90 с`, reasons: [classify(`ролик ≈ ${Math.round(est.total)} с — короче допустимых 25 с или длиннее 90 с`)] };
       await this.mutate(id, (x) => {
         x.format = 'text';
         x.sourceText = text;
