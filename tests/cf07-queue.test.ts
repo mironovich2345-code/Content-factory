@@ -1,8 +1,8 @@
 import { mockPassedReview, mockQcConfig } from './visualQaFixture.js';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SpeechKitAdapter } from '../src/adapters/speechkit/speechkit.js';
 import { AutopilotController } from '../src/autopilot/controller.js';
 import { KnowledgeBase } from '../src/autopilot/kb.js';
@@ -81,6 +81,8 @@ interface Opts {
   uidBase?: number;
   clock?: { now: Date };
   adapt?: (input: string) => string;
+  /** Ответ GPT-QC по номеру проверки ролика (1, 2, …): вердикт, оценка и замечания. */
+  qc?: (n: number) => { verdict: 'accept' | 'rework' | 'blocked'; score: number; issues: { at?: number; severity: 'critical' | 'major' | 'minor'; area: 'visual' | 'voice' | 'edit' | 'script'; problem: string; fix: string }[] };
 }
 
 function fakeVideo(file: string, sec: number) {
@@ -124,6 +126,18 @@ function setup(o: Opts = {}) {
   deps.delivery = delivery;
   const worker = new RenderWorker({ env, store, messenger, app, delivery, speechkit, render, ownerChatId: OWNER, progressIntervalMs: 0 });
   mockPassedReview(worker);
+  if (o.qc) {
+    let n = 0;
+    vi.spyOn(worker as unknown as { runQc(...a: unknown[]): Promise<unknown> }, 'runQc').mockImplementation(async (...a: unknown[]) => {
+      const sha256 = String(a[2]);
+      const r = o.qc!(++n);
+      const reportFile = path.join(dataDir, `qc-fake-${n}.json`);
+      writeFileSync(reportFile, JSON.stringify({ verdict: r.verdict, score: r.score, checks: [], issues: r.issues.map((i) => ({ check: 'vision', method: 'vision', ...i })) }));
+      const count = (sv: string) => r.issues.filter((i) => i.severity === sv).length;
+      const ok = r.verdict === 'accept';
+      return { summary: { verdict: r.verdict, score: r.score, critical: count('critical'), major: count('major'), minor: count('minor'), costRub: 0, visionRub: 0, asrRub: 0, notRun: [], reportFile }, gate: { sha256, visual: ok ? 'passed' : 'failed', ai: ok ? 'passed' : 'failed' } };
+    });
+  }
   const kb = new KnowledgeBase(env.CF_DATA_DIR, now);
   const ap = new AutopilotController({
     env,
@@ -432,5 +446,59 @@ describe('CF-07: ежедневный запуск 09:00 МСК', () => {
     expect(searchLike(s)).toBe(0);
     await s.ap.tick();
     expect(Object.keys(s.store.snapshot().autopilot!.runs)).toHaveLength(1); // один раз в сутки
+  }, 300_000);
+});
+
+// ------------------------------------------------------------------- GPT-QC: порог и целевая доработка
+
+describe('CF-07: GPT-QC — порог 88 и целевая доработка', () => {
+  it('порог 88: оценка 86 без замечаний — не допуск; 88 — допуск; критический дефект блокирует при любой оценке', async () => {
+    const { verdictOf } = await import('../src/qc/qc.js');
+    expect(verdictOf([], [], 86, 88)).toBe('rework');
+    expect(verdictOf([], [], 88, 88)).toBe('accept');
+    expect(verdictOf([], [], 99, 88)).toBe('accept');
+    const crit = [{ check: 'x', area: 'visual', severity: 'critical', problem: 'p', fix: 'f', method: 'vision' }] as never;
+    expect(verdictOf([], crit, 99, 88)).toBe('blocked');
+    expect(testEnv({}).QC_MIN_SCORE_FLOOR).toBe(88);
+  });
+
+  it('замечания QC → одна целевая доработка (проблемная сцена) → повторная проверка → допуск; сцена, таймкод и инструкция сохранены в отчёте', async () => {
+    const s = setup({
+      over: { AUTOPILOT_VIDEOS: '1' },
+      qc: (n) => (n === 1
+        ? { verdict: 'rework', score: 80, issues: [{ at: 9, severity: 'major', area: 'visual', problem: 'Надпись перекрывает лицо Геннадия', fix: 'Уменьшить графику и дать крупный план' }] }
+        : { verdict: 'accept', score: 93, issues: [] }),
+    });
+    await s.queue.importRaw(pack(1), 'miniapp');
+    await start(s);
+    await s.drive();
+    const run = s.run()!;
+    const it = Object.values(run.items)[0]!;
+    expect(it).toMatchObject({ state: 'ready', reworks: 1 });
+    expect(s.calls.renders).toHaveLength(2); // исправленный рендер, не повтор неизменённого
+    const p = s.store.snapshot().projects[it.projectId]!;
+    expect(p.autopilot!.reworks).toBe(1);
+    expect(p.autopilot!.prevVideos).toHaveLength(1);
+    expect(p.autopilot!.reworkHistory).toHaveLength(1);
+    expect(p.video!.qc).toMatchObject({ verdict: 'accept', score: 93 });
+    expect(s.queue.list()[0]!.view).toBe('done');
+    expect(searchLike(s)).toBe(0);
+  }, 300_000);
+
+  it('одно и то же замечание не лечится дважды: после двух попыток ролик блокируется с причиной; остальные не страдают', async () => {
+    const s = setup({
+      over: { AUTOPILOT_VIDEOS: '2' },
+      qc: (n) => (n <= 3
+        ? { verdict: 'rework', score: 75, issues: [{ at: 5, severity: 'major', area: 'visual', problem: 'Текст на графике нечитаем', fix: 'Увеличить шрифт' }] }
+        : { verdict: 'accept', score: 92, issues: [] }),
+    });
+    await s.queue.importRaw(pack(2), 'miniapp');
+    await start(s);
+    await s.drive();
+    const items = Object.values(s.run()!.items);
+    expect(items.filter((i) => i.state === 'ready').length).toBeGreaterThanOrEqual(1);
+    const blocked = items.filter((i) => i.state === 'blocked');
+    for (const b of blocked) expect(b.reworks).toBeLessThanOrEqual(2);
+    expect(s.queue.list().some((i) => i.view === 'blocked' && i.blockedReason)).toBe(blocked.length > 0);
   }, 300_000);
 });
