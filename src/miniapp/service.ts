@@ -1,6 +1,7 @@
 import type { ScriptQueue } from '../queue/queue.js';
 import { QUEUE_STATUS_LABEL } from '../queue/types.js';
 import { reviewState, reviewStatus, videoReviewBlock } from '../qc/gate.js';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { AutopilotController } from '../autopilot/controller.js';
 import type { KnowledgeBase } from '../autopilot/kb.js';
@@ -147,12 +148,25 @@ export class MiniAppService {
       history: i.history.slice(-8),
     }));
     const st = this.d.store.snapshot();
+    const itemsOut = list.map((i) => ({ ...i, qcIssues: i.projectId ? this.qcIssues(st.projects[i.projectId]?.video?.qc?.reportFile) : undefined, reworks: i.projectId ? st.projects[i.projectId]?.autopilot?.reworks ?? 0 : 0 }));
     return {
-      items: list,
+      items: itemsOut,
       counts: q.counts(),
       rejections: (st.scriptQueue?.rejections ?? []).slice(-30).reverse(),
       batches: Object.values(st.scriptQueue?.batches ?? {}).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10),
     };
+  }
+
+  /** Замечания QC: сцена/таймкод, дефект, инструкция по исправлению (первые 8, критические — первыми). */
+  private qcIssues(file?: string): { at?: number; severity: string; problem: string; fix: string }[] | undefined {
+    if (!file || !existsSync(file)) return undefined;
+    try {
+      const r = JSON.parse(readFileSync(file, 'utf8')) as { issues?: { at?: number; severity: string; problem: string; fix: string }[] };
+      const rank: Record<string, number> = { critical: 0, major: 1, minor: 2 };
+      return (r.issues ?? []).sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3)).slice(0, 8).map((i) => ({ ...(i.at !== undefined ? { at: i.at } : {}), severity: i.severity, problem: i.problem, fix: i.fix }));
+    } catch {
+      return undefined;
+    }
   }
 
   scriptPreview(id: string) {
@@ -185,8 +199,8 @@ export class MiniAppService {
 
   // ---- запуск: два шага — смета и подтверждение; платное только после confirm
 
-  async offer() {
-    const o = await this.d.autopilot.createOffer();
+  async offer(count?: number, ids?: string[]) {
+    const o = await this.d.autopilot.createOffer(count, ids);
     if (o.kind === 'active') return { kind: 'active' as const, status: o.status };
     if (o.kind === 'empty') return { kind: 'empty' as const, message: o.message };
     if (o.kind === 'unknown') return { kind: 'unknown' as const, unknown: o.unknown };

@@ -173,8 +173,12 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
           const r = (await svc.scriptAction(await body(req, 400_000))) as object;
           return json(res, 'error' in r ? 400 : 200, r), true;
         }
-        case 'POST offer':
-          return json(res, 200, await svc.offer()), true;
+        case 'POST offer': {
+          const b = await body(req);
+          const count = typeof b.count === 'number' && b.count >= 1 && b.count <= 100 ? Math.floor(b.count) : undefined;
+          const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === 'string').slice(0, 100) : undefined;
+          return json(res, 200, await svc.offer(count, ids)), true;
+        }
         case 'POST confirm': {
           const b = await body(req);
           const op = b.op === 'no' ? 'no' : b.op === 'go' ? 'go' : undefined;

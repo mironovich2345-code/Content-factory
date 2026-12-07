@@ -4,6 +4,8 @@ import { normalizeStoryboard, spokenFingerprint, spokenWords } from '../src/queu
 import { ImportStoryboardZ, packageJsonSchema } from '../src/queue/schema.js';
 import { testEnv } from './helpers.js';
 
+/* eslint-disable @typescript-eslint/no-explicit-any -- тест мутирует произвольный JSON сценария */
+
 const env = testEnv({});
 const imp = (i: number, mut?: (o: any) => void) => {
   const o = structuredClone(EXPERT_PLAN_FIXTURES[i]!) as any;
