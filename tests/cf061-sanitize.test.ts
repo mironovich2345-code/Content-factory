@@ -39,10 +39,24 @@ describe('CF-06.1 восстановление ответов модели', () 
   });
   it('подсказки лимитов попадают в JSON Schema и структуру не меняют', () => {
     const Z = z.object({ problems: z.array(z.object({ trigger: z.string().max(100) })).max(40) });
-    const js = withLimitHints({ type: 'object', properties: { problems: { type: 'array', items: { type: 'object', properties: { trigger: { type: 'string' } } } } } }, Z) as { properties: { problems: { description: string; items: { properties: { trigger: { type: string; description: string } } } } } };
+    const js = withLimitHints({ type: 'object', properties: { problems: { type: 'array', items: { type: 'object', properties: { trigger: { type: 'string' } } } } } }, Z) as unknown as { properties: { problems: { description: string; items: { properties: { trigger: { type: string; description: string } } } } } };
     expect(js.properties.problems.items.properties.trigger.description).toContain('100');
     expect(js.properties.problems.description).toContain('40');
     expect(js.properties.problems.items.properties.trigger.type).toBe('string');
     expect(PROBLEMS_JSON_SCHEMA.required).toEqual(['problems']);
+  });
+});
+
+describe('CF-06.1 обрезка не искажает факты', () => {
+  const S = z.object({ t: z.string().max(30) });
+  it('не обрезает, если в отбрасываемой части есть числа', () => {
+    const v = 'Сотрудники теряют время на отчёты каждую неделю — это 37% рабочего времени';
+    const r = parseItemsLenient(S, [{ t: v }]);
+    expect(r.items).toHaveLength(0);
+    expect(r.dropped).toBe(1);
+  });
+  it('обрезает, если в хвосте нет чисел', () => {
+    const r = parseItemsLenient(S, [{ t: 'Сотрудники теряют время на длинные отчёты каждую неделю' }]);
+    expect(r.items).toHaveLength(1);
   });
 });

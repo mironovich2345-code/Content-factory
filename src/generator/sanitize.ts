@@ -50,6 +50,11 @@ export function clampToSchema(schema: Any, value: unknown, path = '', repairs: R
       const max = maxOf(schema, 'string');
       if (max !== undefined && [...value].length > max) {
         const fitted = fitString(value, max);
+        // обрезка не должна терять цифры/проценты: если в отрезанном хвосте есть числа, значение не трогаем —
+        // поле не пройдёт проверку, и элемент уйдёт на целевую доработку или будет отброшен, а не опубликован с искажённым фактом
+        if (/\d/.test(value.slice(fitted.length))) {
+          return { value, repairs };
+        }
         repairs.push({ path, kind: 'trimmed', from: [...value].length, to: [...fitted].length });
         return { value: fitted, repairs };
       }

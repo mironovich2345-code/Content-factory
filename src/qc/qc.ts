@@ -10,7 +10,7 @@ import { compareTranscript, type Recognizer } from './asr.js';
 import { extractFrames, ocrChecks, sampleTimes } from './frames.js';
 import { technicalCheck } from './technical.js';
 import { type FixArea, QC_CRITERIA_VERSION, type QcCheck, type QcIssue, type QcReport, type QcScores, type Verdict } from './types.js';
-import { type VisionReviewer, visionPrompt } from './vision.js';
+import { type VisionReviewer, VisionResponseError, visionPrompt } from './vision.js';
 
 const execFileP = promisify(execFile);
 
@@ -169,13 +169,24 @@ export async function runQc(q: QcInput): Promise<QcReport> {
     if (!Number.isFinite(est)) checks.push(visCheck('not_run', 'цена анализа кадров неизвестна (тариф модели или QC_IMAGE_INPUT_TOKENS) — неизвестная цена не считается нулевой'));
     else if (est > left + 1e-9) checks.push(visCheck('not_run', `оценка ${est.toFixed(2)} ₽ больше остатка бюджета проверки ${left.toFixed(2)} ₽`));
     else {
-      const r = await q.vision.review(input, { videoId: q.videoId });
-      cost += r.costRub;
-      if (r.costRub > 0) await q.budget?.spend(r.costRub);
-      scores = r.scores;
-      issues.push(...r.issues);
-      checks.push(visCheck(r.issues.some((i) => i.severity !== 'minor') ? 'failed' : 'passed', undefined, r.costRub));
-      notes.push(`ИИ-редактор видел ${frames.length} кадров выборки, а не непрерывное видео: ${r.summary}`);
+      let r: Awaited<ReturnType<typeof q.vision.review>> | undefined;
+      try {
+        r = await q.vision.review(input, { videoId: q.videoId });
+      } catch (e) {
+        if (!(e instanceof VisionResponseError)) throw e;
+        cost += e.costRub;
+        if (e.costRub > 0) await q.budget?.spend(e.costRub);
+        checks.push(visCheck('failed', e.message, e.costRub));
+        issues.push({ check: 'vision:invalid_response', area: 'edit', severity: 'major', problem: e.message, fix: 'повторить ИИ-проверку: ответ не принят как результат', method: 'ai-frames' });
+      }
+      if (r) {
+        cost += r.costRub;
+        if (r.costRub > 0) await q.budget?.spend(r.costRub);
+        scores = r.scores;
+        issues.push(...r.issues);
+        checks.push(visCheck(r.issues.some((i) => i.severity !== 'minor') ? 'failed' : 'passed', undefined, r.costRub));
+        notes.push(`ИИ-редактор видел ${frames.length} кадров выборки, а не непрерывное видео: ${r.summary}`);
+      }
     }
   }
   const score = scores ? Object.values(scores).reduce((a, b) => a + b, 0) : undefined;

@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Env } from '../config/env.js';
 import type { OpenAiAdapter } from '../adapters/openai.js';
 import { estimateVisionRub } from '../adapters/pricing.js';
@@ -101,14 +102,42 @@ export function estimateQcVisionRub(env: Env, frames: number, input: string, mod
   return estimateVisionRub(env, QC_INSTRUCTIONS + input + JSON.stringify(QC_SCHEMA), frames, QC_OUTPUT_TOKENS, model);
 }
 
-const clampScores = (s: Partial<QcScores>): QcScores =>
-  Object.fromEntries((Object.keys(SCORE_MAX) as (keyof QcScores)[]).map((k) => [k, Math.max(0, Math.min(SCORE_MAX[k], Math.round(Number(s[k] ?? 0))))])) as unknown as QcScores;
+/** Некорректный или неполный ответ ИИ-редактора. Не считается успешной проверкой; оплаченная стоимость сохраняется. */
+export class VisionResponseError extends Error {
+  constructor(message: string, readonly costRub: number) {
+    super(message);
+    this.name = 'VisionResponseError';
+  }
+}
 
+const IssueZ = z.object({
+  at: z.number().finite().min(0).max(600),
+  category: z.enum(VISION_CATEGORIES),
+  severity: z.enum(['critical', 'major', 'minor']),
+  area: z.enum(['script', 'visual', 'voice', 'edit']),
+  problem: z.string().trim().min(3),
+  fix: z.string().trim().min(1),
+});
+const ScoresZ = z.object(Object.fromEntries((Object.keys(SCORE_MAX) as (keyof QcScores)[]).map((k) => [k, z.number().int().min(0).max(SCORE_MAX[k])])) as Record<keyof QcScores, z.ZodNumber>).strict();
+const VisionZ = z.object({ scores: ScoresZ, issues: z.array(IssueZ).max(60), summary: z.string().trim().min(3) }).strict();
+
+/** Строгий разбор: каждый балл обязателен и в допустимом диапазоне (без молчаливой подстановки 0 или обрезки), замечания полные. */
 export function parseVision(text: string, costRub: number): VisionResult {
-  const j = JSON.parse(text) as { scores: Partial<QcScores>; issues: { at: number; category: string; severity: Severity; area: FixArea; problem: string; fix: string }[]; summary: string };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new VisionResponseError('ответ ИИ-редактора не является JSON', costRub);
+  }
+  const p = VisionZ.safeParse(raw);
+  if (!p.success) {
+    const i = p.error.issues[0];
+    throw new VisionResponseError(`ответ ИИ-редактора неполный или некорректный: ${i?.path.join('.') || 'корень'} — ${i?.message ?? ''}`.slice(0, 220), costRub);
+  }
+  const j = p.data;
   return {
-    scores: clampScores(j.scores),
-    issues: j.issues.map((i) => ({ at: i.at, check: `vision:${i.category}`, area: i.area, severity: i.severity, problem: i.problem, fix: i.fix, method: 'ai-frames' as const })),
+    scores: j.scores as QcScores,
+    issues: j.issues.map((i) => ({ at: i.at, check: `vision:${i.category}`, area: i.area as FixArea, severity: i.severity as Severity, problem: i.problem, fix: i.fix, method: 'ai-frames' as const })),
     summary: j.summary,
     costRub,
   };

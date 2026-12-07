@@ -18,7 +18,7 @@ import { autoReworkPlan } from '../src/qc/rework.js';
 import { qcCaption, qcDetails, summarize } from '../src/qc/summary.js';
 import { technicalCheck } from '../src/qc/technical.js';
 import type { QcCheck, QcIssue } from '../src/qc/types.js';
-import { FakeVisionReviewer } from '../src/qc/vision.js';
+import { FakeVisionReviewer, VisionResponseError, type VisionReviewer } from '../src/qc/vision.js';
 
 /**
  * CF-03.4: автопроверка на НАСТОЯЩИХ MP4, собранных FFmpeg (видео 1080×1920 с движением, «речь» — тон с
@@ -167,6 +167,15 @@ describe('CF-03.4: вердикт, бюджет, кеш', () => {
     expect(again.costRub).toBe(0);
     expect(again.notes.at(-1)).toMatch(/из кеша/);
     expect(vision.calls).toHaveLength(1);
+  }, 180_000);
+
+  it('CF-06.3: некорректный ответ ИИ-редактора не считается успешной проверкой', async () => {
+    const bad: VisionReviewer = { name: 'bad', estimateRub: () => 0, review: async () => { throw new VisionResponseError('ответ неполный', 0.3); } };
+    const r = await run('ok.mp4', { env: aiEnv, vision: bad, recognizer: (a: Activity): Recognizer => new SimulatedRecognizer(ep, a), cacheDir: f('cache-bad') });
+    expect(r.verdict).not.toBe('accept');
+    expect(r.checks.find((c) => c.id === 'vision')).toMatchObject({ status: 'failed', mandatory: true });
+    expect(r.score).toBeUndefined();
+    expect(r.costRub).toBeGreaterThanOrEqual(0.3);
   }, 180_000);
 
   it('критическая техническая ошибка — платный ИИ-анализ не запускается', async () => {
