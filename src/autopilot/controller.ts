@@ -890,7 +890,8 @@ export class AutopilotController {
         });
         const out = await m.generate({ instructions: ANNOTATE_INSTRUCTIONS, input, allowPaid: true, jsonSchema: { name: 'annotations', schema: AnnotateJson as unknown as Record<string, unknown> }, maxOutputTokens: ANNOTATE_MAX_OUT, operation: 'autopilot.annotate', task: 'research' });
         const parsed = JSON.parse(out.text) as { items?: Annotation[] };
-        ann = new Map((parsed.items ?? []).filter((i) => fresh.some((p) => p.id === i.problemId)).map((i) => [i.problemId, i]));
+        // CF-06.1: негодная запись пропускается, остальные сохраняются (оценка по правилам только для пропущенных)
+        ann = new Map((Array.isArray(parsed.items) ? parsed.items : []).filter((i) => i && typeof i.problemId === 'string' && typeof i.category === 'string' && Array.isArray(i.hypotheses) && fresh.some((p) => p.id === i.problemId)).map((i) => [i.problemId, i]));
       } catch (e) {
         if (e instanceof BudgetError) throw e;
         limits.push(e instanceof BudgetCeilingError ? 'анализ тем ИИ остановлен: согласованная сумма исчерпана — оценка по правилам' : `анализ тем ИИ не выполнен (${redact(String((e as Error).message)).slice(0, 80)}) — оценка по правилам`);

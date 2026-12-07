@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseItemsLenient, withLimitHints } from '../generator/sanitize.js';
 import type { Env } from '../config/env.js';
 import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
 import { modelFor } from '../adapters/openaiModels.js';
@@ -265,13 +266,18 @@ export async function runResearch(
     instructions: RESEARCH_INSTRUCTIONS,
     input,
     allowPaid: true,
-    jsonSchema: { name: 'problems', schema: PROBLEMS_JSON_SCHEMA },
+    jsonSchema: { name: 'problems', schema: withLimitHints(PROBLEMS_JSON_SCHEMA, ProblemsZ) },
     maxOutputTokens: d.env.OPENAI_RESEARCH_MAX_OUTPUT_TOKENS,
     operation: 'research.analyze',
     task: 'research',
   });
-  const parsed = ProblemsZ.safeParse(safeJson(out.text));
-  if (!parsed.success) throw new Error(`ответ анализа не соответствует схеме: ${parsed.error.issues[0]?.message ?? ''}`);
+  // CF-06.1: поэлементный разбор — длинная строка обрезается по слову, негодный элемент отбрасывается, остальные сохраняются
+  const rawList = (safeJson(out.text) as { problems?: unknown } | null)?.problems;
+  const lenient = parseItemsLenient(ProblemZ, Array.isArray(rawList) ? rawList.slice(0, 40) : rawList, 'проблема');
+  if (!lenient.items.length) throw new Error(`ответ анализа не соответствует схеме: ${lenient.errors[0] ?? 'нет пригодных проблем'}`);
+  if (lenient.repaired) errors.push(`анализ: исправлено проблем ${lenient.repaired} (длина полей: ${[...new Set(lenient.repairs.map((r) => r.path.replace(/^\[\d+\]\.?/, '')))].join(', ')})`);
+  if (lenient.dropped) errors.push(`анализ: отброшено проблем ${lenient.dropped} (${lenient.errors.slice(0, 2).join('; ')})`);
+  const parsed = { data: { problems: lenient.items } };
   const byUrl = new Map(unique.map((u) => [u.url, u]));
   // «Повестка» проверяется кодом: проверяемый источник, дословная цитата, вывод для сотрудника
   let agendaRejected = 0;

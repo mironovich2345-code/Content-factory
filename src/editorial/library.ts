@@ -1,3 +1,4 @@
+import { clampToSchema, SPOKEN_KEYS } from '../generator/sanitize.js';
 import { BudgetError, OpenAiIncompleteError } from '../core/errors.js';
 import { redact } from '../core/redact.js';
 import { agendaBrief } from './agenda.js';
@@ -160,7 +161,7 @@ export function scriptHash(sb: Storyboard): string {
 
 /** Полная проверка сценария перед производством: схема, сборка эпизода, валидатор движка, описания, обещания. */
 export function validateScript(env: Env, raw: unknown, id: string, v: number, existing: ExistingScript[] = []): { storyboard?: Storyboard; version?: Omit<ScriptVersionE, 'source' | 'createdAt'> ; errors: string[] } {
-  const parsed = StoryboardZ.safeParse(raw);
+  const parsed = StoryboardZ.safeParse(clampToSchema(StoryboardZ, raw, '', [], SPOKEN_KEYS).value);
   if (!parsed.success) return { errors: parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.')}: ${i.message}`) };
   const sb = parsed.data;
   const errors: string[] = [];
@@ -203,7 +204,7 @@ export function validateScript(env: Env, raw: unknown, id: string, v: number, ex
  * площадки производства → проверка качества эпизода → описания → отличие от уже написанных.
  */
 export function validateExpert(env: Env, raw: unknown, id: string, v: number, existing: ExistingScript[] = []): ReturnType<typeof validateScript> & { plan?: ExpertPlan } {
-  const parsed = ExpertPlanZ.safeParse(raw);
+  const parsed = ExpertPlanZ.safeParse(clampToSchema(ExpertPlanZ, raw, '', [], SPOKEN_KEYS).value);
   if (!parsed.success) return { errors: parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.')}: ${i.message}`) };
   const plan = parsed.data;
   const errors: string[] = [];
