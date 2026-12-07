@@ -34,12 +34,12 @@ function json(res: ServerResponse, status: number, body: unknown): void {
   res.end(text);
 }
 
-async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function body(req: IncomingMessage, limit = 8 * 1024): Promise<Record<string, unknown>> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const c of req) {
     size += (c as Buffer).length;
-    if (size > 8 * 1024) throw Object.assign(new Error('body too large'), { status: 413 });
+    if (size > limit) throw Object.assign(new Error('body too large'), { status: 413 });
     chunks.push(c as Buffer);
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
@@ -157,6 +157,20 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
           return json(res, 200, await svc.emergencyStop()), true;
         case 'POST publish-policy': {
           const r = await svc.savePublishPolicy(init.userId, await body(req));
+          return json(res, 'error' in r ? 400 : 200, r), true;
+        }
+        case 'POST scripts/import': {
+          // пакет до 100 сценариев — до 2,5 МБ JSON
+          const b = await body(req, 2_500_000);
+          if (typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'BAD_REQUEST', message: 'Нет текста пакета' }), true;
+          return json(res, 200, await svc.importScripts(b.text, typeof b.fileName === 'string' ? b.fileName.slice(0, 80) : undefined)), true;
+        }
+        case 'GET scripts/preview': {
+          const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? '';
+          return json(res, 200, svc.scriptPreview(id)), true;
+        }
+        case 'POST scripts/action': {
+          const r = (await svc.scriptAction(await body(req, 400_000))) as object;
           return json(res, 'error' in r ? 400 : 200, r), true;
         }
         case 'POST offer':

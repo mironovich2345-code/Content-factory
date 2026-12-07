@@ -229,8 +229,9 @@ export interface KbFile {
   lastFeedbackAt?: string;
 }
 
-export type RunStage = 'research' | 'analyze' | 'reserve' | 'select' | 'scripts' | 'produce' | 'finish';
+export type RunStage = 'intake' | 'research' | 'analyze' | 'reserve' | 'select' | 'scripts' | 'produce' | 'finish';
 export const STAGE_LABEL_RU: Record<RunStage, string> = {
+  intake: 'приём сценариев из очереди',
   research: 'исследование',
   analyze: 'анализ',
   reserve: 'резерв тем',
@@ -305,6 +306,9 @@ export interface AutopilotRun {
   /** CF-06.3: цикл-замена заблокированных роликов родительского цикла (один раунд). */
   replaces?: string;
   replacedBy?: string;
+  /** CF-07: цикл производит из очереди внешних сценариев (id сценариев очереди, взятых в цикл). */
+  source?: 'queue' | 'editorial';
+  queueIds?: string[];
   autoStart?: { basis: 'owner-policy'; policyVersion: number; approvedAt: string; mode: string; startedAt: string };
   /** Последнее изменение состояния цикла (для контроля зависания). */
   heartbeatAt?: string;

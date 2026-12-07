@@ -278,6 +278,14 @@ export const EnvSchema = z.object({
   AUTONOMY_LATE_WINDOW_MIN: num(180),
   /** Цикл без изменений дольше N минут считается зависшим. */
   AUTOPILOT_STALL_MIN: num(240),
+  /**
+   * CF-07: источник контента. queue — производство из очереди внешних сценариев (по умолчанию): поиск тем, Tavily,
+   * Trendsee, исследования, генерация тем и сценариев, пополнение резерва и редакционные расписания не запускаются.
+   * editorial — прежняя самостоятельная редакция (дополнительный выключенный режим).
+   */
+  CONTENT_SOURCE: z.enum(['queue', 'editorial']).default('queue'),
+  /** CF-07: минимальная оценка GPT-контроля (из 100) для допуска ролика; более строгие критерии QC сохраняются. */
+  QC_MIN_SCORE_FLOOR: num(88),
   GENNADY_LOOK: z.enum(['classic', 'chibi', 'expressive', 'caricature']).default('chibi'),
   EDITORIAL_AGENDA_SHARE: z.coerce.number().min(0).max(1).default(0.25),
   LIBRARY_TARGET: num(28),

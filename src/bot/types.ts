@@ -236,6 +236,8 @@ export interface BotState {
   autoPublishPolicy?: import('../publish/autoPolicy.js').AutoPublishPolicy;
   /** CF-06.7: события воронки (переходы, заявки, оплаты) от подключённых источников. */
   funnel?: import('../funnel/types.js').FunnelState;
+  /** CF-07: постоянная очередь внешних сценариев — основной источник производства. */
+  scriptQueue?: import('../queue/types.js').ScriptQueueState;
 }
 
 export interface ProjectAutopilot {

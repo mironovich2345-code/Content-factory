@@ -41,7 +41,8 @@ export interface TgMessage {
   text?: string;
   date: number;
   video?: { file_id: string };
-  document?: { file_id: string };
+  document?: { file_id: string; file_name?: string; file_size?: number };
+  caption?: string;
 }
 export interface TgCallbackQuery {
   id: string;
@@ -65,6 +66,8 @@ export interface FileUpload {
 export interface TgTransport {
   call<T>(method: string, params: Record<string, unknown>, opts?: { timeoutMs?: number }): Promise<T>;
   upload(req: FileUpload): Promise<TgMessage>;
+  /** CF-07: скачать файл, присланный боту (getFile + загрузка). Не больше maxBytes. */
+  download?(fileId: string, maxBytes: number): Promise<Buffer>;
 }
 
 /** Реальный транспорт: HTTPS к api.telegram.org. Токен маскируется во всех ошибках. */
@@ -95,6 +98,17 @@ export class HttpTelegramTransport implements TgTransport {
     });
     if (!res.data.ok) throw new Error(redact(`telegram.${method}: ${res.data.description ?? 'ok=false'}`));
     return res.data.result;
+  }
+
+  async download(fileId: string, maxBytes: number): Promise<Buffer> {
+    const info = await this.call<{ file_path?: string; file_size?: number }>('getFile', { file_id: fileId });
+    if (!info.file_path) throw new Error('telegram.getFile: нет file_path');
+    if ((info.file_size ?? 0) > maxBytes) throw new Error(`файл больше ${Math.round(maxBytes / 1024 / 1024)} МБ`);
+    const r = await fetch(`${this.apiBase}/file/bot${this.env.TELEGRAM_BOT_TOKEN}/${info.file_path}`, { signal: AbortSignal.timeout(this.env.HTTP_TIMEOUT_MS) });
+    if (!r.ok) throw new Error(redact(`telegram.download: HTTP ${r.status}`));
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > maxBytes) throw new Error(`файл больше ${Math.round(maxBytes / 1024 / 1024)} МБ`);
+    return buf;
   }
 
   /**

@@ -47,15 +47,16 @@ export interface QcInput {
   now?: () => Date;
 }
 
-export function cacheKey(sha256: string, models: { vision?: string; asr?: string }): string {
-  return createHash('sha256').update(JSON.stringify({ v: QC_CRITERIA_VERSION, sha256, models })).digest('hex').slice(0, 24);
+export function cacheKey(sha256: string, models: { vision?: string; asr?: string }, floor = 85): string {
+  return createHash('sha256').update(JSON.stringify({ v: QC_CRITERIA_VERSION, sha256, models, ...(floor > 85 ? { floor } : {}) })).digest('hex').slice(0, 24);
 }
 
-export function verdictOf(checks: QcCheck[], issues: QcIssue[], score: number | undefined): Verdict {
+/** minAccept — минимальная оценка допуска (CF-07: порог GPT-контроля QC_MIN_SCORE_FLOOR = 88; ниже 85 не бывает). */
+export function verdictOf(checks: QcCheck[], issues: QcIssue[], score: number | undefined, minAccept = 85): Verdict {
   if (issues.some((i) => i.severity === 'critical')) return 'blocked';
   if (checks.some((c) => c.mandatory && (c.status === 'not_run' || c.status === 'skipped')) || score === undefined) return 'incomplete';
   if (score < 70) return 'reject';
-  if (score < 85 || checks.some((c) => c.mandatory && c.status === 'failed') || issues.some((i) => i.severity === 'major')) return 'rework';
+  if (score < Math.max(85, minAccept) || checks.some((c) => c.mandatory && c.status === 'failed') || issues.some((i) => i.severity === 'major')) return 'rework';
   return 'accept';
 }
 
@@ -78,7 +79,7 @@ export async function runQc(q: QcInput): Promise<QcReport> {
   const recName = typeof q.recognizer === 'function' ? 'simulated-asr' : q.recognizer?.name;
   const models = { ...(visionOn ? { vision: q.vision!.name } : {}), ...(asrOn ? { asr: recName } : {}) };
   mkdirSync(q.cacheDir, { recursive: true });
-  const cached = path.join(q.cacheDir, `${cacheKey(q.sha256, models)}-${createHash('sha256').update(JSON.stringify([q.visualLayout ?? null, env.QC_FRAMES_MAX])).digest('hex').slice(0, 12)}.json`);
+  const cached = path.join(q.cacheDir, `${cacheKey(q.sha256, models, env.QC_MIN_SCORE_FLOOR)}-${createHash('sha256').update(JSON.stringify([q.visualLayout ?? null, env.QC_FRAMES_MAX])).digest('hex').slice(0, 12)}.json`);
   const complete = (r: QcReport) => r.verdict !== 'incomplete' && !r.checks.some((c) => c.mandatory && (c.status === 'not_run' || c.status === 'skipped'));
   if (existsSync(cached)) {
     const r = JSON.parse(readFileSync(cached, 'utf8')) as QcReport;
@@ -190,7 +191,7 @@ export async function runQc(q: QcInput): Promise<QcReport> {
     }
   }
   const score = scores ? Object.values(scores).reduce((a, b) => a + b, 0) : undefined;
-  const verdict = verdictOf(checks, issues, score);
+  const verdict = verdictOf(checks, issues, score, q.env.QC_MIN_SCORE_FLOOR);
   if (!transcript) notes.push('Распознавание речи не выполнялось — речь проверена инструментально (где звучит голос), без сверки слов.');
   const report: QcReport = {
     version: QC_CRITERIA_VERSION,

@@ -1,3 +1,5 @@
+import type { ScriptQueue } from '../queue/queue.js';
+import { QUEUE_STATUS_LABEL } from '../queue/types.js';
 import { reviewState, reviewStatus, videoReviewBlock } from '../qc/gate.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { AutopilotController } from '../autopilot/controller.js';
@@ -32,6 +34,8 @@ export interface MiniAppDeps {
   publish?: PublishDesk;
   /** CF-06.7: воронка. */
   funnel?: FunnelService;
+  /** CF-07: очередь внешних сценариев. */
+  queue?: ScriptQueue;
   now?: () => Date;
 }
 
@@ -79,6 +83,7 @@ export class MiniAppService {
         ? { id: run.id, token: run.token, status: run.status, stage: run.stage, statusLine: ap.statusLine(run, st), count: run.count, ready: items.filter((i) => i.state === 'ready').length, blocked: items.filter((i) => i.state === 'blocked' || i.state === 'failed').length, items: items.map((i) => ({ title: i.title, state: i.state })), spentRub: round2(ap.runSpent(st, run)), ceilingRub: run.budget.totalRub, expectedRub: run.budget.expectedRub ?? run.budget.totalRub, limitations: run.limitations.slice(-4), active: ['running', 'interrupted', 'waiting_budget'].includes(run.status) }
         : undefined,
       videosPerRun: ap.videosPerRun(),
+      scripts: this.scriptsHome(),
       autonomy: this.autonomyView(),
       spend: { todayRub: round2(sp.today), monthRub: round2(sp.month), dailyLimitRub: this.d.env.BUDGET_DAILY_RUB, monthlyLimitRub: this.d.env.BUDGET_MONTHLY_RUB, perOperationLimitRub: this.d.env.BUDGET_PER_OPERATION_RUB },
       totals: { ready: videos.filter((p) => !p.autopilot!.blocked && !videoReviewBlock(p.video)).length, published: pubs.filter((p) => p.status === 'published').length },
@@ -86,11 +91,104 @@ export class MiniAppService {
     };
   }
 
+  // ---- CF-07: очередь сценариев
+
+  private get sq(): ScriptQueue {
+    if (!this.d.queue) throw Object.assign(new Error('очередь сценариев не подключена'), { status: 503 });
+    return this.d.queue;
+  }
+
+  scriptsHome() {
+    const q = this.d.queue;
+    if (!q) return undefined;
+    const c = q.counts();
+    const perDay = this.d.autopilot.videosPerRun();
+    const st = this.d.store.snapshot();
+    const run = this.d.autopilot.currentRun(st);
+    const produced = Object.values(st.projects).filter((p) => p.autopilot && p.video && !p.demo).length;
+    const batch = run?.count ?? 0;
+    const done = run ? Object.values(run.items).filter((i) => i.state === 'ready').length : 0;
+    return {
+      mode: this.d.env.CONTENT_SOURCE,
+      inQueue: c.ready_to_produce + c.imported,
+      inProduction: c.producing + c.checking + c.reworking,
+      blocked: c.blocked,
+      done: c.done,
+      published: c.published,
+      daysOfContent: q.daysOfContent(perDay),
+      perDay,
+      produced,
+      progress: run ? { done, total: batch, percent: batch ? Math.round((done / batch) * 100) : 0 } : undefined,
+      next: this.nextRun(),
+      counts: c,
+    };
+  }
+
+  scriptsContent() {
+    const q = this.d.queue;
+    if (!q) return undefined;
+    const list = q.list().map((i) => ({
+      id: i.id,
+      title: i.title,
+      format: i.format,
+      status: i.view,
+      statusLabel: QUEUE_STATUS_LABEL[i.view],
+      removed: i.removed,
+      words: i.words,
+      durationSec: i.durationSec,
+      order: i.order,
+      batchId: i.batchId,
+      importedAt: i.importedAt,
+      projectId: i.projectId,
+      qc: i.qc,
+      blockedReason: i.blockedReason,
+      repairs: i.repairs.length,
+      warnings: i.warnings.length,
+      history: i.history.slice(-8),
+    }));
+    const st = this.d.store.snapshot();
+    return {
+      items: list,
+      counts: q.counts(),
+      rejections: (st.scriptQueue?.rejections ?? []).slice(-30).reverse(),
+      batches: Object.values(st.scriptQueue?.batches ?? {}).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10),
+    };
+  }
+
+  scriptPreview(id: string) {
+    return this.sq.preview(id) ?? { error: 'Сценарий не найден' };
+  }
+  importScripts(raw: string, fileName?: string) {
+    return this.sq.importRaw(raw, 'miniapp', fileName);
+  }
+  async scriptAction(b: Record<string, unknown>): Promise<unknown> {
+    const id = typeof b.id === 'string' ? b.id : '';
+    switch (b.op) {
+      case 'up':
+      case 'down':
+      case 'top':
+        return this.sq.move(id, b.op);
+      case 'remove':
+        return this.sq.setRemoved(id, true);
+      case 'restore':
+        return this.sq.setRemoved(id, false);
+      case 'unblock':
+        return this.sq.unblock(id);
+      case 'title':
+        return this.sq.setTitle(id, String(b.title ?? ''));
+      case 'replace':
+        return this.sq.replace(id, b.script);
+      default:
+        return { error: 'Неизвестное действие' };
+    }
+  }
+
   // ---- запуск: два шага — смета и подтверждение; платное только после confirm
 
   async offer() {
     const o = await this.d.autopilot.createOffer();
     if (o.kind === 'active') return { kind: 'active' as const, status: o.status };
+    if (o.kind === 'empty') return { kind: 'empty' as const, message: o.message };
     if (o.kind === 'unknown') return { kind: 'unknown' as const, unknown: o.unknown };
     if (o.kind === 'blocked') return { kind: 'blocked' as const, reason: o.block, expectedRub: o.forecast.budget.expectedRub, ceilingRub: o.forecast.budget.totalRub };
     const b = o.forecast.budget;
@@ -135,6 +233,7 @@ export class MiniAppService {
     const rs = reserveStats(kb);
     return {
       videos,
+      scripts: this.scriptsContent(),
       queue: this.queue(),
       reserve: { ...rs, byPillar: Object.entries(rs.byPillar).map(([k, n]) => ({ pillar: PILLAR_LABEL[k as keyof typeof PILLAR_LABEL], unused: n })) },
       history: (kb.reserveHistory ?? []).slice(-30).reverse().map((h) => ({ at: h.at, event: h.event, title: kb.topics[h.topicId]?.title ?? h.note ?? h.topicId, angle: h.angle })),

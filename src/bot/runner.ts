@@ -5,6 +5,7 @@ import type { Platform } from '../core/publishing.js';
 import { AutopilotController } from '../autopilot/controller.js';
 import { KnowledgeBase } from '../autopilot/kb.js';
 import { TrendseeClient } from '../autopilot/trendsee.js';
+import { ScriptQueue } from '../queue/queue.js';
 import { qcProviders } from '../qc/providers.js';
 import type { Env } from '../config/env.js';
 import { isValidBotTokenFormat } from '../adapters/telegram.js';
@@ -114,7 +115,10 @@ export async function startBot(
   const autopilotRef: { current?: AutopilotController } = {};
   const editorial = await makeEditorial(env, { store, messenger, ledger, ownerChatId, scheduleSuppressed: () => !!autopilotRef.current?.autonomyEnabled(), log: (l) => log(`[editorial] ${l}`), onRenderQueued: () => void worker.wake() }, opts.editorialAdapters);
   const publish = new PublishDesk({ env, store, messenger, ownerChatId, publishers: makePublishers(env, ledger, log), log: (l) => log(`[publish] ${l}`) });
-  const appDeps = { env, store, messenger, ledger, editorial, publish, log: (l: string) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() };
+  // CF-07: постоянная очередь внешних сценариев — основной источник производства
+  const queue = new ScriptQueue({ env, store });
+  const queueMode = env.CONTENT_SOURCE === 'queue';
+  const appDeps = { env, store, messenger, ledger, editorial, publish, queue, log: (l: string) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() };
   const app = new BotApp(appDeps);
   // Очередь доставки отдельно от очереди производства: Telegram не задерживает рендер
   const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId, log: (l) => log(`[delivery] ${l}`) });
@@ -131,7 +135,7 @@ export async function startBot(
     speechkit,
     // платные части автопроверки — только по настройкам (по умолчанию выключены); каждый вызов через BudgetGuard
     qc: qcProviders(env, new OpenAiAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger))),
-    onProjectRendered: (pid) => void editorial.onProjectRendered(pid).catch(() => {}),
+    onProjectRendered: (pid) => void (queueMode ? Promise.resolve() : editorial.onProjectRendered(pid)).catch(() => {}),
     render: opts.render ?? remotionRender(env),
     ownerChatId,
     log: (l) => log(`[render] ${l}`),
@@ -150,10 +154,12 @@ export async function startBot(
     ledger,
     kb: apKb,
     ownerChatId,
-    search: opts.editorialAdapters?.search ?? ((o) => apTavily.search(o)),
+    // CF-07: в режиме очереди Tavily и Trendsee не подключаются; OpenAI нужен только для адаптации текста и QC
+    ...(queueMode ? {} : { search: opts.editorialAdapters?.search ?? ((o: Parameters<typeof apTavily.search>[0]) => apTavily.search(o)) }),
     generate: opts.editorialAdapters?.generate ?? ((o) => apOpenai.generate(o)),
+    queue,
     speechkit: new SpeechKitAdapter(env, ledger, apGuard, opts.ttsTransport),
-    trendsee: new TrendseeClient(env),
+    ...(queueMode ? {} : { trendsee: new TrendseeClient(env) }),
     onRenderQueued: () => void worker.wake(),
     deliver: (id) => delivery.enqueue(id, 'auto'),
     log: (l) => log(`[autopilot] ${l}`),
@@ -199,8 +205,9 @@ export async function startBot(
   const apRec = await autopilot.recover();
   if (apRec.interrupted.length || apRec.resumed.length) log(`[autopilot] восстановление: ждут кнопки ${apRec.interrupted.join(', ') || '—'}, продолжены ${apRec.resumed.join(', ') || '—'}`);
   const autopilotTick = setInterval(() => void autopilot.tick().catch((e: unknown) => log(`[autopilot] ${redact((e as Error).message)}`)), 30_000);
-  const editorialTick = setInterval(() => void editorial.tick().catch((e: unknown) => log(`[editorial] ${redact((e as Error).message)}`)), 30_000);
-  void editorial.tick().catch(() => {});
+  // CF-07: в режиме очереди редакционные расписания, уведомления и исследования не запускаются (модуль остаётся в коде)
+  const editorialTick = queueMode ? undefined : setInterval(() => void editorial.tick().catch((e: unknown) => log(`[editorial] ${redact((e as Error).message)}`)), 30_000);
+  if (!queueMode) void editorial.tick().catch(() => {});
 
   let stopped = false;
   const loop = (async () => {
@@ -235,13 +242,13 @@ export async function startBot(
     store,
     worker,
     funnel,
-    miniApp: new MiniAppService({ env, store, ledger, kb, autopilot, publish, funnel }),
+    miniApp: new MiniAppService({ env, store, ledger, kb, autopilot, publish, funnel, queue }),
     async stop() {
       stopped = true;
       clearInterval(redeliver);
       clearInterval(deliveryTick);
       delivery.stop();
-      clearInterval(editorialTick);
+      if (editorialTick) clearInterval(editorialTick);
       clearInterval(publishTick);
       clearInterval(autopilotTick);
       worker.stop();

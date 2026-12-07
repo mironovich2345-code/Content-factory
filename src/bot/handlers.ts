@@ -27,6 +27,9 @@ import { DELIVERY_LABEL, latestDelivery } from './delivery.js';
 import { qcCaption, qcDetails, type QcSummary } from '../qc/summary.js';
 import type { PublishDesk } from '../publish/queue.js';
 import type { AutopilotController } from '../autopilot/controller.js';
+import type { ScriptQueue } from '../queue/queue.js';
+import { MAX_IMPORT_BYTES } from '../queue/queue.js';
+import { formatImportReport } from '../queue/report.js';
 import type { QcReport } from '../qc/types.js';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -86,6 +89,8 @@ export interface BotDeps {
   publish?: PublishDesk;
   /** CF-05: автопилот контент-завода. */
   autopilot?: AutopilotController;
+  /** CF-07: постоянная очередь сценариев. */
+  queue?: ScriptQueue;
   log?: (line: string) => void;
   now?: () => Date;
 }
@@ -139,6 +144,10 @@ export class BotApp {
     }
     const chat = m.chat.id;
     const text = (m.text ?? '').trim();
+    if (m.document) {
+      await this.importDocument(chat, m);
+      return;
+    }
     if (!text) return;
 
     if (text === '/start' || text === '/menu') {
@@ -158,6 +167,10 @@ export class BotApp {
     }
     if (text === '/look') {
       await this.sendLooks(chat);
+      return;
+    }
+    if (text === '/queue') {
+      await this.d.messenger.send(chat, this.queueSummary(), this.menu());
       return;
     }
     if (text === '/cancel') {
@@ -188,6 +201,51 @@ export class BotApp {
       return;
     }
     await this.d.messenger.send(chat, 'Выберите действие в меню ниже.', this.menu());
+  }
+
+  /** CF-07: JSON-файл (или .txt) со сценариями, присланный боту. */
+  private async importDocument(chat: number, m: TgMessage): Promise<void> {
+    const q = this.d.queue;
+    const doc = m.document!;
+    if (!q) {
+      await this.d.messenger.send(chat, 'Очередь сценариев не подключена.', this.menu());
+      return;
+    }
+    const name = doc.file_name ?? 'file';
+    if (!/\.(json|txt|md)$/i.test(name)) {
+      await this.d.messenger.send(chat, `Файл «${name}» не принят: нужен JSON-пакет (.json) или текст сценария (.txt).`, this.menu());
+      return;
+    }
+    const tr = this.d.messenger.transport;
+    if (!tr.download) {
+      await this.d.messenger.send(chat, 'Приём файлов недоступен в этом режиме.', this.menu());
+      return;
+    }
+    let raw: string;
+    try {
+      raw = (await tr.download(doc.file_id, MAX_IMPORT_BYTES)).toString('utf8');
+    } catch (e) {
+      await this.d.messenger.send(chat, `Не удалось получить файл: ${(e as Error).message}`, this.menu());
+      return;
+    }
+    const rep = await q.importRaw(raw, 'telegram', name);
+    await this.d.messenger.send(chat, formatImportReport(rep, q.readyCount()), this.menu());
+  }
+
+  private queueSummary(): string {
+    const q = this.d.queue;
+    if (!q) return 'Очередь сценариев не подключена.';
+    const c = q.counts();
+    const perDay = this.env.AUTOPILOT_VIDEOS || 4;
+    return [
+      '📚 Очередь сценариев',
+      `Готовы к производству: ${c.ready_to_produce}`,
+      `В производстве: ${c.producing + c.checking + c.reworking}`,
+      `Готовы: ${c.done} · опубликованы: ${c.published}`,
+      `Заблокированы: ${c.blocked}`,
+      `Запаса на ${q.daysOfContent(perDay)} дн. (по ${perDay} в день).`,
+      'Пришлите JSON-файл с пакетом сценариев, чтобы пополнить очередь.',
+    ].join('\n');
   }
 
   private async acceptFeedback(chat: number, text: string): Promise<void> {
