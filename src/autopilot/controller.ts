@@ -26,6 +26,8 @@ import { emptyEditorial, type EditorialState, type LibraryScript, type Problem }
 import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
 import { qcForecast, qcProductionBlock } from '../qc/providers.js';
 import type { QcReport } from '../qc/types.js';
+import { MAX_REWORK_ATTEMPTS, planRework, type ReworkDecision } from './reworkPlan.js';
+import { simplifyScenes } from '../qc/visualLayout.js';
 import { episodeDurationSec, type EpisodeT } from '../video/engine/schema.js';
 import { analyzeCompetitors, classifyHook, factsDigest, guardHypotheses } from './analyzer.js';
 import { composeAllCaptions, platformCta } from './cta.js';
@@ -1451,8 +1453,12 @@ export class AutopilotController {
     const blocked = videoReviewBlock(p.video);
     const major = (rep?.issues ?? []).filter((i) => i.severity === 'major');
     const needsFix = verdict === 'blocked' || verdict === 'reject' || (verdict === 'rework' && major.length > 0);
-    const fixable = !(rep?.issues ?? []).some((i) => (i.severity === 'critical' || i.severity === 'major') && i.area === 'script');
-    if (needsFix && this.env.AUTOPILOT_AUTO_REWORK && it.reworks < 1 && fixable && (await this.rework(r, it, p))) return;
+    // CF-06.3: решение о доработке — только проблемный компонент, до MAX_REWORK_ATTEMPTS попыток, без повторов одного и того же
+    const decision = needsFix && rep && p.versions[0]?.episode
+      ? planRework({ report: rep, episode: p.versions[0].episode, attempts: it.reworks, history: p.autopilot?.reworkHistory ?? [], sha: p.video!.sha256, prevShas: (p.autopilot?.prevVideos ?? []).map((v) => v.sha256) })
+      : undefined;
+    if (needsFix && this.env.AUTOPILOT_AUTO_REWORK && decision && decision.kind !== 'block' && it.reworks < MAX_REWORK_ATTEMPTS && (await this.rework(r, it, p, decision))) return;
+    if (needsFix && decision?.replace) await this.markItem(r.id, p.id, { needsReplacement: true });
     if (blocked) {
       const reason = blocked.slice(0, 160);
       await this.d.store.tx((s) => {
@@ -1467,7 +1473,7 @@ export class AutopilotController {
   }
 
   /** Автодоработка (максимум одна на ролик): новая сборка той же версии; озвучка из кеша бесплатна. */
-  private async rework(r: AutopilotRun, it: RunItem, p: Project): Promise<boolean> {
+  private async rework(r: AutopilotRun, it: RunItem, p: Project, decision: ReworkDecision): Promise<boolean> {
     const f = (() => {
       const v = voicingForecast(this.env, p.versions[0]!.episode, this.d.speechkit!);
       return Math.ceil((v.rub + qcForecast(this.env, 60).rub) * 100 - 1e-9) / 100;
@@ -1485,6 +1491,8 @@ export class AutopilotController {
       if (ap(s).runs[r.id]!.status !== 'running' || !x?.autopilot || x.status !== 'rendered') return false;
       x.autopilot.prevVideos = [...(x.autopilot.prevVideos ?? []), { file: prevFile, sha256: x.video!.sha256, verdict: x.video!.qc?.verdict }];
       x.autopilot.reworks += 1;
+      x.autopilot.reworkHistory = [...(x.autopilot.reworkHistory ?? []), decision.fingerprint];
+      if (decision.kind === 'visual' && x.versions[0]?.episode) x.versions[0].episode = simplifyScenes(x.versions[0].episode, decision.sceneIds);
       this.d.store.transition(x, 'script_approved', `автодоработка ${r.id}: вердикт ${x.video!.qc?.verdict}`);
       for (const j of Object.values(s.jobs)) if (j.projectId === x.id && j.kind === 'render' && j.params?.autopilotRun === r.id && j.status === 'done') j.status = 'cancelled';
       const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: 1, scriptHash: x.approvedHash!, paid: f > 0, ...(f > 0 ? { approvedBudgetRub: f } : {}) });
@@ -1494,7 +1502,7 @@ export class AutopilotController {
       return true;
     });
     if (!ok) return false;
-    await this.markItem(r.id, p.id, { state: 'rendering', reworks: it.reworks + 1, note: 'автодоработка' });
+    await this.markItem(r.id, p.id, { state: 'rendering', reworks: it.reworks + 1, note: `автодоработка: ${decision.reason}` });
     this.d.onRenderQueued?.();
     return true;
   }

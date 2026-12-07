@@ -248,6 +248,8 @@ export interface ProjectAutopilot {
   released?: boolean;
   /** Предыдущие версии видео (сохраняются при автодоработке). */
   prevVideos?: { file: string; sha256: string; verdict?: string }[];
+  /** CF-06.3: отпечатки уже применённых исправлений — одно и то же дважды не повторяется. */
+  reworkHistory?: string[];
 }
 
 export interface ProductionBatch {
