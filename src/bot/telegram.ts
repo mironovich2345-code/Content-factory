@@ -41,7 +41,8 @@ export interface TgMessage {
   text?: string;
   date: number;
   video?: { file_id: string };
-  document?: { file_id: string };
+  document?: { file_id: string; file_name?: string; file_size?: number };
+  caption?: string;
 }
 export interface TgCallbackQuery {
   id: string;
@@ -65,6 +66,8 @@ export interface FileUpload {
 export interface TgTransport {
   call<T>(method: string, params: Record<string, unknown>, opts?: { timeoutMs?: number }): Promise<T>;
   upload(req: FileUpload): Promise<TgMessage>;
+  /** CF-07: скачать файл, присланный боту (getFile + загрузка). Не больше maxBytes. */
+  download?(fileId: string, maxBytes: number): Promise<Buffer>;
 }
 
 /** Реальный транспорт: HTTPS к api.telegram.org. Токен маскируется во всех ошибках. */
@@ -95,6 +98,17 @@ export class HttpTelegramTransport implements TgTransport {
     });
     if (!res.data.ok) throw new Error(redact(`telegram.${method}: ${res.data.description ?? 'ok=false'}`));
     return res.data.result;
+  }
+
+  async download(fileId: string, maxBytes: number): Promise<Buffer> {
+    const info = await this.call<{ file_path?: string; file_size?: number }>('getFile', { file_id: fileId });
+    if (!info.file_path) throw new Error('telegram.getFile: нет file_path');
+    if ((info.file_size ?? 0) > maxBytes) throw new Error(`файл больше ${Math.round(maxBytes / 1024 / 1024)} МБ`);
+    const r = await fetch(`${this.apiBase}/file/bot${this.env.TELEGRAM_BOT_TOKEN}/${info.file_path}`, { signal: AbortSignal.timeout(this.env.HTTP_TIMEOUT_MS) });
+    if (!r.ok) throw new Error(redact(`telegram.download: HTTP ${r.status}`));
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > maxBytes) throw new Error(`файл больше ${Math.round(maxBytes / 1024 / 1024)} МБ`);
+    return buf;
   }
 
   /**
@@ -140,7 +154,9 @@ export class HttpTelegramTransport implements TgTransport {
       const err = e as Error & { cause?: { code?: string; message?: string } };
       const code = err.cause?.code ?? (err.name === 'AbortError' ? 'ABORT_TIMEOUT' : undefined);
       // соединение не установлено — запрос до Telegram не дошёл
-      if (code && /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|CERT_|ERR_TLS)/.test(code)) {
+      // ETIMEDOUT на этапе connect — соединение не установлено (CF-07.3: /getvideo падал с ETIMEDOUT без понятной причины)
+      const connectTimeout = code === 'ETIMEDOUT' && (err.cause as { syscall?: string } | undefined)?.syscall === 'connect';
+      if (connectTimeout || (code && /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|CERT_|ERR_TLS)/.test(code))) {
         return fail('definite', `соединение не установлено (${code})`, { code });
       }
       const why = err.name === 'AbortError' ? `тайм-аут ${Math.round(timeoutMs / 1000)} с (AbortError)` : `${err.message}${code ? ` (${code})` : ''}`;
@@ -321,6 +337,13 @@ export class Messenger {
         ...(upload.markup ? { reply_markup: upload.markup } : {}),
       },
     });
+  }
+
+  /** CF-07.3: повторная отправка уже загруженного в Telegram файла по file_id — без повторной загрузки. */
+  async sendByFileId(chatId: number, o: { method: 'sendVideo' | 'sendDocument'; fileId: string; caption: string; markup?: ReplyMarkup }): Promise<TgMessage> {
+    this.assertAllowed(chatId);
+    const field = o.method === 'sendVideo' ? 'video' : 'document';
+    return this.transport.call<TgMessage>(o.method, { chat_id: String(chatId), [field]: o.fileId, caption: o.caption, parse_mode: 'HTML', ...(o.markup ? { reply_markup: o.markup } : {}) });
   }
 
   /** Ответ на нажатие кнопки (всплывающая подсказка). Не является сообщением в чат. */

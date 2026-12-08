@@ -1,0 +1,726 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "cf-script-package-1"
+    },
+    "scripts": {
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "const": "text"
+              },
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string",
+                "description": "Название ролика"
+              },
+              "text": {
+                "type": "string",
+                "description": "Обычный текст сценария: то, что должен сказать Геннадий (без призыва). Смысл и слова сохраняются; движок только разбивает на фрагменты и подбирает графику"
+              },
+              "descriptions": {
+                "type": "object",
+                "properties": {
+                  "youtube": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "description": "Заголовок публикации"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Описание по теме, полезный вывод"
+                      },
+                      "takeaway": {
+                        "type": "string"
+                      },
+                      "hashtags": {
+                        "description": "3–5 хештегов вида #офис",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "description"
+                    ]
+                  },
+                  "instagram": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "description": "Заголовок публикации"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Описание по теме, полезный вывод"
+                      },
+                      "takeaway": {
+                        "type": "string"
+                      },
+                      "hashtags": {
+                        "description": "3–5 хештегов вида #офис",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "description"
+                    ]
+                  }
+                },
+                "required": [
+                  "youtube",
+                  "instagram"
+                ]
+              }
+            },
+            "required": [
+              "format",
+              "title",
+              "text"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "format": {
+                "description": "storyboard — готовая раскадровка (по умолчанию)",
+                "type": "string",
+                "const": "storyboard"
+              },
+              "id": {
+                "description": "Ваш внешний идентификатор (для защиты от повторов и ссылок)",
+                "type": "string"
+              },
+              "title": {
+                "type": "string",
+                "description": "Название ролика, 3–80 символов"
+              },
+              "topic": {
+                "description": "Тема в одном предложении",
+                "type": "string"
+              },
+              "takeaway": {
+                "description": "Главный вывод для зрителя",
+                "type": "string"
+              },
+              "triggers": {
+                "description": "Рабочие триггеры аудитории (1–5)",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "facts": {
+                "description": "Цифры и утверждения: illustrative — условный пример, sourced — только с реальной ссылкой source",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "claim": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "illustrative",
+                        "sourced"
+                      ]
+                    },
+                    "source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "claim",
+                    "kind"
+                  ]
+                }
+              },
+              "segments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "role": {
+                      "description": "Роль фрагмента: hook (хук), problem, cause, practice, conclusion, joke. Если не указана, движок назначит по порядку",
+                      "type": "string",
+                      "enum": [
+                        "hook",
+                        "problem",
+                        "cause",
+                        "practice",
+                        "conclusion",
+                        "joke"
+                      ]
+                    },
+                    "mode": {
+                      "description": "Режим: presenter (Геннадий и графика), infographic, demonstration (интерфейс ИИ), instruction (шаги), story (сценка), typography (крупная мысль). В ролике нужно не меньше 4 разных; если мало — движок разнообразит сам",
+                      "type": "string",
+                      "enum": [
+                        "presenter",
+                        "infographic",
+                        "demonstration",
+                        "instruction",
+                        "story",
+                        "typography"
+                      ]
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "ТЕКСТ ОЗВУЧКИ фрагмента: его произнесёт Василий дословно. Движок его не меняет; 20–260 символов, длиннее — будет разбит по предложениям"
+                    },
+                    "scene": {
+                      "description": "Описание сцены словами (для владельца и предпросмотра; движок не читает)",
+                      "type": "string"
+                    },
+                    "action": {
+                      "description": "Что делают персонажи (для владельца и предпросмотра); эмоцию задавайте полем visual.emotion",
+                      "type": "string"
+                    },
+                    "accents": {
+                      "description": "Слова из text, подсвечиваемые в субтитрах (до 4)",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "pauseBefore": {
+                      "description": "Пауза перед фрагментом, секунды",
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1.5
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "visual": {
+                      "description": "Экранный текст и графика",
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "description": "Тип графики; по умолчанию выбирается по режиму: headline, icons, flow (причина → следствие), bars, beforeAfter, bigNumber, timer, steps, checklist, aiChat, card, scene",
+                          "type": "string",
+                          "enum": [
+                            "headline",
+                            "icons",
+                            "flow",
+                            "bars",
+                            "beforeAfter",
+                            "bigNumber",
+                            "timer",
+                            "steps",
+                            "checklist",
+                            "aiChat",
+                            "card",
+                            "scene"
+                          ]
+                        },
+                        "headline": {
+                          "description": "Крупный заголовок графики, до 40 символов",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "items": {
+                          "description": "Элементы графики, до 6 штук",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "description": "Короткая подпись элемента (до 90 символов), например шаг или причина",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "label": {
+                                "description": "Метка до 30 символов: у aiChat «Ты» (запрос) или «ИИ» (ответ), у столбцов — подпись",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "icon": {
+                                "description": "Иконка из списка",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "money",
+                                      "doc",
+                                      "time",
+                                      "task",
+                                      "chart",
+                                      "ai",
+                                      "boss",
+                                      "check",
+                                      "cross",
+                                      "up",
+                                      "down",
+                                      "question",
+                                      "mail",
+                                      "bell",
+                                      "bookmark",
+                                      "comment"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "value": {
+                                "description": "Число для столбцов (bars)",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "cue": {
+                                "description": "Слова из text этого фрагмента, на которых элемент появляется. Можно не указывать — движок разложит элементы по речи сам",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "accent": {
+                                "description": "Выделить элемент красным",
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "number": {
+                          "description": "Для bigNumber и timer: счётчик от from до to",
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "number"
+                                },
+                                "to": {
+                                  "type": "number"
+                                },
+                                "prefix": {
+                                  "type": "string"
+                                },
+                                "suffix": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "to"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "location": {
+                          "description": "Для mode=story: место действия",
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "cabinet",
+                                "openOffice",
+                                "meetingRoom",
+                                "salesDept",
+                                "bossOffice",
+                                "homeOffice"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cast": {
+                          "description": "Для mode=story: второй персонаж (не больше одного)",
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "boss",
+                              "employee",
+                              "sales",
+                              "client",
+                              "ai"
+                            ]
+                          }
+                        },
+                        "emotion": {
+                          "description": "Эмоция Геннадия во фрагменте",
+                          "type": "string",
+                          "enum": [
+                            "neutral",
+                            "confident",
+                            "tired",
+                            "sarcastic",
+                            "pleased",
+                            "thoughtful",
+                            "surprised",
+                            "annoyed",
+                            "despair",
+                            "suspicious",
+                            "embarrassed"
+                          ]
+                        }
+                      }
+                    },
+                    "gag": {
+                      "description": "Не больше одной гиперболы на фрагмент; в ролике их 2–4",
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "giantDrop",
+                                "giantStack",
+                                "giantClock",
+                                "inflateHead",
+                                "shrink",
+                                "jawDrop",
+                                "steam",
+                                "sweatRain",
+                                "shockLines",
+                                "wingedMoney",
+                                "brainGears",
+                                "weight",
+                                "brokenLadder",
+                                "bigBulb"
+                              ],
+                              "description": "Гипербола: giantDrop, giantStack, giantClock, inflateHead, shrink, jawDrop, steam, sweatRain, shockLines, wingedMoney, brainGears, weight, brokenLadder, bigBulb"
+                            },
+                            "cue": {
+                              "description": "Слова из text, на которых гипербола срабатывает",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "text": {
+                              "description": "1–2 слова заглавными для giantDrop, giantStack, weight, brokenLadder",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "type"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ]
+                },
+                "description": "6–12 смысловых фрагментов озвучки (хук → проблема → причина → практика → вывод). Ролик 25–90 с по фактической речи (рекомендуется 45–60 с, примерно 100–130 слов)"
+              },
+              "cta": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "primary": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "subscribe",
+                              "comment",
+                              "save",
+                              "keyword"
+                            ],
+                            "description": "subscribe, comment, save или keyword («КАК» — только с утверждённой фразой и запасным призывом)"
+                          },
+                          "say": {
+                            "type": "string",
+                            "description": "Что говорит Геннадий в финале, 35–110 символов, по теме ролика. Не меняется автоматически"
+                          },
+                          "headline": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "cue": {
+                                      "type": "string"
+                                    },
+                                    "accent": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "text"
+                                  ]
+                                }
+                              ]
+                            },
+                            "description": "Крупная надпись финала: 1–3 строки до 28 символов; ключевое действие движок выделит само"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "say",
+                          "headline"
+                        ]
+                      },
+                      "fallback": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "subscribe",
+                                  "comment",
+                                  "save",
+                                  "keyword"
+                                ],
+                                "description": "subscribe, comment, save или keyword («КАК» — только с утверждённой фразой и запасным призывом)"
+                              },
+                              "say": {
+                                "type": "string",
+                                "description": "Что говорит Геннадий в финале, 35–110 символов, по теме ролика. Не меняется автоматически"
+                              },
+                              "headline": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "text": {
+                                          "type": "string"
+                                        },
+                                        "cue": {
+                                          "type": "string"
+                                        },
+                                        "accent": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "text"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "description": "Крупная надпись финала: 1–3 строки до 28 символов; ключевое действие движок выделит само"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "say",
+                              "headline"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "primary"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "subscribe",
+                          "comment",
+                          "save",
+                          "keyword"
+                        ],
+                        "description": "subscribe, comment, save или keyword («КАК» — только с утверждённой фразой и запасным призывом)"
+                      },
+                      "say": {
+                        "type": "string",
+                        "description": "Что говорит Геннадий в финале, 35–110 символов, по теме ролика. Не меняется автоматически"
+                      },
+                      "headline": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "text": {
+                                  "type": "string"
+                                },
+                                "cue": {
+                                  "type": "string"
+                                },
+                                "accent": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "text"
+                              ]
+                            }
+                          ]
+                        },
+                        "description": "Крупная надпись финала: 1–3 строки до 28 символов; ключевое действие движок выделит само"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "say",
+                      "headline"
+                    ]
+                  }
+                ],
+                "description": "Один основной призыв (допустимо указать объект призыва сразу)"
+              },
+              "descriptions": {
+                "type": "object",
+                "properties": {
+                  "youtube": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "description": "Заголовок публикации"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Описание по теме, полезный вывод"
+                      },
+                      "takeaway": {
+                        "type": "string"
+                      },
+                      "hashtags": {
+                        "description": "3–5 хештегов вида #офис",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "description"
+                    ]
+                  },
+                  "instagram": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "description": "Заголовок публикации"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Описание по теме, полезный вывод"
+                      },
+                      "takeaway": {
+                        "type": "string"
+                      },
+                      "hashtags": {
+                        "description": "3–5 хештегов вида #офис",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "description"
+                    ]
+                  }
+                },
+                "required": [
+                  "youtube",
+                  "instagram"
+                ],
+                "description": "Описания публикаций для YouTube и Instagram"
+              }
+            },
+            "required": [
+              "title",
+              "segments",
+              "cta",
+              "descriptions"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "scripts"
+  ],
+  "title": "Content Factory — пакет сценариев (cf-script-package-1)",
+  "description": "Пакет сценариев GENNADY для загрузки в Telegram-бота или Mini App. Координаты и тайминги не указываются — их рассчитывает движок."
+}

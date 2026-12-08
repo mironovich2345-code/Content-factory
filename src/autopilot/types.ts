@@ -1,3 +1,4 @@
+import type { AutonomyState } from './autonomy.js';
 import type { StatPoint } from '../publish/queue.js';
 
 /**
@@ -228,8 +229,9 @@ export interface KbFile {
   lastFeedbackAt?: string;
 }
 
-export type RunStage = 'research' | 'analyze' | 'reserve' | 'select' | 'scripts' | 'produce' | 'finish';
+export type RunStage = 'intake' | 'research' | 'analyze' | 'reserve' | 'select' | 'scripts' | 'produce' | 'finish';
 export const STAGE_LABEL_RU: Record<RunStage, string> = {
+  intake: 'приём сценариев из очереди',
   research: 'исследование',
   analyze: 'анализ',
   reserve: 'резерв тем',
@@ -266,6 +268,10 @@ export interface RunItem {
   category: Category;
   slot: Slot;
   reworks: number;
+  /** CF-08: сколько автоповторов после технического сбоя уже сделано. */
+  techRetries?: number;
+  /** CF-06.3: ролик заблокирован после доработок — нужна замена другим сценарием. */
+  needsReplacement?: boolean;
   state: 'queued' | 'rendering' | 'ready' | 'blocked' | 'failed';
   verdict?: string;
   note?: string;
@@ -298,6 +304,16 @@ export interface AutopilotRun {
   waitReason?: string;
   error?: string;
   messageId?: number;
+  /** CF-06.4: основание автоматического запуска (не ручное одобрение владельца). */
+  /** CF-06.3: цикл-замена заблокированных роликов родительского цикла (один раунд). */
+  replaces?: string;
+  replacedBy?: string;
+  /** CF-07: цикл производит из очереди внешних сценариев (id сценариев очереди, взятых в цикл). */
+  source?: 'queue' | 'editorial';
+  queueIds?: string[];
+  autoStart?: { basis: 'owner-policy'; policyVersion: number; approvedAt: string; mode: string; startedAt: string };
+  /** Последнее изменение состояния цикла (для контроля зависания). */
+  heartbeatAt?: string;
   /** Срез анализа конкурентов (kb.snapshots), полученный в этом цикле. */
   snapshotId?: string;
   /** Темы, сценарий по которым не прошёл проверку (не повторяются). */
@@ -311,6 +327,8 @@ export interface AutopilotState {
   lastScheduledDate?: string;
   /** Настройки из Mini App (не секреты и не лимиты): роликов в цикле и время ежедневного предложения (ЧЧ:ММ МСК). */
   settings?: { videos?: number; scheduleTime?: string };
+  /** CF-06.4: режим автономности (по умолчанию ручной). */
+  autonomy?: AutonomyState;
   runs: Record<string, AutopilotRun>;
 }
 

@@ -35,6 +35,8 @@ export interface PublishRequest {
   /** ERID и маркировка не влияют на политику Instagram — поле нужно только для журнала. */
   erid?: string;
   approval?: VersionApproval;
+  /** CF-06.5: автодопуск по политике владельца — отдельное основание, не ручное одобрение. */
+  autoAdmission?: { videoSha256: string; policyVersion: number; basis: string };
 }
 
 /**
@@ -74,6 +76,11 @@ export function publishingBlockReason(
   if (!allowedStages.includes(stage)) return `на этапе ${stage} публикация отключена в коде`;
   if (!env.PUBLISHING_ENABLED) return 'PUBLISHING_ENABLED не равен true';
   if (!env[platformFlag[req.platform]]) return `${platformFlag[req.platform]} не равен true`;
+  if (!req.approval && req.autoAdmission) {
+    if (req.autoAdmission.basis !== 'owner-auto-policy') return 'неизвестное основание автодопуска';
+    if (req.autoAdmission.videoSha256 !== req.fileSha256) return 'автодопуск выдан для другой версии файла (хеш не совпадает)';
+    return undefined;
+  }
   if (!req.approval) return 'нет одобрения владельцем конкретной версии ролика';
   if (req.approval.videoId !== req.videoId) return 'одобрение относится к другому ролику';
   if (req.approval.versionSha256 !== req.fileSha256) return 'одобрена другая версия файла (хеш не совпадает)';

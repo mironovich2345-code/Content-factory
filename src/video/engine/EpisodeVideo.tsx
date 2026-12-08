@@ -13,10 +13,11 @@ import { type CaptionStyle, layoutCaption, layoutCounter } from './layout.js';
 import { type ActorState, easeInOut, sampleActor, sampleCamera, sceneStarts } from './sample.js';
 import type { EpisodeT, PropItemT, SceneT } from './schema.js';
 import { ScreenInserts, screenAt } from './Screens.js';
-import { facesAt, markAnchor, overlaps } from './faces.js';
+import { bodyOnScreen, facesAt, markAnchor, overlaps } from './faces.js';
 import { comedicTransition, GagLayer } from './Gags.js';
 import { BlockLayer, blockActive, blockBox } from './Blocks.js';
 import { EXPERT_SUB, linePhrases, phraseLines } from './phrases.js';
+import { subtitleLayoutBox, type SubtitlePos } from './safeZones.js';
 
 export interface EpisodeProps {
   episode: EpisodeT;
@@ -105,7 +106,7 @@ function Mark({ kind, age }: { kind: string; age: number }) {
   return <g transform={`translate(0 ${bob}) scale(${s})`}>{body}</g>;
 }
 
-function ActorView({ s, uid }: { s: ActorState; uid: string }) {
+function ActorView({ s, uid, dark = false }: { s: ActorState; uid: string; dark?: boolean }) {
   const vanish = s.poofAge !== null ? Math.max(0, 1 - s.poofAge / 0.25) : 1;
   const opacity = s.opacity * vanish;
   // реакция «пружинкой»: сжатие-растяжение с опорой на ступни
@@ -125,7 +126,21 @@ function ActorView({ s, uid }: { s: ActorState; uid: string }) {
   return (
     <g transform={`translate(${s.x} ${s.y})`}>
       {opacity > 0.01 && (
-        <g opacity={opacity} transform={`rotate(${s.rotate}) scale(${s.scale * s.facing * sx * (0.85 + 0.15 * vanish)} ${s.scale * sy * (0.85 + 0.15 * vanish)})`}>
+        <g opacity={opacity} filter={dark ? `url(#rim-${uid})` : undefined} transform={`rotate(${s.rotate}) scale(${s.scale * s.facing * sx * (0.85 + 0.15 * vanish)} ${s.scale * sy * (0.85 + 0.15 * vanish)})`}>
+          {dark && (
+            // CF-06.2: светлый контур по силуэту — чёрный костюм не сливается с тёмным фоном
+            <defs>
+              <filter id={`rim-${uid}`} x="-15%" y="-10%" width="130%" height="120%">
+                <feMorphology in="SourceAlpha" operator="dilate" radius="6" result="d" />
+                <feFlood floodColor={P.creamLight} result="c" />
+                <feComposite in="c" in2="d" operator="in" result="o" />
+                <feMerge>
+                  <feMergeNode in="o" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+          )}
           <Character spec={s.spec} face={s.face} pose={s.pose} hands={s.hands} motion={s.motion} uid={uid} />
         </g>
       )}
@@ -321,17 +336,10 @@ export function isDarkScene(scene: SceneT): boolean {
   return scene.location === 'studioDark' || scene.lighting === 'night';
 }
 
-export type ExpertPos = 'bottom' | 'top' | 'middle';
-const EXPERT_Y: Record<ExpertPos, number> = { bottom: 1500, top: 250, middle: 1080 };
-
-/** Габариты фразы субтитра в позиции pos (bottom — нижний край, top — верхний край, middle — центр). */
+export type ExpertPos = SubtitlePos;
+/** Положения и габариты субтитров — единый стандарт safeZones (CF-07.3.2). */
 export function expertSubtitleBox(text: string, pos: ExpertPos, speaker = false): { x: number; y: number; w: number; h: number } {
-  const lines = phraseLines(text);
-  const fs = EXPERT_SUB.fontSize;
-  const w = Math.min(1040, Math.max(...lines.map((l) => [...l].length)) * fs * 0.66 + 40);
-  const h = lines.length * fs * 1.15 + 20 + (speaker ? 40 : 0);
-  const y = pos === 'bottom' ? EXPERT_Y.bottom - h : pos === 'top' ? EXPERT_Y.top : EXPERT_Y.middle - h / 2;
-  return { x: 540 - w / 2, y, w, h };
+  return subtitleLayoutBox(text, pos, speaker);
 }
 
 /** Какая фраза реплики звучит в момент t и когда она заканчивается. */
@@ -349,16 +357,21 @@ export function activePhrase(line: SceneT['lines'][number], t: number): { text: 
  */
 export function expertPlacement(ep: EpisodeT, scene: SceneT, text: string, from: number, to: number, speaker = false): { pos: ExpertPos; covers: boolean } {
   const times = [from + 0.03, (from + to) / 2, Math.max(from + 0.03, to - 0.03)];
+  // субтитры скрыты блоком (призыв, крупная надпись) — закрывать нечего
+  if (scene.blocks.some((b) => b.hideSubtitles && blockActive(b, from + 0.05, scene.duration))) return { pos: 'bottom', covers: false };
   const order: ExpertPos[] = scene.subtitlePosition === 'top' ? ['top', 'bottom', 'middle'] : ['bottom', 'top', 'middle'];
-  const hits = (pos: ExpertPos) => {
+  const hits = (pos: ExpertPos, withBody: boolean) => {
     const box = expertSubtitleBox(text, pos, speaker);
     return times.some((tt) => {
       if (screenAt(scene, tt)) return pos !== 'bottom';
       if (facesAt(ep, scene, tt).some((c) => overlaps(c, box))) return true;
+      if (withBody && scene.actors.some((a) => { const b = bodyOnScreen(ep, scene, a.ref, tt); return !!b && rectsOverlap(b, box); })) return true;
       return scene.blocks.some((b) => blockActive(b, tt, scene.duration) && b.type !== 'note' && rectsOverlap(blockBox(b), box));
     });
   };
-  for (const p of order) if (!hits(p)) return { pos: p, covers: false };
+  // сначала позиция, свободная и от корпуса героев; если такой нет (старые эпизоды) — достаточно, чтобы не было закрыто лицо или графика
+  for (const p of order) if (!hits(p, true)) return { pos: p, covers: false };
+  for (const p of order) if (!hits(p, false)) return { pos: p, covers: false };
   return { pos: order[0]!, covers: true };
 }
 
@@ -467,7 +480,7 @@ export function SceneView({ ep, scene, startSec, envelope, noSubtitles }: { ep: 
             <PropView key={p.id} p={p} t={t} fps={fps} />
           ))}
           {actors.map((s) => (
-            <ActorView key={s.ref} s={s} uid={`${scene.id}-${s.ref}`} />
+            <ActorView key={s.ref} s={s} uid={`${scene.id}-${s.ref}`} dark={isDarkScene(scene)} />
           ))}
           {front.map((p) => (
             <PropView key={p.id} p={p} t={t} fps={fps} />

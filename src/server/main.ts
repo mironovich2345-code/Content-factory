@@ -22,7 +22,7 @@ log(`админ-эндпоинты: ${env.ADMIN_TOKEN && env.ADMIN_TOKEN.length 
 log(`публичный адрес: ${publicBaseUrl(env) ?? 'не определён'}`);
 
 let bot: RunningBot | undefined;
-const server = createApp(env, { log, miniApp: () => bot?.miniApp });
+const server = createApp(env, { log, miniApp: () => bot?.miniApp, funnel: () => bot?.funnel });
 server.listen(env.PORT, env.HOST, () => log(`HTTP слушает ${env.HOST}:${env.PORT}`));
 
 // Бот (CF-03.1): запускается только при BOT_ENABLED=true и TELEGRAM_SEND_ENABLED=true.

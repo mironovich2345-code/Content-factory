@@ -159,6 +159,31 @@ describe('CF-05.2: HTTP API Mini App', () => {
     expect((await t.call('POST', '/app/api/confirm', ownerInit(), { runId: r.runId, token: 'wrong', op: 'go' })).status).toBe(409);
   });
 
+  it('CF-06.6: автономность включается один раз с согласием на лимиты, аварийная остановка выключает, расходы и секреты', async () => {
+    const t = await boot({ PAID_OPERATIONS_ALLOWED: 'true' });
+    const noAck = await t.call('POST', '/app/api/autonomy', ownerInit(), { mode: 'auto_produce', videos: 4, maxRunRub: 20 });
+    expect(noAck.status).toBe(400);
+    expect(t.autopilot.autonomyEnabled()).toBe(false);
+    expect((await t.call('POST', '/app/api/autonomy', ownerInit(), { mode: 'bogus', videos: 4, maxRunRub: 20, ack: true })).status).toBe(400);
+    const ok = await t.call('POST', '/app/api/autonomy', ownerInit(), { mode: 'auto_produce', videos: 4, maxRunRub: 20, ack: true });
+    expect(ok.status).toBe(200);
+    expect(t.autopilot.autonomyEnabled()).toBe(true);
+    const home = await (await t.call('GET', '/app/api/home', ownerInit())).text();
+    expect(home).toMatch(/09:00/);
+    expect(home).not.toContain(TOKEN);
+    expect(home).not.toContain(FAKE.openai);
+    const stop = await t.call('POST', '/app/api/emergency-stop', ownerInit());
+    expect(stop.status).toBe(200);
+    expect(t.autopilot.autonomyEnabled()).toBe(false);
+    const costs = await t.call('GET', '/app/api/costs', ownerInit());
+    expect(costs.status).toBe(200);
+    expect(await costs.text()).not.toContain(FAKE.openai);
+    // без сервиса публикации политика недоступна и ничего не включает
+    expect((await t.call('POST', '/app/api/publish-policy', ownerInit(), { platforms: ['youtube'], ack: true })).status).toBe(400);
+    // посторонний не может управлять автономностью
+    expect((await t.call('POST', '/app/api/autonomy', sign({ id: 999 }), { mode: 'auto_produce', videos: 4, maxRunRub: 20, ack: true })).status).toBe(403);
+  });
+
   it('видео: только по подписанной ссылке с сроком, поддержка Range; чужие файлы недоступны', async () => {
     const t = await boot();
     const file = path.join(t.dir, 'v.mp4');

@@ -19,7 +19,7 @@
     "schema:generate": "tsx scripts/generate-schema.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --project light && vitest run --project heavy",
     "test:watch": "vitest",
     "secrets:scan": "tsx scripts/scan-secrets.ts",
     "remotion:studio": "remotion studio src/video/index.ts",

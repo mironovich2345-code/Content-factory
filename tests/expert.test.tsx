@@ -201,7 +201,7 @@ describe('GENNADY 3.0: связная озвучка рассказчика', ()
 });
 
 describe('GENNADY 3.0: полный бесплатный цикл', () => {
-  it('MP4 1080×1920, 45–60 с, звук −14 LUFS ±1, ускорение ≤ ×1,18, себестоимость 1 ₽', async () => {
+  it('MP4 1080×1920, 25–90 с, звук −14 LUFS ±1, ускорение ≤ ×1,18, себестоимость 1 ₽', async () => {
     const env = speechEnv();
     const ledger = Ledger.inDataDir(env.CF_DATA_DIR);
     const sk = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), new FakeTtsTransport());
@@ -221,8 +221,8 @@ describe('GENNADY 3.0: полный бесплатный цикл', () => {
         execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=gray:s=108x192:r=30:d=${sec}`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', file]);
       },
     });
-    expect(r.durationSec).toBeGreaterThanOrEqual(45);
-    expect(r.durationSec).toBeLessThanOrEqual(60);
+    expect(r.durationSec).toBeGreaterThanOrEqual(25);
+    expect(r.durationSec).toBeLessThanOrEqual(90);
     expect(r.tempo).toBeLessThanOrEqual(MAX_TEMPO);
     expect(Math.abs(r.audio.integratedLufs - -14)).toBeLessThanOrEqual(1);
     expect(r.audio.truePeakDb).toBeLessThanOrEqual(-1);

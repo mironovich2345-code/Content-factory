@@ -1,10 +1,11 @@
-import { latestRenderJob } from '../bot/types.js';
+import { latestRenderJob, TRANSITIONS } from '../bot/types.js';
+import { VISUAL_LAYOUT_REVISION } from '../qc/visualLayout.js';
 import { reviewText, videoReviewBlock } from '../qc/gate.js';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { estimateScriptRequestRub, type GenerateOptions } from '../adapters/openai.js';
 import { modelFor } from '../adapters/openaiModels.js';
-import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
+import { estimateOpenAiRub, estimateTavilyRub, estimateVisionRub } from '../adapters/pricing.js';
 import { CfError } from '../core/errors.js';
 import type { TavilyResult, TavilySearchOptions } from '../adapters/tavily.js';
 import { loadEpisode } from '../bot/catalog.js';
@@ -24,8 +25,15 @@ import { mergeProblems, researchCostEstimate, runResearch } from '../editorial/r
 import { zoned } from '../editorial/schedule.js';
 import { emptyEditorial, type EditorialState, type LibraryScript, type Problem } from '../editorial/types.js';
 import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
-import { qcForecast, qcProductionBlock } from '../qc/providers.js';
+import { qcForecastReserve, qcProductionBlock } from '../qc/providers.js';
 import type { QcReport } from '../qc/types.js';
+import { AUTONOMY_POLICY_VERSION, type AutonomyState, emptyAutonomy, preflight, scheduleDecision, validateActivation } from './autonomy.js';
+import { volumeUsage } from '../editorial/volume.js';
+import { MAX_EDIT_ATTEMPTS, OpenAiVisualEditor, remarkFrames, remarksFromIssues, runVisualRework, type EditResult } from './visualEditor.js';
+import { activeVersion, addRevision, claimRepair, MAX_REPAIR_ATTEMPTS, releaseRepair, type RepairGate, type RevisionMeta } from './revisions.js';
+import { verifyAndRepair } from './fixVerify.js';
+import { MAX_REWORK_ATTEMPTS, MAX_TECH_RETRIES, planRework, type ReworkDecision } from './reworkPlan.js';
+import { simplifyScenes } from '../qc/visualLayout.js';
 import { episodeDurationSec, type EpisodeT } from '../video/engine/schema.js';
 import { analyzeCompetitors, classifyHook, factsDigest, guardHypotheses } from './analyzer.js';
 import { composeAllCaptions, platformCta } from './cta.js';
@@ -41,6 +49,10 @@ import { generateTopics, refillCostEstimate } from '../generator/refill.js';
 import { planText } from '../generator/quality.js';
 import { reviewAutopilotPlan, scriptDirective } from './scriptAcceptance.js';
 import type { TrendseeClient } from './trendsee.js';
+import { estimateSpeechkitRequestRub } from '../adapters/pricing.js';
+import { ScriptQueue } from '../queue/queue.js';
+import { ADAPT_INSTRUCTIONS, adaptText } from '../queue/adapt.js';
+import { normalizeStoryboard, classify, type Reason } from '../queue/normalize.js';
 import { type AngleId, type Pillar, type AutopilotRun, type Category, CATEGORY_LABEL, type KbFile, type KbTopic, type RunBudget, type RunItem, type RunStage, SLOT_LABEL, STAGE_LABEL_RU, type Slot, type VideoTraits, HOOK_LABEL } from './types.js';
 
 /**
@@ -67,10 +79,16 @@ export interface AutopilotDeps {
   ledger: Ledger;
   kb: KnowledgeBase;
   ownerChatId: number;
+  /** CF-06.5: утверждена ли политика автопубликации (нужна для полностью автоматического режима). */
+  publicationPolicyApproved?: () => boolean;
+  /** CF-06.5: автодопуск к публикации по политике владельца (только в режиме auto_publish). */
+  autoPublish?: (projectId: string) => Promise<{ scheduled: string[]; reasons: string[] }>;
   search?: (o: TavilySearchOptions) => Promise<TavilyResult[]>;
   generate?: (o: GenerateOptions) => Promise<{ text: string; costRub: number }>;
   speechkit?: VoicingDeps['speechkit'];
   trendsee?: TrendseeClient;
+  /** CF-07: очередь внешних сценариев (основной источник производства). */
+  queue?: ScriptQueue;
   /** Поставлена задача рендера — разбудить воркер. */
   onRenderQueued?: () => void;
   /** Поставить видео в очередь доставки владельцу. */
@@ -146,6 +164,7 @@ export const ANNOTATE_MAX_PROBLEMS = 8;
 /** Результат подготовки предложения цикла (Telegram и Mini App). */
 export type Offer =
   | { kind: 'active'; run: AutopilotRun; status: string }
+  | { kind: 'empty'; message: string }
   | { kind: 'unknown'; unknown: string[] }
   | { kind: 'blocked'; forecast: Forecast; block: string; detail: string }
   | { kind: 'ok'; run: AutopilotRun; forecast: Forecast; detail: string; spentToday: number };
@@ -208,7 +227,57 @@ export class AutopilotController {
    * сценарии считаются пачками. Trendsee — дополнительный модуль, по умолчанию выключен и в цену не входит.
    * Неизвестная цена → статья в unknown, запуск блокируется (неизвестное ≠ 0).
    */
-  forecast(count = this.videosPerRun()): Forecast {
+  /** CF-07: режим очереди — внешние сценарии, без редакции. */
+  get queueMode(): boolean {
+    return this.env.CONTENT_SOURCE === 'queue' && !!this.d.queue;
+  }
+
+  /** Стоимость цикла из очереди: адаптация только обычных текстов (OpenAI), озвучка, обязательный QC и резерв на доработку. */
+  private forecastQueue(count: number, ids?: string[]): Forecast {
+    const env = this.env;
+    const unknown: string[] = [];
+    const must = (label: string, v: number): number => {
+      if (!Number.isFinite(v)) {
+        unknown.push(label);
+        return 0;
+      }
+      return v;
+    };
+    const picks = this.d.queue!.pick(count, ids);
+    const n = Math.max(picks.length, 1);
+    const texts = picks.filter((i) => i.format === 'text' && !i.plan).length;
+    const adaptOne = texts ? must('адаптация текста (тариф OpenAI)', estimateOpenAiRub(env, ADAPT_INSTRUCTIONS + 'x'.repeat(3500), 3000, modelFor(env, 'scripts'))) : 0;
+    const adapt = adaptOne * texts;
+    const ref = loadEpisode('ai-more-work');
+    const voiceRef = this.d.speechkit ? must('озвучка (тариф SpeechKit)', expertForecastRub(env, ref)) : (unknown.push('озвучка не настроена (SpeechKit)'), 0);
+    // озвучка считается по реальному тексту каждого сценария (плюс призыв ≈ 110 знаков и запас 15 %), но не меньше эталона
+    const perItem = picks.map((i) => {
+      const chars = i.plan ? i.plan.segments.reduce((a, x) => a + x.text.length + 1, 0) + i.plan.cta.primary.say.length : (i.sourceText ?? '').length + 110;
+      return Math.max(voiceRef, must('озвучка (тариф SpeechKit)', estimateSpeechkitRequestRub(env, 'x'.repeat(chars))) * 1.15);
+    });
+    const voiceOne = perItem.length ? Math.max(...perItem) : voiceRef;
+    const qcOne = qcForecastReserve(env);
+    for (const u of qcOne.unknown) unknown.push(`ИИ-проверка: ${u}`);
+    const voice = perItem.length ? perItem.reduce((a, b) => a + b, 0) : voiceRef;
+    const qc = qcOne.rub * n;
+    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub * (MAX_REWORK_ATTEMPTS + MAX_TECH_RETRIES) : 0;
+    const meterRub = Math.ceil(adapt * 100 - 1e-9) / 100;
+    const total = meterRub + round2(voice) + round2(qc) + round2(rework);
+    return {
+      budget: { totalRub: round2(total), expectedRub: round2(total - round2(rework)), researchRub: 0, trendseeRub: 0, annotateRub: 0, refillRub: 0, scriptsRub: round2(adapt), voiceRub: round2(voice), qcRub: round2(qc), reworkReserveRub: round2(rework), meterRub: round2(meterRub) },
+      unknown,
+      trendseeNote: 'режим очереди: поиск тем, Tavily, Trendsee, исследования и генерация сценариев выключены',
+      lines: [
+        ...(texts ? [{ label: `Техническая адаптация текстов ×${texts} (OpenAI)`, rub: adapt }] : []),
+        { label: `Озвучка ×${n} (SpeechKit)`, rub: voice },
+        { label: 'ИИ-проверка качества', rub: qc },
+        { label: 'Резерв на одну автодоработку', rub: rework },
+      ],
+    };
+  }
+
+  forecast(count = this.videosPerRun(), ids?: string[]): Forecast {
+    if (this.queueMode) return this.forecastQueue(count, ids);
     const env = this.env;
     const kb = this.d.kb.read();
     const unknown: string[] = [];
@@ -233,11 +302,11 @@ export class AutopilotController {
     const scripts = must('сценарии (тариф OpenAI)', libraryCostEstimate(batchEnv, count).totalRub);
     const ref = loadEpisode('ai-more-work');
     const voiceOne = this.d.speechkit ? must('озвучка (тариф SpeechKit)', expertForecastRub(env, ref)) : (unknown.push('озвучка не настроена (SpeechKit)'), 0);
-    const qcOne = qcForecast(env, 60);
+    const qcOne = qcForecastReserve(env);
     for (const u of qcOne.unknown) unknown.push(`ИИ-проверка: ${u}`);
     const voice = voiceOne * count;
     const qc = qcOne.rub * count;
-    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub : 0;
+    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub * (MAX_REWORK_ATTEMPTS + MAX_TECH_RETRIES) : 0;
     // Один обрыв пачки может потребовать повторного создания каждого её сценария.
     const splitReserve = Math.min(count, env.AUTOPILOT_SCRIPT_BATCH) > 1
       ? must('резерв деления пачки', batchCostEstimate(batchEnv, 1) * Math.min(count, env.AUTOPILOT_SCRIPT_BATCH))
@@ -313,24 +382,82 @@ export class AutopilotController {
 
   /** Роликов в цикле: настройка Mini App (если задана) или AUTOPILOT_VIDEOS. */
   videosPerRun(): number {
+    const a = this.autonomy();
+    if (a.enabled && a.approval) return a.approval.videos;
     return this.snap().autopilot?.settings?.videos ?? this.env.AUTOPILOT_VIDEOS;
   }
 
   scheduleTime(): string {
-    return this.snap().autopilot?.settings?.scheduleTime ?? this.env.AUTOPILOT_SCHEDULE_TIME;
+    const set = this.snap().autopilot?.settings?.scheduleTime ?? this.env.AUTOPILOT_SCHEDULE_TIME;
+    return set || (this.autonomy().enabled ? '09:00' : '');
+  }
+
+  // ------------------------------------------------------------ CF-06.4: автономность
+
+  autonomy(): AutonomyState {
+    return this.snap().autopilot?.autonomy ?? emptyAutonomy();
+  }
+
+  /** Редакционные расписания и автопилот не должны дублировать друг друга: при включённой автономности владеет автопилот. */
+  autonomyEnabled(): boolean {
+    const a = this.autonomy();
+    return a.enabled && a.mode !== 'manual';
+  }
+
+  /** Включение режима владельцем: один раз, с явным согласием. Лимиты окружения не меняются и не обходятся. */
+  async activateAutonomy(by: number, input: { mode: unknown; videos: unknown; maxRunRub: unknown; ack: unknown }): Promise<{ ok: true } | { error: string }> {
+    const v = validateActivation(input, { perOperationRub: this.env.BUDGET_PER_OPERATION_RUB, dailyRub: this.env.BUDGET_DAILY_RUB, monthlyRub: this.env.BUDGET_MONTHLY_RUB });
+    if ('error' in v) return v;
+    if (v.mode === 'auto_publish' && !this.d.publicationPolicyApproved?.()) return { error: 'Полностью автоматический режим требует отдельно утверждённой политики автопубликации' };
+    await this.d.store.tx((s) => {
+      const a = ap(s);
+      const prev = a.autonomy ?? emptyAutonomy();
+      a.autonomy = v.mode === 'manual'
+        ? { ...prev, mode: 'manual', enabled: false }
+        : { ...prev, mode: v.mode, enabled: true, stoppedAt: undefined, approval: { at: this.now().toISOString(), by, policyVersion: AUTONOMY_POLICY_VERSION, videos: v.videos, maxRunRub: v.maxRunRub } };
+    });
+    return { ok: true };
+  }
+
+  /** Аварийная остановка: выключает автономность и останавливает идущий цикл (готовое сохраняется). */
+  async emergencyStop(): Promise<{ stoppedRuns: number }> {
+    await this.d.store.tx((s) => {
+      const a = ap(s);
+      a.autonomy = { ...(a.autonomy ?? emptyAutonomy()), enabled: false, stoppedAt: this.now().toISOString() };
+      // публикации тоже останавливаются: политика автопубликации отзывается (повторное утверждение — только владельцем),
+      // очередь ставится на паузу (уже запланированное не уходит на площадки)
+      if (s.autoPublishPolicy) s.autoPublishPolicy.approved = false;
+      s.publishPaused = { reason: 'аварийная остановка владельцем', at: this.now().toISOString() };
+    });
+    let n = 0;
+    for (const r of Object.values(this.snap().autopilot?.runs ?? {})) {
+      if (ACTIVE.includes(r.status) || r.status === 'proposed') {
+        const res = await this.stopRun(r.id, r.token);
+        if ('ok' in res) n++;
+      }
+    }
+    return { stoppedRuns: n };
   }
 
   /**
    * Предложение цикла: резерв (бесплатно) → прогноз → проверка лимитов → запись предложения. Общая часть для кнопки Telegram и
    * Mini App; платных операций здесь нет.
    */
-  async createOffer(): Promise<Offer> {
+  async createOffer(count: number = this.videosPerRun(), ids?: string[]): Promise<Offer> {
     const st0 = this.snap();
     const active = Object.values(st0.autopilot?.runs ?? {}).find((r) => ACTIVE.includes(r.status));
     if (active) return { kind: 'active', run: structuredClone(active), status: this.statusLine(active, st0) };
-    // бесплатный резерв из 50 тем создаётся до любых платных операций: прогноз не закладывает его пополнение
-    await this.d.kb.update((kb) => void seedReserve(kb, this.now().toISOString(), (k) => this.d.kb.nextId(k, 'kt')));
-    const f = this.forecast();
+    let picked: string[] | undefined;
+    if (this.queueMode) {
+      const picks = this.d.queue!.pick(count, ids);
+      if (!picks.length) return { kind: 'empty', message: 'Очередь сценариев пуста: загрузите JSON-пакет в бот или Mini App.' };
+      picked = picks.map((i) => i.id);
+      count = picks.length;
+    } else {
+      // бесплатный резерв из 50 тем создаётся до любых платных операций: прогноз не закладывает его пополнение
+      await this.d.kb.update((kb) => void seedReserve(kb, this.now().toISOString(), (k) => this.d.kb.nextId(k, 'kt')));
+    }
+    const f = this.forecast(count, picked);
     const sp = this.spentToday();
     if (f.unknown.length) return { kind: 'unknown', unknown: f.unknown };
     const block = this.guard().precheckTotal(f.budget.totalRub, true);
@@ -359,7 +486,7 @@ export class AutopilotController {
       x.seq += 1;
       const prop = { id: `bp${x.seq}`, kind: 'autopilot' as const, estimateRub: f.budget.totalRub, params: { runId: id }, token: Math.random().toString(36).slice(2, 10), status: 'proposed' as const, createdAt: this.now().toISOString() };
       x.proposals[prop.id] = prop;
-      const r: AutopilotRun = { id, token: Math.random().toString(36).slice(2, 10), status: 'proposed', stage: 'research', createdAt: this.now().toISOString(), proposalId: prop.id, budget: f.budget, count: this.videosPerRun(), strategyVersion: this.d.kb.read().strategy.version, limitations: [], selected: [], scriptIds: [], items: {}, done: {}, log: [] };
+      const r: AutopilotRun = { id, token: Math.random().toString(36).slice(2, 10), status: 'proposed', stage: picked ? 'intake' : 'research', ...(picked ? { source: 'queue' as const, queueIds: picked } : {}), createdAt: this.now().toISOString(), proposalId: prop.id, budget: f.budget, count, strategyVersion: this.d.kb.read().strategy.version, limitations: [], selected: [], scriptIds: [], items: {}, done: {}, log: [] };
       a.runs[id] = r;
       return structuredClone(r);
     });
@@ -371,6 +498,10 @@ export class AutopilotController {
     const o = await this.createOffer();
     if (o.kind === 'active') {
       await this.send(`🤖 Цикл ${o.run.id} уже идёт: ${o.status}.`, [[{ text: '📊 Состояние', callback_data: 'ap|status' }]]);
+      return;
+    }
+    if (o.kind === 'empty') {
+      await this.send(`📭 ${esc(o.message)}`);
       return;
     }
     if (o.kind === 'unknown') {
@@ -394,7 +525,7 @@ export class AutopilotController {
       const r = ap(s).runs[id];
       if (!r || r.token !== token || r.status !== 'proposed') return { error: 'Уже обработано' };
       if (op === 'go') {
-        const qc = qcForecast(this.env, 60);
+        const qc = qcForecastReserve(this.env);
         const blocked = qcProductionBlock(this.env) ?? this.guard().precheckTotal(r.budget.totalRub, true);
         if (blocked) return { error: blocked };
         if (qc.rub * r.count > r.budget.qcRub + 1e-9) return { error: 'Бюджет QC изменился. Запросите новый прогноз.' };
@@ -499,6 +630,7 @@ export class AutopilotController {
   }
 
   private async resume(q: TgCallbackQuery, id: string, token: string): Promise<void> {
+    const blockAfter: string[] = [];
     const res = await this.d.store.tx((s) => {
       const r = ap(s).runs[id];
       if (!r || r.token !== token || (r.status !== 'interrupted' && r.status !== 'waiting_budget')) return undefined;
@@ -509,6 +641,11 @@ export class AutopilotController {
         r.limitations.push(`этап «${STAGE_LABEL_RU[r.inFlight]}» прерван перезапуском и пропущен (повтор запроса мог бы оплатиться дважды); использованы ранее сохранённые данные`);
       }
       const request = r.scriptRequest;
+      if (r.inFlight === 'intake' && request) {
+        // адаптация текста была в полёте: повтор мог бы оплатиться дважды — сценарий блокируется до решения владельца
+        blockAfter.push(...request.problemIds);
+        r.limitations.push('прерванный запрос технической адаптации не повторён (повтор мог бы оплатиться дважды); сценарий заблокирован, его можно вернуть в очередь вручную');
+      }
       if (r.inFlight === 'scripts' && request && this.scriptCharge(request.ledgerId)) {
         r.failedProblems = [...new Set([...(r.failedProblems ?? []), ...request.problemIds])];
         r.limitations.push('прерванный оплаченный или неопределённый запрос не повторён; сохранённые сценарии доступны');
@@ -522,6 +659,7 @@ export class AutopilotController {
       return true;
     });
     if (!res) return void (await this.d.messenger.answerCallback(q.id, 'Кнопка устарела'));
+    for (const qid of blockAfter) await this.d.queue?.block(qid, [{ code: 'adaptation', message: 'запрос адаптации прерван перезапуском; повтор не выполнялся, чтобы не оплатить дважды', hint: 'Нажмите «Вернуть в очередь», если хотите повторить адаптацию' }]);
     await this.d.messenger.answerCallback(q.id, 'Продолжаю');
     await this.d.messenger.clearButtons(q.message!.chat.id, q.message!.message_id);
     void this.tick();
@@ -577,6 +715,16 @@ export class AutopilotController {
 
   // ------------------------------------------------------------ конвейер
 
+  /** Контроль зависания: цикл без изменений дольше AUTOPILOT_STALL_MIN. Ожидание рендера (jobs в работе) зависанием не считается. */
+  private stalled(r: AutopilotRun): string | undefined {
+    const last = Date.parse(r.heartbeatAt ?? r.startedAt ?? r.createdAt);
+    if (!Number.isFinite(last)) return undefined;
+    const minutes = (this.now().getTime() - last) / 60_000;
+    if (minutes < this.env.AUTOPILOT_STALL_MIN) return undefined;
+    const busy = Object.values(this.snap().jobs).some((j) => j.params?.autopilotRun === r.id && (j.status === 'running' || j.status === 'queued') && Date.parse(j.startedAt ?? j.createdAt) > this.now().getTime() - this.env.AUTOPILOT_STALL_MIN * 60_000);
+    return busy ? undefined : `нет прогресса ${Math.floor(minutes)} мин`;
+  }
+
   /** Один проход по активным циклам (одновременно — один). Вызывается таймером и после действий. */
   async tick(): Promise<void> {
     this.running ??= this.loop().finally(() => {
@@ -593,6 +741,7 @@ export class AutopilotController {
           const x = ap(s).runs[r.id]!;
           if (x.status === 'waiting_budget') {
             x.status = 'running';
+            x.heartbeatAt = this.now().toISOString(); // ожидание бюджета — не зависание
             delete x.notBefore;
             delete x.waitReason;
           }
@@ -600,6 +749,16 @@ export class AutopilotController {
         r = this.snap().autopilot!.runs[r.id]!;
       }
       if (r.status !== 'running') continue;
+      const stalled = this.stalled(r);
+      if (stalled) {
+        await this.setRun(r.id, (x) => {
+          x.status = 'interrupted';
+          x.token = Math.random().toString(36).slice(2, 10);
+          x.log.push(`${this.now().toISOString()}: ${stalled}`);
+        });
+        await this.send(`⚠️ Цикл ${r.id} завис: ${esc(stalled)}. Готовое сохранено; повторной оплаты не было.`, [[{ text: '▶️ Продолжить', callback_data: `ap|resume|${r.id}|${this.snap().autopilot!.runs[r.id]!.token}` }, { text: '⏹ Остановить', callback_data: `ap|stop|${r.id}|${this.snap().autopilot!.runs[r.id]!.token}` }]]).catch(() => {});
+        continue;
+      }
       try {
         await this.advance(r.id);
       } catch (e) {
@@ -617,7 +776,7 @@ export class AutopilotController {
       }
     }
     await this.maybeScheduled().catch((e: unknown) => this.log(`расписание: ${redact(String((e as Error).message))}`));
-    await this.feedbackSync().catch((e: unknown) => this.log(`обратная связь: ${redact(String((e as Error).message))}`));
+    if (!this.queueMode) await this.feedbackSync().catch((e: unknown) => this.log(`обратная связь: ${redact(String((e as Error).message))}`));
   }
 
   /**
@@ -628,19 +787,94 @@ export class AutopilotController {
     const at = this.scheduleTime();
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) return false;
     const z = zoned(this.now(), this.env.EDITORIAL_TIMEZONE);
-    if (z.hhmm < at) return false;
     const st = this.snap();
-    if (st.autopilot?.lastScheduledDate === z.date) return false;
+    const auto = this.autonomyEnabled();
+    const verdict = scheduleDecision({ now: z, at, lastDate: st.autopilot?.lastScheduledDate, lateWindowMin: auto ? this.env.AUTONOMY_LATE_WINDOW_MIN : 24 * 60 });
+    if (verdict === 'wait' || verdict === 'done') return false;
+    // дата фиксируется ДО работы: повторный тик и перезапуск второй запуск не создают
     await this.d.store.tx((s) => void (ap(s).lastScheduledDate = z.date));
-    if (Object.values(st.autopilot?.runs ?? {}).some((r) => ACTIVE.includes(r.status))) return false;
-    await this.propose();
+    if (verdict === 'skip-late') {
+      await this.recordAutonomy(z.date, 'skipped', 'время запуска пропущено (сервер был недоступен); догоняющий запуск не выполняется');
+      return false;
+    }
+    if (Object.values(st.autopilot?.runs ?? {}).some((r) => ACTIVE.includes(r.status))) {
+      if (auto) await this.recordAutonomy(z.date, 'skipped', 'предыдущий цикл ещё идёт');
+      return false;
+    }
+    if (!auto) {
+      await this.propose();
+      return true;
+    }
+    return this.runAutonomous(z.date);
+  }
+
+  private async recordAutonomy(date: string, outcome: 'started' | 'skipped' | 'blocked', reason?: string, runId?: string): Promise<void> {
+    await this.d.store.tx((s) => {
+      const a = ap(s);
+      const cur = (a.autonomy ??= emptyAutonomy());
+      cur.last = { date, at: this.now().toISOString(), outcome, ...(reason ? { reason } : {}), ...(runId ? { runId } : {}) };
+      if (outcome !== 'started') cur.skipped = [...cur.skipped, { date, reason: reason ?? outcome }].slice(-30);
+    });
+  }
+
+  /** Ежедневный автоматический запуск: предпроверки → предложение → запуск по согласованной политике (без кнопки цены). */
+  async runAutonomous(date: string): Promise<boolean> {
+    const a = this.autonomy();
+    const vol = volumeUsage(this.env.CF_DATA_DIR);
+    const wanted = a.approval?.videos ?? this.env.AUTOPILOT_VIDEOS;
+    if (this.queueMode) {
+      // CF-07: только очередь внешних сценариев; пусто — одно уведомление и никакого автоматического поиска тем
+      if (this.d.queue!.readyCount() === 0) {
+        await this.recordAutonomy(date, 'skipped', 'очередь сценариев пуста');
+        await this.send(`📭 Очередь сценариев пуста — автоматический запуск ${date} пропущен. Загрузите JSON-пакет сценариев в бот или Mini App; автоматический поиск тем в этом режиме не выполняется.`).catch(() => {});
+        return false;
+      }
+    }
+    const f = this.forecast(wanted);
+    const unused = this.queueMode ? Math.max(wanted, this.d.queue!.readyCount()) : unusedCount(this.d.kb.read());
+    const why = preflight({
+      unknown: f.unknown,
+      budgetBlock: f.unknown.length ? undefined : this.guard().precheckTotal(f.budget.totalRub, true),
+      totalRub: f.budget.totalRub,
+      freeMb: vol?.freeMb,
+      minFreeMb: this.env.AUTONOMY_MIN_FREE_MB,
+      unusedTopics: unused,
+      videos: a.approval?.videos ?? this.env.AUTOPILOT_VIDEOS,
+      refillPossible: this.queueMode ? true : !!this.d.generate,
+      activeRun: false,
+      approval: a.approval,
+    });
+    // резерв создаётся бесплатно при предложении, поэтому нехватка тем без пополнения учитывается только после seed
+    if (why.length && !(why.length === 1 && why[0]!.startsWith('в резерве'))) {
+      await this.recordAutonomy(date, 'blocked', why.join('; '));
+      await this.send(`⛔ Автоматический запуск ${date} не выполнен: ${esc(why.join('; ')).slice(0, 400)}`).catch(() => {});
+      return false;
+    }
+    const o = await this.createOffer(wanted);
+    if (o.kind !== 'ok') {
+      await this.recordAutonomy(date, 'blocked', o.kind === 'active' ? 'цикл уже идёт' : o.kind === 'empty' ? o.message : o.kind === 'unknown' ? `не настроено: ${o.unknown.join(', ')}` : o.block);
+      return false;
+    }
+    await this.d.store.tx((s) => {
+      const r = ap(s).runs[o.run.id];
+      if (r) r.autoStart = { basis: 'owner-policy', policyVersion: a.approval!.policyVersion, approvedAt: a.approval!.at, mode: a.mode, startedAt: this.now().toISOString() };
+    });
+    const res = await this.decide(o.run.id, o.run.token, 'go');
+    if ('error' in res) {
+      await this.recordAutonomy(date, 'blocked', res.error);
+      return false;
+    }
+    await this.recordAutonomy(date, 'started', undefined, o.run.id);
     return true;
   }
 
   private async setRun(id: string, fn: (r: AutopilotRun) => void): Promise<void> {
     await this.d.store.tx((s) => {
       const r = ap(s).runs[id];
-      if (r) fn(r);
+      if (r) {
+        fn(r);
+        r.heartbeatAt = this.now().toISOString();
+      }
     });
   }
 
@@ -651,11 +885,14 @@ export class AutopilotController {
       const before = `${r.stage}:${Object.values(r.items).map((i) => i.state).join()}`;
       const qcBlock = r.stage === 'finish' ? undefined : qcProductionBlock(this.env);
       if (qcBlock) throw new Error(qcBlock);
-      if (r.stage !== 'finish' && qcForecast(this.env, 60).rub * r.count > r.budget.qcRub + 1e-9) {
+      if (r.stage !== 'finish' && qcForecastReserve(this.env).rub * r.count > r.budget.qcRub + 1e-9) {
         throw new Error('Согласованный бюджет цикла не покрывает обязательный QC. Запросите новый прогноз.');
       }
       try {
         switch (r.stage) {
+          case 'intake':
+            await this.stageIntake(r);
+            break;
           case 'research':
             await this.stageResearch(r);
             break;
@@ -783,6 +1020,132 @@ export class AutopilotController {
    * кешируются (kb.news). Пока кеш свеж — поиска нет, цикл идёт на резерве тем. Нет новостей — практический контент.
    * Trendsee — дополнительный модуль: вызывается только при TRENDSEE_ENABLED=true.
    */
+  /**
+   * CF-07: приём сценариев из очереди. Готовая раскадровка идёт в производство без запросов OpenAI; обычный текст
+   * проходит один платный этап технической адаптации (слова текста не меняются). Отказ одного сценария не останавливает
+   * остальные: причина сохраняется точно, на его место берётся следующий сценарий очереди.
+   */
+  private async stageIntake(r: AutopilotRun): Promise<void> {
+    const queue = this.d.queue;
+    if (!queue) throw new Error('очередь сценариев не подключена');
+    const m = this.metered(r);
+    const limits: string[] = [];
+    const failures: string[] = [];
+    const tried = new Set<string>(Object.values(this.snap().autopilot!.runs[r.id]!.items).map((i) => i.topicId.replace(/^queue:/, '')));
+    const order = (): string[] => {
+      const wanted = (r.queueIds ?? []).filter((id) => queue.get(id) && !tried.has(id));
+      const rest = queue.pick(Number.MAX_SAFE_INTEGER).map((i) => i.id).filter((id) => !tried.has(id) && !wanted.includes(id));
+      return [...wanted, ...rest];
+    };
+    let adaptBlocked = false;
+    for (;;) {
+      const cur = this.snap().autopilot!.runs[r.id]!;
+      if (cur.status !== 'running') return;
+      if (Object.keys(cur.items).length >= cur.count) break;
+      const id = order().find((x) => queue.get(x)?.status !== 'removed');
+      if (!id) break;
+      tried.add(id);
+      const item = queue.get(id)!;
+      if (item.status === 'blocked' || item.status === 'removed') continue;
+      let plan = item.plan;
+      if (!plan) {
+        if (adaptBlocked) continue;
+        if (!this.d.generate) {
+          await queue.block(id, [{ code: 'adaptation', message: 'для обычного текста нужна техническая адаптация, а OpenAI не настроен' }]);
+          failures.push(`«${item.title.slice(0, 40)}»: OpenAI не настроен для адаптации текста`);
+          continue;
+        }
+        const requestId = `adapt:${r.id}:${id}`;
+        await this.setRun(r.id, (x) => {
+          x.inFlight = 'intake';
+          x.scriptRequest = { ledgerId: requestId, problemIds: [id] };
+        });
+        try {
+          const out = await adaptText({ generate: m.generate, env: this.env, title: item.title, text: item.sourceText ?? '', descriptions: item.descriptions as never, requestId });
+          if ('error' in out) throw new Error(out.error.message);
+          const n = normalizeStoryboard(this.env, out.storyboard);
+          await this.flight(r.id, undefined);
+          await this.setRun(r.id, (x) => void delete x.scriptRequest);
+          if (!n.ok) {
+            await queue.block(id, n.reasons);
+            failures.push(`«${item.title.slice(0, 40)}»: ${n.reasons[0]!.message.slice(0, 140)}`);
+            continue;
+          }
+          plan = n.plan;
+          await queue.attach(id, { plan: n.plan, descriptions: n.plan.descriptions, adapted: true, repairs: [...n.repairs, ...out.notes], warnings: n.warnings, words: n.words, durationSec: n.durationSec }, 'adapted', 'техническая адаптация выполнена; текст озвучки не изменён');
+        } catch (e) {
+          if (e instanceof BudgetCeilingError) {
+            limits.push(`адаптация текстов: ${e.message.slice(0, 100)}`);
+            adaptBlocked = true;
+            await this.flight(r.id, undefined);
+            await this.setRun(r.id, (x) => void delete x.scriptRequest);
+            continue;
+          }
+          throw e;
+        }
+      }
+      // содержательная и техническая проверка, сборка эпизода (тот же путь, что у остальных сценариев)
+      const scriptId = await this.d.store.tx((s) => `ls${++ed(s).seq}`);
+      const val = revalidate(expertEnv(this.env), { plan }, scriptId, 1);
+      if (!val.version || val.errors.length) {
+        const reasons: Reason[] = val.errors.map(classify);
+        await queue.block(id, reasons);
+        failures.push(`«${item.title.slice(0, 40)}»: ${reasons[0]?.message.slice(0, 140) ?? 'не прошёл проверку'}`);
+        continue;
+      }
+      const version = val.version;
+      const caps = composeAllCaptions(this.env, version.descriptions);
+      if (caps.errors.length) {
+        await queue.block(id, [{ code: 'content', message: `описания публикаций: ${caps.errors[0]}`, hint: 'Исправьте описания в сценарии и верните его в очередь' }]);
+        failures.push(`«${item.title.slice(0, 40)}»: описания не прошли проверку`);
+        continue;
+      }
+      const made = await this.d.store.tx((s) => {
+        const x = ed(s);
+        const script: LibraryScript = { id: scriptId, problemId: `queue:${id}`, week: zoned(this.now(), this.env.EDITORIAL_TIMEZONE).date, angle: 'main', status: 'approved', versions: [{ ...version, source: 'owner', createdAt: this.now().toISOString() }], current: 1, forecastRub: Number.NaN, createdAt: this.now().toISOString(), approvedHash: version.hash, autopilotRun: r.id };
+        x.scripts[scriptId] = script;
+        const proj = this.d.store.createProject(s, { title: version.storyboard.title, episode: version.episode!, source: 'owner' });
+        this.d.store.transition(proj, 'script_approved', `очередь ${r.id}: сценарий ${id}`);
+        proj.approvedVersion = 1;
+        proj.approvedHash = proj.versions[0]!.hash;
+        script.projectId = proj.id;
+        const first = version.episode!.scenes[0]?.lines[0]?.text ?? version.storyboard.hook;
+        proj.autopilot = {
+          runId: r.id,
+          topicId: `queue:${id}`,
+          slot: 'proven',
+          traits: { topic: version.storyboard.title, category: 'practical', hookType: classifyHook(first), hook: first.slice(0, 160), durationSec: Math.round(episodeDurationSec(version.episode!) * 10) / 10, visualFormat: [...new Set(version.episode!.scenes.map((sc) => sc.mode).filter(Boolean))].sort().join('+') || 'не определён', cta: `${platformCta(this.env, 'youtube').kind}/${platformCta(this.env, 'instagram').kind}`, strategyVersion: 0, slot: 'proven', look: version.episode!.look ?? this.env.GENNADY_LOOK },
+          captions: caps.captions,
+          reworks: 0,
+        };
+        const run = ap(s).runs[r.id]!;
+        run.scriptIds.push(scriptId);
+        run.items[proj.id] = { projectId: proj.id, topicId: `queue:${id}`, title: proj.title, category: 'practical', slot: 'proven', reworks: 0, state: 'queued' };
+        return proj.id;
+      });
+      await queue.attach(id, { projectId: made, runId: r.id }, 'in_production', `цикл ${r.id}`);
+      await this.live(r.id, false);
+    }
+    const final = this.snap().autopilot!.runs[r.id]!;
+    if (final.status !== 'running') return;
+    const got = Object.keys(final.items).length;
+    if (failures.length) await this.setRun(r.id, (x) => void x.log.push(...failures.map((f) => `сценарий не принят: ${f}`)));
+    if (got < final.count) limits.push(`принято сценариев ${got} из ${final.count}${failures.length ? ` (${failures.length} не прошли проверку)` : ''}`);
+    if (!got) {
+      await this.setRun(r.id, (x) => {
+        x.status = 'failed';
+        x.error = failures[0] ?? 'в очереди нет сценариев, пригодных к производству';
+        x.finishedAt = this.now().toISOString();
+        x.limitations.push(...limits);
+        delete x.inFlight;
+      });
+      await this.live(r.id, false);
+      await this.send(`⚠️ Цикл ${r.id}: ни один сценарий не принят. Озвучка не запускалась.\n${failures.slice(0, 5).map((f) => `• ${esc(f)}`).join('\n')}`.slice(0, 1400));
+      return;
+    }
+    await this.advanceTo(r.id, 'intake', 'produce', (x) => void x.limitations.push(...limits));
+  }
+
   private async stageResearch(r: AutopilotRun): Promise<void> {
     const limits: string[] = [];
     const today = zoned(this.now(), this.env.EDITORIAL_TIMEZONE).date;
@@ -890,7 +1253,8 @@ export class AutopilotController {
         });
         const out = await m.generate({ instructions: ANNOTATE_INSTRUCTIONS, input, allowPaid: true, jsonSchema: { name: 'annotations', schema: AnnotateJson as unknown as Record<string, unknown> }, maxOutputTokens: ANNOTATE_MAX_OUT, operation: 'autopilot.annotate', task: 'research' });
         const parsed = JSON.parse(out.text) as { items?: Annotation[] };
-        ann = new Map((parsed.items ?? []).filter((i) => fresh.some((p) => p.id === i.problemId)).map((i) => [i.problemId, i]));
+        // CF-06.1: негодная запись пропускается, остальные сохраняются (оценка по правилам только для пропущенных)
+        ann = new Map((Array.isArray(parsed.items) ? parsed.items : []).filter((i) => i && typeof i.problemId === 'string' && typeof i.category === 'string' && Array.isArray(i.hypotheses) && fresh.some((p) => p.id === i.problemId)).map((i) => [i.problemId, i]));
       } catch (e) {
         if (e instanceof BudgetError) throw e;
         limits.push(e instanceof BudgetCeilingError ? 'анализ тем ИИ остановлен: согласованная сумма исчерпана — оценка по правилам' : `анализ тем ИИ не выполнен (${redact(String((e as Error).message)).slice(0, 80)}) — оценка по правилам`);
@@ -1354,7 +1718,7 @@ export class AutopilotController {
     const toQueue = Object.values(r.items).filter((i) => i.state === 'queued' && !Object.values(st.jobs).some((j) => j.kind === 'render' && j.projectId === i.projectId && j.params?.autopilotRun === r.id && j.status !== 'cancelled' && j.status !== 'failed'));
     if (toQueue.length) {
       if (!this.d.speechkit) throw new Error('озвучка не настроена (SpeechKit)');
-      const qcPer = qcForecast(this.env, 60).rub;
+      const qcPer = qcForecastReserve(this.env).rub;
       await this.d.store.tx((s) => {
         const live = ap(s).runs[r.id]!;
         if (live.status !== 'running') return;
@@ -1367,7 +1731,7 @@ export class AutopilotController {
         for (const it of toQueue) {
           const p = s.projects[it.projectId]!;
           if (p.status !== 'script_approved') continue;
-          const v = voicingForecast(this.env, p.versions[0]!.episode, this.d.speechkit!);
+          const v = voicingForecast(this.env, activeVersion(p).episode, this.d.speechkit!);
           const f = Math.ceil((v.rub + qcPer) * 100 - 1e-9) / 100;
           if (!Number.isFinite(f) || f > available + 1e-9) {
             Object.assign(live.items[it.projectId]!, { state: 'failed', note: 'озвучка и QC не помещаются в остаток согласованного бюджета' });
@@ -1399,7 +1763,13 @@ export class AutopilotController {
       if (!p) continue;
       if (p.status === 'needs_attention' || p.status === 'rejected') {
         const diagnosis = latestRenderJob(cur, p)?.diagnosis;
-        await this.markItem(r.id, it.projectId, { state: 'failed', note: diagnosis?.kind === 'visual-layout' ? diagnosis.reason.split('; ')[0] : 'рендер не удался (повтор доступен вручную)' });
+        // CF-08: технический сбой не требует ручной команды — автоповтор с оплаченной озвучкой из кеша (до MAX_TECH_RETRIES)
+        if (p.status === 'needs_attention' && diagnosis?.kind !== 'visual-layout' && (await this.recoverTechnical(r, it, p))) {
+          waiting = true;
+          continue;
+        }
+        const prev = this.snap().autopilot!.runs[r.id]!.items[it.projectId]?.note;
+        await this.markItem(r.id, it.projectId, { state: 'failed', note: diagnosis?.kind === 'visual-layout' ? diagnosis.reason.split('; ')[0] : prev?.startsWith('автоповтор') || prev?.startsWith('рендер не удался после') ? `${prev}; результат сохранён, остальные ролики продолжены` : 'рендер не удался (повтор доступен вручную)' });
         await this.release(it.projectId);
         continue;
       }
@@ -1419,6 +1789,44 @@ export class AutopilotController {
     return true;
   }
 
+  /**
+   * CF-08: автоматическое восстановление после технического сбоя сборки. Озвучка берётся из кеша (повторной оплаты нет),
+   * платным остаётся обязательный QC; расход идёт из резерва доработок. Состояние (число повторов) хранится в элементе цикла,
+   * поэтому после перезапуска повтор не удваивается. false — повтор невозможен (лимит, резерв, остановка): причина пишется в элемент.
+   */
+  private async recoverTechnical(r: AutopilotRun, it: RunItem, p: Project): Promise<boolean> {
+    const tries = it.techRetries ?? 0;
+    if (this.stopped() || !this.d.speechkit) return false;
+    if (tries >= MAX_TECH_RETRIES) {
+      await this.markItem(r.id, p.id, { note: `рендер не удался после ${tries} автоповторов (причина — в «Подробнее»)` });
+      return false;
+    }
+    const st = this.snap();
+    const version = p.versions.find((v) => v.v === p.approvedVersion && v.hash === p.approvedHash);
+    if (!version) return false;
+    const v = voicingForecast(this.env, version.episode, this.d.speechkit);
+    const f = Math.ceil((v.rub + qcForecastReserve(this.env).rub) * 100 - 1e-9) / 100;
+    const reserveLeft = r.budget.reworkReserveRub - Object.values(st.jobs).filter((j) => j.params?.autopilotRun === r.id && j.params?.rework).reduce((a, j) => a + (j.approvedBudgetRub ?? 0), 0);
+    if (!Number.isFinite(f) || f > reserveLeft + 1e-9) {
+      await this.markItem(r.id, p.id, { note: `автоповтор невозможен: нужно ${Number.isFinite(f) ? f.toFixed(2) : '?'} ₽, резерв ${Math.max(0, reserveLeft).toFixed(2)} ₽` });
+      return false;
+    }
+    const ok = await this.d.store.tx((s) => {
+      const x = s.projects[p.id];
+      if (!x || ap(s).runs[r.id]?.status !== 'running' || x.status !== 'needs_attention') return false;
+      this.d.store.transition(x, 'script_approved', `CF-08: автоповтор после технического сбоя (${tries + 1})`);
+      for (const j of Object.values(s.jobs)) if (j.projectId === x.id && j.kind === 'render' && j.status === 'needs_attention') j.status = 'cancelled';
+      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: x.approvedVersion!, scriptHash: x.approvedHash!, paid: f > 0, ...(f > 0 ? { approvedBudgetRub: f } : {}) });
+      job.params = { voiced: 1, autopilotRun: r.id, rework: 1, techRetry: tries + 1, ...(s.batches?.[`b${r.id}`] ? { batch: `b${r.id}` } : {}) };
+      const b = s.batches?.[`b${r.id}`];
+      if (b && !b.jobIds.includes(job.id)) b.jobIds.push(job.id);
+      Object.assign(ap(s).runs[r.id]!.items[x.id]!, { state: 'rendering', techRetries: tries + 1, note: `автоповтор ${tries + 1}/${MAX_TECH_RETRIES} после технического сбоя; озвучка из кеша` });
+      return true;
+    });
+    if (ok) this.d.onRenderQueued?.();
+    return ok;
+  }
+
   private async markItem(runId: string, pid: string, patch: Partial<RunItem>): Promise<void> {
     await this.setRun(runId, (x) => void Object.assign(x.items[pid]!, patch));
   }
@@ -1430,7 +1838,14 @@ export class AutopilotController {
       if (p?.autopilot) p.autopilot.released = true;
     });
     const p = this.snap().projects[pid];
-    if (p?.video && !videoReviewBlock(p.video)) await this.d.deliver?.(pid);
+    // автономный цикл: ролики смотрят в Mini App, поштучная отправка в чат не нужна (итоговый отчёт — один)
+    const quiet = !!(p?.autopilot && this.snap().autopilot?.runs[p.autopilot.runId]?.autoStart);
+    if (p?.video && !videoReviewBlock(p.video) && !quiet) await this.d.deliver?.(pid);
+    // полностью автоматический режим: допуск к публикации по политике владельца (не ручное одобрение)
+    if (p?.video && !videoReviewBlock(p.video) && this.autonomyEnabled() && this.autonomy().mode === 'auto_publish') {
+      const r = await this.d.autoPublish?.(pid).catch((e: unknown) => ({ scheduled: [] as string[], reasons: [redact(String((e as Error).message)).slice(0, 120)] }));
+      if (r && !r.scheduled.length) this.log(`автопубликация ${pid}: не допущен — ${r.reasons.join('; ')}`);
+    }
   }
 
   private readReport(p: Project): QcReport | undefined {
@@ -1450,8 +1865,12 @@ export class AutopilotController {
     const blocked = videoReviewBlock(p.video);
     const major = (rep?.issues ?? []).filter((i) => i.severity === 'major');
     const needsFix = verdict === 'blocked' || verdict === 'reject' || (verdict === 'rework' && major.length > 0);
-    const fixable = !(rep?.issues ?? []).some((i) => (i.severity === 'critical' || i.severity === 'major') && i.area === 'script');
-    if (needsFix && this.env.AUTOPILOT_AUTO_REWORK && it.reworks < 1 && fixable && (await this.rework(r, it, p))) return;
+    // CF-06.3: решение о доработке — только проблемный компонент, до MAX_REWORK_ATTEMPTS попыток, без повторов одного и того же
+    const decision = needsFix && rep && activeVersion(p)?.episode
+      ? planRework({ report: rep, episode: activeVersion(p).episode, attempts: it.reworks, history: p.autopilot?.reworkHistory ?? [], sha: p.video!.sha256, prevShas: (p.autopilot?.prevVideos ?? []).map((v) => v.sha256) })
+      : undefined;
+    if (needsFix && this.env.AUTOPILOT_AUTO_REWORK && decision && decision.kind !== 'block' && it.reworks < MAX_REWORK_ATTEMPTS && (await this.rework(r, it, p, decision))) return;
+    if (needsFix && decision?.replace) await this.markItem(r.id, p.id, { needsReplacement: true });
     if (blocked) {
       const reason = blocked.slice(0, 160);
       await this.d.store.tx((s) => {
@@ -1465,38 +1884,244 @@ export class AutopilotController {
     await this.release(p.id);
   }
 
+  /** CF-07.2: после повторной ИИ-проверки готового видео — переоценка ролика (разблокировка и выдача либо блокировка). */
+  async afterRecheck(projectId: string): Promise<void> {
+    const st = this.snap();
+    const p = st.projects[projectId];
+    if (!p?.autopilot || !p.video || p.status !== 'rendered') return;
+    const run = st.autopilot?.runs[p.autopilot.runId];
+    const it = run?.items[projectId];
+    if (!run || !it) return;
+    await this.evaluate(run, it, p);
+  }
+
+  /**
+   * CF-07.1: повторная сборка ролика, остановленного технической ошибкой (например, длительность после синхронизации),
+   * с уже оплаченной озвучкой: реплики берутся только из кеша (0 ₽), платным остаётся лишь обязательный QC.
+   * Сценарий и текст озвучки не меняются; повтор неизменённой сборки с той же ошибкой композиции блокируется.
+   */
+  async rebuild(projectId: string): Promise<{ ok: true; jobId: string } | { error: string }> {
+    const st = this.snap();
+    const p = st.projects[projectId];
+    if (!p?.autopilot || p.supersededAt) return { error: 'Ролик не найден' };
+    const run = st.autopilot?.runs[p.autopilot.runId];
+    const it = run?.items[p.id];
+    if (!run || !it) return { error: 'Ролик не относится к циклу автопилота' };
+    if (p.video && it.state === 'ready') return { error: 'Ролик уже собран' };
+    if (Object.values(st.jobs).some((j) => j.projectId === p.id && (j.status === 'queued' || j.status === 'running'))) return { error: 'Сборка уже идёт' };
+    const last = latestRenderJob(st, p);
+    if (last?.diagnosis?.kind === 'visual-layout' && last.params?.visualLayoutRevision === VISUAL_LAYOUT_REVISION) return { error: 'Сначала нужно исправить композицию: повтор той же сборки заблокирован' };
+    const version = p.versions.find((v) => v.v === p.approvedVersion && v.hash === p.approvedHash);
+    if (!version || !this.d.speechkit) return { error: 'Нет утверждённой версии сценария или адаптера озвучки' };
+    const voice = voicingForecast(this.env, version.episode, this.d.speechkit);
+    if (voice.lines === 0 || voice.cachedLines !== voice.lines) return { error: 'Не все реплики есть в кеше озвучки — повтор без новой оплаты невозможен' };
+    const qcRub = qcForecastReserve(this.env).rub;
+    const block = qcProductionBlock(this.env) ?? this.guard().precheckTotal(qcRub, true);
+    if (block) return { error: block };
+    const out = await this.d.store.tx((s) => {
+      const x = s.projects[projectId]!;
+      if (x.status !== 'script_approved') {
+        if (!TRANSITIONS[x.status]?.includes('script_approved')) return { error: `Ролик в статусе «${x.status}» нельзя пересобрать` };
+        this.d.store.transition(x, 'script_approved', 'CF-07.1: повторная сборка с оплаченной озвучкой');
+      }
+      for (const j of Object.values(s.jobs)) if (j.projectId === x.id && j.kind === 'render' && j.status === 'needs_attention') j.status = 'cancelled';
+      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: x.approvedVersion!, scriptHash: x.approvedHash!, paid: true, approvedBudgetRub: qcRub });
+      job.params = { voiced: 1, cachedVoiceOnly: 1, autopilotRun: run.id, rebuild: 1 };
+      const live = ap(s).runs[run.id]!.items[x.id]!;
+      Object.assign(live, { state: 'rendering', note: 'повторная сборка: озвучка из кеша' });
+      if (x.autopilot) delete x.autopilot.blocked;
+      return { ok: true as const, jobId: job.id };
+    });
+    if ('error' in out) return out;
+    this.d.onRenderQueued?.();
+    return out;
+  }
+
+  /**
+   * CF-07.3 / 07.3.1: единая правка визуала через GPT-редактор — и для ремонта после цикла (`/repair`), и для штатной
+   * автодоработки. Реальные кадры проблемных сцен и их реплики передаются редактору; изображения учтены в смете.
+   * Защиты: общий предел попыток (MAX_REPAIR_ATTEMPTS), атомарный захват (нет двойного запуска), согласованная смета
+   * (попытка, не укладывающаяся в неё, не начинается), аварийная остановка (проверяется до и после запроса).
+   */
+  private editorAttemptRub(images: number): number {
+    return estimateVisionRub(this.env, 'x'.repeat(14_000), images, 4096, modelFor(this.env, 'qc'));
+  }
+
+  private stopped(): boolean {
+    return !!this.snap().autopilot?.autonomy?.stoppedAt;
+  }
+
+  repairForecast(projectId: string): { ok: true; rub: number; editorRub: number; qcRub: number; scenes: string[]; remarks: number; images: number } | { error: string } {
+    const p = this.snap().projects[projectId];
+    if (!p || p.supersededAt || !p.video) return { error: 'У ролика нет готового видео' };
+    if (!videoReviewBlock(p.video) && p.video.qc?.verdict !== 'rework') return { error: 'Ролик не заблокирован — ремонт не нужен' };
+    if (this.stopped()) return { error: 'Включена аварийная остановка — ремонт не выполняется' };
+    if ((p.repair?.attempts ?? 0) >= MAX_REPAIR_ATTEMPTS) return { error: `Исчерпан предел попыток ремонта (${MAX_REPAIR_ATTEMPTS})` };
+    if (p.repair?.running) return { error: 'Ремонт уже идёт' };
+    const rep = this.readReport(p);
+    const ep = activeVersion(p).episode;
+    if (!rep) return { error: 'Нет отчёта QC' };
+    const remarks = remarksFromIssues(ep, rep.issues);
+    if (!remarks.length) return { error: 'В отчёте QC нет визуальных замечаний, которые можно исправить автоматически (дефект сценария/речи не чинится)' };
+    if (!this.d.generate || !this.d.speechkit) return { error: 'Нет адаптера GPT или озвучки' };
+    const voice = voicingForecast(this.env, ep, this.d.speechkit);
+    if (voice.lines === 0 || voice.cachedLines !== voice.lines) return { error: 'Не все реплики есть в кеше озвучки — ремонт без новой оплаты озвучки невозможен' };
+    const images = Math.min(4, new Set(remarks.filter((r) => r.at !== undefined).map((r) => Math.round(r.at! * 10))).size);
+    const attempt = this.editorAttemptRub(images);
+    if (!Number.isFinite(attempt)) return { error: 'Цена запроса с изображениями неизвестна (QC_IMAGE_INPUT_TOKENS / тариф) — прогноз невозможен' };
+    const editorRub = Math.ceil(attempt * MAX_EDIT_ATTEMPTS * 100 - 1e-9) / 100;
+    const qcRub = qcForecastReserve(this.env).rub;
+    const rub = Math.ceil((editorRub + qcRub) * 100 - 1e-9) / 100;
+    const block = qcProductionBlock(this.env) ?? this.guard().precheckTotal(rub, true);
+    if (block) return { error: block };
+    return { ok: true, rub, editorRub, qcRub, scenes: [...new Set(remarks.map((r) => r.sceneId))], remarks: remarks.length, images };
+  }
+
+  /** Запрос правок у редактора. Захват права и освобождение — в вызывающем коде (одна транзакция с новой версией). */
+  private async runEditor(p: Project, o: { editorRub: number; images: number }): Promise<EditResult & { stopped?: string }> {
+    const rep = this.readReport(p)!;
+    const base = activeVersion(p).episode;
+    const remarks = remarksFromIssues(base, rep.issues);
+    let frames: string[] = [];
+    try {
+      frames = await remarkFrames({ file: p.video!.file, remarks, dir: path.join(this.env.CF_DATA_DIR, 'repair', `${p.id}-${p.video!.sha256.slice(0, 12)}`), max: o.images });
+    } catch (e) {
+      this.log(`ремонт ${p.id}: кадры не получены (${redact(String((e as Error).message)).slice(0, 80)}) — редактор работает по тексту`);
+    }
+    // с изображениями: цена попытки пересчитывается по фактическому числу кадров
+    const attemptRub = this.editorAttemptRub(frames.length);
+    return runVisualRework({
+      episode: base,
+      remarks,
+      images: frames,
+      budgetRub: o.editorRub,
+      attemptRub: Number.isFinite(attemptRub) ? attemptRub : o.editorRub,
+      shouldStop: () => this.stopped(),
+      editor: new OpenAiVisualEditor({ generate: async (g) => this.d.generate!(g) as never }, { videoId: p.id }),
+    });
+  }
+
+  async repair(projectId: string, o: { approvedRub: number }): Promise<{ ok: true; jobId: string; version: number; applied: string[]; rejected: string[]; costRub: number } | { error: string }> {
+    const f = this.repairForecast(projectId);
+    if ('error' in f) return f;
+    if (!(o.approvedRub + 1e-9 >= f.rub)) return { error: `Расход ${f.rub.toFixed(2)} ₽ не согласован (согласовано ${o.approvedRub.toFixed(2)} ₽)` };
+    const now = this.now().toISOString();
+    const claim = await this.d.store.tx((s) => {
+      const x = s.projects[projectId];
+      if (!x) return { error: 'Ролик не найден' } as RepairGate;
+      if (Object.values(s.jobs).some((j) => j.projectId === x.id && (j.status === 'queued' || j.status === 'running'))) return { error: 'Сборка уже идёт' } as RepairGate;
+      return claimRepair(x, { kind: 'repair', approvedRub: f.rub, now });
+    });
+    if ('error' in claim) return claim;
+    let res: EditResult & { stopped?: string };
+    try {
+      res = await this.runEditor(this.snap().projects[projectId]!, { editorRub: f.editorRub, images: f.images });
+    } catch (e) {
+      await this.d.store.tx((s) => releaseRepair(s.projects[projectId]!, { kind: 'repair', at: now, costRub: 0, applied: 0, note: redact(String((e as Error).message)).slice(0, 120) }));
+      return { error: `GPT-редактор недоступен: ${redact(String((e as Error).message)).slice(0, 120)}` };
+    }
+    if (!res.ok || this.stopped()) {
+      const note = res.stopped ?? (res.rejected.slice(0, 2).join('; ') || 'пусто');
+      await this.d.store.tx((s) => releaseRepair(s.projects[projectId]!, { kind: 'repair', at: now, costRub: res.costRub, applied: 0, note }));
+      return { error: `GPT-редактор не дал подтверждённых правок (${res.attempts} поп.): ${note}. Расход ${res.costRub.toFixed(2)} ₽` };
+    }
+    const snapP = this.snap().projects[projectId]!;
+    const prevFile = snapP.video!.file.replace(/\.mp4$/, `.prev-repair${snapP.repair?.attempts ?? 1}.mp4`);
+    copyFileSync(snapP.video!.file, prevFile);
+    const out = await this.d.store.tx((s) => {
+      const x = s.projects[projectId]!;
+      const ver = addRevision(x, res.episode, { kind: 'repair', edits: res.applied, rejected: res.rejected, costRub: res.costRub, at: now });
+      releaseRepair(x, { kind: 'repair', at: now, costRub: res.costRub, applied: res.applied.length, version: ver.v });
+      if (x.autopilot) x.autopilot.prevVideos = [...(x.autopilot.prevVideos ?? []), { file: prevFile, sha256: x.video!.sha256, verdict: x.video!.qc?.verdict }];
+      if (x.status !== 'script_approved') {
+        if (!TRANSITIONS[x.status]?.includes('script_approved')) return { error: `Ролик в статусе «${x.status}» нельзя пересобрать` };
+        this.d.store.transition(x, 'script_approved', 'CF-07.3: ремонт после цикла');
+      }
+      for (const j of Object.values(s.jobs)) if (j.projectId === x.id && j.kind === 'render' && j.status === 'done') j.status = 'cancelled';
+      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: ver.v, scriptHash: ver.hash, paid: true, approvedBudgetRub: f.qcRub });
+      job.params = { voiced: 1, cachedVoiceOnly: 1, repair: 1, ...(x.autopilot ? { autopilotRun: x.autopilot.runId } : {}) };
+      if (x.autopilot) delete x.autopilot.blocked;
+      return { jobId: job.id, version: ver.v };
+    });
+    if (!out.jobId) return { error: out.error ?? 'ремонт не выполнен' };
+    this.d.onRenderQueued?.();
+    return { ok: true, jobId: out.jobId, version: out.version!, applied: res.applied, rejected: res.rejected, costRub: res.costRub };
+  }
+
   /** Автодоработка (максимум одна на ролик): новая сборка той же версии; озвучка из кеша бесплатна. */
-  private async rework(r: AutopilotRun, it: RunItem, p: Project): Promise<boolean> {
-    const f = (() => {
-      const v = voicingForecast(this.env, p.versions[0]!.episode, this.d.speechkit!);
-      return Math.ceil((v.rub + qcForecast(this.env, 60).rub) * 100 - 1e-9) / 100;
+  private async rework(r: AutopilotRun, it: RunItem, p: Project, decision: ReworkDecision): Promise<boolean> {
+    const activeEp = activeVersion(p).episode;
+    const remarks = decision.kind === 'visual' && this.readReport(p) ? remarksFromIssues(activeEp, this.readReport(p)!.issues) : [];
+    // CF-07.3.1: штатная доработка визуала идёт через GPT-редактор (кадры + реплики); упрощение сцен — запасной вариант
+    const editorImages = Math.min(4, new Set(remarks.filter((x) => x.at !== undefined).map((x) => Math.round(x.at! * 10))).size);
+    const editorAttempt = remarks.length && this.d.generate ? this.editorAttemptRub(editorImages) : Number.NaN;
+    const editorWanted = Number.isFinite(editorAttempt) ? Math.ceil(editorAttempt * MAX_EDIT_ATTEMPTS * 100 - 1e-9) / 100 : 0;
+    const baseRub = (() => {
+      const v = voicingForecast(this.env, activeEp, this.d.speechkit!);
+      return Math.ceil((v.rub + qcForecastReserve(this.env).rub) * 100 - 1e-9) / 100;
     })();
     const st = this.snap();
     const reserveLeft = r.budget.reworkReserveRub - Object.values(st.jobs).filter((j) => j.params?.autopilotRun === r.id && j.params?.rework).reduce((a, j) => a + (j.approvedBudgetRub ?? 0), 0);
-    if (!Number.isFinite(f) || f > reserveLeft + 1e-9) {
-      this.log(`автопилот ${r.id}: доработка ${p.id} не выполнена — резерв ${reserveLeft.toFixed(2)} ₽ меньше ${f.toFixed(2)} ₽`);
+    if (!Number.isFinite(baseRub) || baseRub > reserveLeft + 1e-9) {
+      this.log(`автопилот ${r.id}: доработка ${p.id} не выполнена — резерв ${reserveLeft.toFixed(2)} ₽ меньше ${baseRub.toFixed(2)} ₽`);
       return false;
     }
+    // бюджеты цикла не менялись: редактор подключается, только если его смета помещается в оставшийся резерв, иначе — упрощение сцен
+    const editorRub = editorWanted > 0 && baseRub + editorWanted <= reserveLeft + 1e-9 ? editorWanted : 0;
+    if (editorWanted > 0 && editorRub === 0) this.log(`автопилот ${r.id}: GPT-редактор для ${p.id} пропущен — резерв ${reserveLeft.toFixed(2)} ₽ не покрывает ${(baseRub + editorWanted).toFixed(2)} ₽, упрощение сцен`);
+    const f = Math.ceil((baseRub + editorRub) * 100 - 1e-9) / 100;
+    let episode: EpisodeT | undefined;
+    let meta: RevisionMeta = { kind: 'simplify', edits: [], rejected: [], costRub: 0, at: this.now().toISOString() };
+    let claimed = false;
+    if (editorRub > 0 && !this.stopped()) {
+      const claim = await this.d.store.tx((s) => (s.projects[p.id] ? claimRepair(s.projects[p.id]!, { kind: 'rework', approvedRub: editorRub, now: meta.at }) : ({ error: 'нет ролика' } as RepairGate)));
+      claimed = 'ok' in claim;
+      if (claimed) {
+        try {
+          const res = await this.runEditor(this.snap().projects[p.id]!, { editorRub, images: editorImages });
+          meta = { ...meta, costRub: res.costRub, rejected: res.rejected };
+          if (res.ok && !this.stopped()) {
+            episode = res.episode;
+            meta = { ...meta, kind: 'rework', edits: res.applied };
+          }
+        } catch (e) {
+          this.log(`автопилот ${r.id}: GPT-редактор ${p.id} недоступен — ${redact(String((e as Error).message)).slice(0, 100)}`);
+        }
+      }
+    }
+    if (this.stopped()) {
+      if (claimed) await this.d.store.tx((s) => releaseRepair(s.projects[p.id]!, { kind: 'rework', at: meta.at, costRub: meta.costRub, applied: 0, note: 'аварийная остановка' }));
+      return false;
+    }
+    if (!episode) episode = simplifyScenes(activeEp, decision.sceneIds);
+    // CF-08: исправление подтверждается до рендера: остаточные проблемы устраняются бесплатно, итог попадает в заметку ролика
+    const checked = verifyAndRepair(episode, decision.sceneIds);
+    episode = checked.episode;
+    if (checked.steps.length) this.log(`автопилот ${r.id}: проверка исправления ${p.id}: ${checked.steps.join('; ')}${checked.residual.length ? `; остаётся: ${checked.residual.slice(0, 2).join('; ')}` : ''}`);
     const prevFile = p.video!.file.replace(/\.mp4$/, `.prev${it.reworks + 1}.mp4`);
     copyFileSync(p.video!.file, prevFile);
     const ok = await this.d.store.tx((s) => {
       const x = s.projects[p.id];
+      if (claimed && x) releaseRepair(x, { kind: 'rework', at: meta.at, costRub: meta.costRub, applied: meta.edits.length });
       if (ap(s).runs[r.id]!.status !== 'running' || !x?.autopilot || x.status !== 'rendered') return false;
       x.autopilot.prevVideos = [...(x.autopilot.prevVideos ?? []), { file: prevFile, sha256: x.video!.sha256, verdict: x.video!.qc?.verdict }];
       x.autopilot.reworks += 1;
+      x.autopilot.reworkHistory = [...(x.autopilot.reworkHistory ?? []), decision.fingerprint];
+      const ver = decision.kind === 'visual' ? addRevision(x, episode!, meta) : activeVersion(x);
       this.d.store.transition(x, 'script_approved', `автодоработка ${r.id}: вердикт ${x.video!.qc?.verdict}`);
       for (const j of Object.values(s.jobs)) if (j.projectId === x.id && j.kind === 'render' && j.params?.autopilotRun === r.id && j.status === 'done') j.status = 'cancelled';
-      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: 1, scriptHash: x.approvedHash!, paid: f > 0, ...(f > 0 ? { approvedBudgetRub: f } : {}) });
+      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: ver.v, scriptHash: ver.hash, paid: f > 0, ...(f > 0 ? { approvedBudgetRub: f } : {}) });
       job.params = { voiced: 1, autopilotRun: r.id, rework: 1, ...(s.batches?.[`b${r.id}`] ? { batch: `b${r.id}` } : {}) };
       const b = s.batches?.[`b${r.id}`];
       if (b && !b.jobIds.includes(job.id)) b.jobIds.push(job.id);
       return true;
     });
     if (!ok) return false;
-    await this.markItem(r.id, p.id, { state: 'rendering', reworks: it.reworks + 1, note: 'автодоработка' });
+    await this.markItem(r.id, p.id, { state: 'rendering', reworks: it.reworks + 1, note: `автодоработка: ${meta.kind === 'rework' ? `GPT-редактор, правок ${meta.edits.length}` : decision.reason}` });
     this.d.onRenderQueued?.();
     return true;
   }
+
 
   // ------------------------------------------------------------ этап 6: итог
 
@@ -1520,7 +2145,8 @@ export class AutopilotController {
     // резерв пополняется сразу после расхода, чтобы между циклами не оставаться на дне (сбой не фатален)
     let refillNote: string | undefined;
     try {
-      refillNote = await this.refillIfNeeded(this.snap().autopilot!.runs[r.id]!, false);
+      // CF-07: в режиме очереди резерв тем не пополняется (платных запросов редакции нет)
+      refillNote = this.queueMode ? undefined : await this.refillIfNeeded(this.snap().autopilot!.runs[r.id]!, false);
     } catch (e) {
       refillNote = `резерв не пополнен: ${redact(String((e as Error).message)).slice(0, 100)}`;
     }
@@ -1539,6 +2165,37 @@ export class AutopilotController {
       `🤖 Цикл ${r.id} завершён: готово ${ready} из ${items.length}${blocked ? `, заблокировано ${blocked}` : ''}${failed ? `, ошибок ${failed}` : ''}.\nРасходы ${rubs(spent)} из ${rubs(run.budget.totalRub)}.${blocked ? '\n⛔ Ролики с дефектом не публикуются.' : ''}`,
       [[{ text: '🎞 Готовые ролики', callback_data: 'ap|ready' }, await this.d.store.detailsButton(det)]],
     );
+    await this.maybeReplace(r.id).catch((e: unknown) => this.log(`замена роликов: ${redact(String((e as Error).message)).slice(0, 120)}`));
+  }
+
+  /**
+   * CF-06.3: заблокированный после доработок ролик заменяется другим сценарием — дочерним циклом в ОСТАТКЕ потолка,
+   * согласованного владельцем для родительского цикла. Один раунд замены; остальные ролики цикла не затрагиваются.
+   */
+  private async maybeReplace(parentId: string): Promise<void> {
+    const parent = this.snap().autopilot?.runs[parentId];
+    const a = this.autonomy();
+    if (!parent?.autoStart || parent.replaces || parent.replacedBy || !a.enabled || !a.approval) return;
+    const need = Object.values(parent.items).filter((i) => i.state === 'blocked' && i.needsReplacement).length;
+    if (!need) return;
+    const remaining = a.approval.maxRunRub - this.runSpent(this.snap(), parent);
+    const offer = await this.createOffer(need);
+    if (offer.kind !== 'ok') return;
+    if (offer.forecast.budget.totalRub > remaining + 1e-9) {
+      await this.setRun(offer.run.id, (x) => void (x.status = 'declined'));
+      await this.setRun(parentId, (x) => void x.limitations.push(`замена ${need} ролика не выполнена: остаток согласованного потолка ${remaining.toFixed(2)} ₽ меньше нужных ${offer.forecast.budget.totalRub.toFixed(2)} ₽`));
+      return;
+    }
+    await this.d.store.tx((s) => {
+      const c = ap(s).runs[offer.run.id];
+      const p = ap(s).runs[parentId];
+      if (c) {
+        c.replaces = parentId;
+        c.autoStart = { basis: 'owner-policy', policyVersion: a.approval!.policyVersion, approvedAt: a.approval!.at, mode: a.mode, startedAt: this.now().toISOString() };
+      }
+      if (p) p.replacedBy = offer.run.id;
+    });
+    await this.decide(offer.run.id, offer.run.token, 'go');
   }
 
   private runDetails(r: AutopilotRun): string {
@@ -1570,6 +2227,8 @@ export class AutopilotController {
     const st = this.snap();
     const r = st.autopilot?.runs[id];
     if (!r) return;
+    // CF-06.6: в автономном режиме владелец получает один итоговый отчёт, а не поток служебных обновлений
+    if (r.autoStart) return;
     const items = Object.values(r.items);
     const parts = [
       `🤖 Цикл ${r.id}: ${this.statusLine(r, st)}`,

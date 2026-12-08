@@ -9,6 +9,8 @@ import { redact } from '../core/redact.js';
 import { galleryLink, handleGallery } from './gallery.js';
 import { handleMiniApp } from '../miniapp/http.js';
 import type { MiniAppService } from '../miniapp/service.js';
+import { handleFunnel } from '../funnel/http.js';
+import type { FunnelService } from '../funnel/service.js';
 import { CALLBACK_PATH, createAuthLink, handleCallback, publicBaseUrl, type WebAuthDeps } from './youtubeWebAuth.js';
 
 /**
@@ -29,6 +31,7 @@ export interface AppOptions {
   log?: (line: string) => void;
   /** CF-05.2: Mini App; сервис появляется после запуска бота. */
   miniApp?: () => MiniAppService | undefined;
+  funnel?: () => FunnelService | undefined;
   now?: () => number;
 }
 
@@ -202,6 +205,8 @@ export function createApp(env: Env, opts: AppOptions = {}): Server {
         if (!authorize(req, res)) return;
         return send(res, 200, galleryLink(env, publicBaseUrl(env)));
       }
+
+      if (await handleFunnel({ env, service: opts.funnel ?? (() => undefined) }, req, res, url)) return;
 
       if (await handleMiniApp({ env, service: opts.miniApp ?? (() => undefined), insecure, ip: clientIp, now: opts.now }, req, res, url)) return;
 

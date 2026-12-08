@@ -169,6 +169,17 @@ function simplifyScene(scene: SceneT): SceneT {
   return simple;
 }
 
+/** CF-06.3: принудительное упрощение только указанных сцен (остальные и все реплики/тайминг не меняются). */
+export function simplifyScenes(episode: EpisodeT, sceneIds: readonly string[]): EpisodeT {
+  const result = structuredClone(episode);
+  result.scenes = result.scenes.map((sc) => {
+    if (!sceneIds.includes(sc.id)) return sc;
+    const simple = simplifyScene(sc);
+    return placeScene(result, simple, true) ? simple : sc;
+  });
+  return result;
+}
+
 /** Исправляет копию визуального слоя, сохраняя сценарий, реплики и тайминг. */
 export function repairVisualLayout(episode: EpisodeT): EpisodeT {
   const result = structuredClone(episode);
@@ -186,7 +197,7 @@ export function repairVisualLayout(episode: EpisodeT): EpisodeT {
   return result;
 }
 
-export const VISUAL_LAYOUT_REVISION = 2;
+export const VISUAL_LAYOUT_REVISION = 3;
 
 export class VisualLayoutError extends Error {
   constructor(readonly phase: 'до озвучки' | 'после синхронизации' | 'до рендера', readonly problems: string[]) {

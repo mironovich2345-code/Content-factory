@@ -5,6 +5,7 @@ import { blockActive } from './Blocks.js';
 import { linePhrases, phraseLines, EXPERT_SUB } from './phrases.js';
 import { episodeDurationSec, Episode, type EpisodeT } from './schema.js';
 import { SAFE } from '../style/tokens.js';
+import { subtitleInk, zoneViolations } from './safeZones.js';
 import { layoutCaption, layoutCounter } from './layout.js';
 import { sampleNumber } from './sample.js';
 import { formatNumber } from './EpisodeVideo.js';
@@ -22,8 +23,9 @@ export interface EpisodeCheck {
 }
 
 export const DURATION_RANGE = { min: 30, max: 45 } as const;
-/** GENNADY 3.0: экспертный ролик 45–60 с. */
-export const EXPERT_DURATION_RANGE = { min: 45, max: 60 } as const;
+/** CF-07.1: допустимая длительность экспертного ролика 25–90 с; 45–60 с — рекомендация. */
+export const EXPERT_DURATION_RANGE = { min: 25, max: 90 } as const;
+export const EXPERT_DURATION_RECOMMENDED = { min: 45, max: 60 } as const;
 /** Максимальный промежуток без нового визуального акцента в экспертном ролике, с. */
 export const MAX_ACCENT_GAP = { warn: 3, error: 3.6 } as const;
 
@@ -135,6 +137,10 @@ export function checkEpisode(data: unknown, options: { deferDuration?: boolean }
           const to = i + 1 < ps.length ? l.t + ps[i + 1]!.at : l.t + l.d;
           if (phraseLines(p.text).length > EXPERT_SUB.maxLines) errors.push(`${s.id}: фраза субтитра «${p.text.slice(0, 24)}…» длиннее ${EXPERT_SUB.maxLines} строк`);
           if (s.blocks.some((b) => b.hideSubtitles && blockActive(b, from + 0.05, s.duration))) return;
+          const placed = expertPlacement(ep, s, p.text, from, to, l.actor !== (ep.narrator ?? 'gennady'));
+          // CF-07.3.2: фактические границы текста (шрифт, обводка, строки) — в безопасной зоне платформ
+          const bad = zoneViolations(subtitleInk(p.text, placed.pos, l.actor !== (ep.narrator ?? 'gennady')));
+          if (bad.length) errors.push(`${s.id}: субтитр «${p.text.slice(0, 24)}…» выходит за безопасную зону (${bad.map((v) => `${v.side} на ${v.px} px`).join(', ')})`);
           if (expertPlacement(ep, s, p.text, from, to, l.actor !== (ep.narrator ?? 'gennady')).covers) errors.push(`${s.id}: фраза «${p.text.slice(0, 24)}…» закрывает лицо или графику в любой позиции`);
           // заголовок не дублирует субтитр без необходимости
           const norm = (x: string) => x.toLowerCase().replace(/[^а-яёa-z0-9 ]/g, '').trim();

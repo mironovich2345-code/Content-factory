@@ -14,6 +14,8 @@ export interface RecordedCall {
 export class MockTelegram implements TgTransport {
   readonly calls: RecordedCall[] = [];
   webhookUrl = '';
+  /** CF-07: содержимое «присланных» файлов по file_id. */
+  readonly files = new Map<string, Buffer>();
   private nextId = 100;
   private queue: TgUpdate[][] = [];
 
@@ -48,6 +50,13 @@ export class MockTelegram implements TgTransport {
     };
   }
 
+  async download(fileId: string, maxBytes: number): Promise<Buffer> {
+    const b = this.files.get(fileId);
+    if (!b) throw new Error('файл не найден');
+    if (b.length > maxBytes) throw new Error('файл слишком большой');
+    return b;
+  }
+
   pushUpdates(batch: TgUpdate[]): void {
     this.queue.push(batch);
   }
@@ -73,6 +82,13 @@ export class UpdateFactory {
 
   text(text: string, from = this.ownerId, chatType = 'private', date = this.now()): TgUpdate {
     return { update_id: this.uid++, message: { message_id: this.mid++, from: { id: from }, chat: { id: chatType === 'private' ? from : -100500, type: chatType }, text, date } };
+  }
+
+  /** Присланный владельцем файл (CF-07). Содержимое кладётся в mock.files. */
+  file(mock: { files: Map<string, Buffer> }, name: string, content: string | Buffer, from = this.ownerId, date = this.now()): TgUpdate {
+    const id = `up-${this.uid}-${this.mid}`;
+    mock.files.set(id, Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8'));
+    return { update_id: this.uid++, message: { message_id: this.mid++, from: { id: from }, chat: { id: from, type: 'private' }, document: { file_id: id, file_name: name, file_size: mock.files.get(id)!.length }, date } };
   }
 
   click(data: string, messageId: number, from = this.ownerId): TgUpdate {

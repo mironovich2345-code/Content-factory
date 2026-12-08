@@ -34,12 +34,12 @@ function json(res: ServerResponse, status: number, body: unknown): void {
   res.end(text);
 }
 
-async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function body(req: IncomingMessage, limit = 8 * 1024): Promise<Record<string, unknown>> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const c of req) {
     size += (c as Buffer).length;
-    if (size > 8 * 1024) throw Object.assign(new Error('body too large'), { status: 413 });
+    if (size > limit) throw Object.assign(new Error('body too large'), { status: 413 });
     chunks.push(c as Buffer);
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
@@ -92,9 +92,17 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
   if (path.startsWith('/app/media/') && req.method === 'GET') {
     const id = decodeURIComponent(path.slice('/app/media/'.length));
     if (!svc) return json(res, 503, { error: 'NOT_READY' }), true;
-    if (!svc.mediaValid(id, Number(url.searchParams.get('exp')), url.searchParams.get('sig') ?? '')) return json(res, 403, { error: 'FORBIDDEN' }), true;
-    const file = svc.videoFile(id);
-    const abs = file ? resolveProjectPath(file) : undefined;
+    const dl = url.searchParams.get('dl') === '1';
+    if (!svc.mediaValid(dl ? `${id}:dl` : id, Number(url.searchParams.get('exp')), url.searchParams.get('sig') ?? '')) return json(res, 403, { error: 'FORBIDDEN' }), true;
+    let abs: string | undefined;
+    if (dl) {
+      const t = await svc.downloadTarget(id);
+      if ('error' in t) return json(res, t.status, { error: t.error }), true;
+      abs = t.file;
+    } else {
+      const file = svc.videoFile(id);
+      abs = file ? resolveProjectPath(file) : undefined;
+    }
     if (!abs || !existsSync(abs)) return json(res, 404, { error: 'NOT_FOUND' }), true;
     const size = statSync(abs).size;
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
@@ -109,7 +117,7 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
       }
       if (start > end || start >= size) return res.writeHead(416, { 'Content-Range': `bytes */${size}` }), res.end(), true;
     }
-    res.writeHead(range ? 206 : 200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff', ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) });
+    res.writeHead(range ? 206 : 200, { ...(dl ? { 'Content-Disposition': `attachment; filename="${id.replace(/[^a-z0-9_-]/gi, '')}.mp4"` } : {}), 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff', ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) });
     createReadStream(abs, { start, end }).pipe(res);
     return true;
   }
@@ -145,8 +153,45 @@ export async function handleMiniApp(h: MiniAppHttp, req: IncomingMessage, res: S
           const r = await svc.saveSettings(await body(req));
           return json(res, 'error' in r ? 400 : 200, r), true;
         }
-        case 'POST offer':
-          return json(res, 200, await svc.offer()), true;
+        case 'GET storage':
+          return json(res, 200, svc.storage()), true;
+        case 'GET costs':
+          return json(res, 200, svc.costs()), true;
+        case 'POST autonomy': {
+          const r = await svc.saveAutonomy(init.userId, await body(req));
+          return json(res, 'error' in r ? 400 : 200, r), true;
+        }
+        case 'POST emergency-stop':
+          return json(res, 200, await svc.emergencyStop()), true;
+        case 'POST publish-policy': {
+          const r = await svc.savePublishPolicy(init.userId, await body(req));
+          return json(res, 'error' in r ? 400 : 200, r), true;
+        }
+        case 'POST scripts/import': {
+          // пакет до 100 сценариев — до 2,5 МБ JSON
+          const b = await body(req, 2_500_000);
+          if (typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'BAD_REQUEST', message: 'Нет текста пакета' }), true;
+          return json(res, 200, await svc.importScripts(b.text, typeof b.fileName === 'string' ? b.fileName.slice(0, 80) : undefined)), true;
+        }
+        case 'GET video-link': {
+          const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? '';
+          const r = svc.downloadLink(id);
+          return json(res, 'error' in r ? 404 : 200, r), true;
+        }
+        case 'GET scripts/preview': {
+          const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? '';
+          return json(res, 200, svc.scriptPreview(id)), true;
+        }
+        case 'POST scripts/action': {
+          const r = (await svc.scriptAction(await body(req, 400_000))) as object;
+          return json(res, 'error' in r ? 400 : 200, r), true;
+        }
+        case 'POST offer': {
+          const b = await body(req);
+          const count = typeof b.count === 'number' && b.count >= 1 && b.count <= 100 ? Math.floor(b.count) : undefined;
+          const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === 'string').slice(0, 100) : undefined;
+          return json(res, 200, await svc.offer(count, ids)), true;
+        }
         case 'POST confirm': {
           const b = await body(req);
           const op = b.op === 'no' ? 'no' : b.op === 'go' ? 'go' : undefined;

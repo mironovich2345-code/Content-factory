@@ -373,7 +373,8 @@ describe('CF-04: образ А в производстве', () => {
       expect(checkEpisode(r.episode).errors).toEqual(checkEpisode(ep).errors);
     }
     // эталон: в первой сцене голова не помещалась — масштаб подобран автоматически
-    expect(applyLook(loadEpisode('ai-more-work'), 'chibi').adjusted[0]).toMatch(/01-hook/);
+    // после подъёма Геннадия в «сцену» (CF-06.2) голова помещается без подгонки; подгонка, если нужна, названа явно
+    expect(applyLook(loadEpisode('ai-more-work'), 'chibi').adjusted.every((a) => /^\d\d-/.test(a))).toBe(true);
     // явно классический и уже заданный образ не меняются
     expect(applyLook(loadEpisode('ai-more-work'), 'classic').episode.look).toBeUndefined();
   });

@@ -18,7 +18,7 @@ import { autoReworkPlan } from '../src/qc/rework.js';
 import { qcCaption, qcDetails, summarize } from '../src/qc/summary.js';
 import { technicalCheck } from '../src/qc/technical.js';
 import type { QcCheck, QcIssue } from '../src/qc/types.js';
-import { FakeVisionReviewer } from '../src/qc/vision.js';
+import { FakeVisionReviewer, VisionResponseError, type VisionReviewer } from '../src/qc/vision.js';
 
 /**
  * CF-03.4: автопроверка на НАСТОЯЩИХ MP4, собранных FFmpeg (видео 1080×1920 с движением, «речь» — тон с
@@ -169,6 +169,15 @@ describe('CF-03.4: вердикт, бюджет, кеш', () => {
     expect(vision.calls).toHaveLength(1);
   }, 180_000);
 
+  it('CF-06.3: некорректный ответ ИИ-редактора не считается успешной проверкой', async () => {
+    const bad: VisionReviewer = { name: 'bad', estimateRub: () => 0, review: async () => { throw new VisionResponseError('ответ неполный', 0.3); } };
+    const r = await run('ok.mp4', { env: aiEnv, vision: bad, recognizer: (a: Activity): Recognizer => new SimulatedRecognizer(ep, a), cacheDir: f('cache-bad') });
+    expect(r.verdict).not.toBe('accept');
+    expect(r.checks.find((c) => c.id === 'vision')).toMatchObject({ status: 'failed', mandatory: true });
+    expect(r.score).toBeUndefined();
+    expect(r.costRub).toBeGreaterThanOrEqual(0.3);
+  }, 180_000);
+
   it('критическая техническая ошибка — платный ИИ-анализ не запускается', async () => {
     const vision = new FakeVisionReviewer({ scores: good });
     const r = await run('novoice.mp4', { env: aiEnv, vision });
@@ -233,10 +242,10 @@ describe('CF-03.4: выборка кадров, прогноз, Telegram', () =>
     expect(qcForecast(baseEnv, 60)).toMatchObject({ rub: 0, ai: false });
     const unk = qcForecast(parseEnv({ CF_DATA_DIR: tmp, QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_ASR_PROVIDER: 'openai' }), 60);
     expect(unk.unknown).toEqual(expect.arrayContaining(['QC_IMAGE_INPUT_TOKENS', 'QC_ASR_USD_PER_MIN']));
-    const known = qcForecast(parseEnv({ CF_DATA_DIR: tmp, USD_RUB_RATE: '100', QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_IMAGE_INPUT_TOKENS: '85', QC_ASR_PROVIDER: 'openai', QC_ASR_MODEL: 'whisper-1', OPENAI_API_KEY: FAKE.openai, QC_ASR_USD_PER_MIN: '0.006', OPENAI_MODEL_QC: 'gpt-6-luna' }), 60);
+    const known = qcForecast(parseEnv({ CF_DATA_DIR: tmp, USD_RUB_RATE: '100', QC_AI_ENABLED: 'true', QC_VISION_CONFIRMED: 'true', QC_IMAGE_INPUT_TOKENS: '85', QC_ASR_PROVIDER: 'openai', QC_ASR_MODEL: 'whisper-1', OPENAI_API_KEY: FAKE.openai, QC_ASR_USD_PER_MIN: '0.006', OPENAI_MODEL_QC: 'gpt-6-luna', QC_BUDGET_RUB: '3' }), 60);
     expect(known.unknown).toEqual([]);
     expect(known.asrRub).toBeCloseTo(0.6, 2);
-    expect(known.rub).toBeLessThanOrEqual(1);
+    expect(known.rub).toBeLessThanOrEqual(3);
   });
 
   it('подпись ≤ 250 символов: «готов + качество + расходы» или «требуется доработка + N проблем»', async () => {

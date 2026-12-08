@@ -23,7 +23,7 @@ import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
 import { BudgetCeilingError, BudgetMeter, newJobBudget, remainingRub } from './meter.js';
 import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
 import { modelFor } from '../adapters/openaiModels.js';
-import { qcForecast, qcProductionBlock } from '../qc/providers.js';
+import { qcForecastReserve, qcProductionBlock } from '../qc/providers.js';
 
 /**
  * Редакция CF-03.2 в Telegram: недельное исследование, пул проблем, библиотека сценариев, утреннее согласование.
@@ -41,6 +41,8 @@ export interface EditorialDeps {
   messenger: Messenger;
   ledger: Ledger;
   ownerChatId: number;
+  /** CF-06.4: автономный автопилот владеет расписанием — утренний пакет и плановое исследование не дублируются. */
+  scheduleSuppressed?: () => boolean;
   search?: (o: TavilySearchOptions) => Promise<TavilyResult[]>;
   generate?: (o: GenerateOptions) => Promise<{ text: string; costRub: number }>;
   /** Поставлен рендер (предварительный, бесплатный) — разбудить воркер. */
@@ -334,7 +336,7 @@ export class EditorialController {
       await this.send(`⛔ ${esc(reason ?? 'Исходное видео ap4 недоступно')}`);
       return;
     }
-    const estimateRub = qcForecast(this.env, 60).rub;
+    const estimateRub = qcForecastReserve(this.env).rub;
     const budgetBlock = this.guard().precheckTotal(estimateRub, true);
     if (budgetBlock) {
       await this.send(`⛔ ${esc(budgetBlock)}`);
@@ -394,7 +396,7 @@ export class EditorialController {
     let lines = 0;
     let cached = 0;
     let qcTotal = 0;
-    const qcRub = qcForecast(this.env, 60).rub;
+    const qcRub = qcForecastReserve(this.env).rub;
     for (const pid of projectIds) {
       const p = st.projects[pid];
       if (!p) continue;
@@ -482,7 +484,7 @@ export class EditorialController {
         if (reason) return { error: reason };
         if ((project!.video?.sha256 ?? '') !== p.params.sourceSha256 || project!.approvedHash !== p.params.scriptHash ||
             (latestRenderJob(st, project!)?.id ?? '') !== (p.params.sourceJob ?? '')) return { error: 'Исходная версия изменилась' };
-        if (qcForecast(this.env, 60).rub > p.estimateRub) return { error: 'Смета QC изменилась. Запросите новый прогноз.' };
+        if (qcForecastReserve(this.env).rub > p.estimateRub) return { error: 'Смета QC изменилась. Запросите новый прогноз.' };
         if (Object.values(st.jobs).some((j) => j.projectId === project!.id && (j.status === 'queued' || j.status === 'running'))) {
           return { error: 'Повторный рендер уже запущен' };
         }
@@ -1143,7 +1145,7 @@ export class EditorialController {
     const env = this.env;
     const t = this.today();
     const e = this.snap();
-    if (env.EDITORIAL_SCHEDULE_ENABLED) {
+    if (env.EDITORIAL_SCHEDULE_ENABLED && !this.d.scheduleSuppressed?.()) {
       if (validHhmm(env.MORNING_DIGEST_TIME) && isDue(t, env.MORNING_DIGEST_TIME) && e.schedule.lastDigestDate !== t.date) await this.sendDigest();
       for (const p of Object.values(e.packages)) {
         if (p.status === 'postponed' && p.resendAt && p.resendAt <= this.now().toISOString()) {

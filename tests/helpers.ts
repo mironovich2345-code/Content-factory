@@ -20,7 +20,8 @@ export function tmpDir(): string {
 }
 
 export function testEnv(overrides: Record<string, string> = {}): Env {
-  return parseEnv({ CF_DATA_DIR: tmpDir(), ...overrides });
+  // CF-07: прежние тесты редакции работают в режиме editorial; режим очереди включается явно
+  return parseEnv({ CF_DATA_DIR: tmpDir(), CONTENT_SOURCE: 'editorial', ...overrides });
 }
 
 export function ctxFor(env: Env) {

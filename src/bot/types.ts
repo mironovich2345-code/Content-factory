@@ -59,6 +59,8 @@ export interface ScriptVersion {
   source: 'template' | 'openai' | 'owner';
   templateId?: string;
   createdAt: string;
+  /** CF-07.3.1: версия получена правкой визуала после QC; родитель и список правок сохраняются (исходная версия не перезаписывается). */
+  revision?: { parent: number; parentHash: string; kind: 'repair' | 'rework' | 'simplify'; edits: string[]; rejected: string[]; costRub: number; at: string };
 }
 
 export interface Feedback {
@@ -104,6 +106,8 @@ export interface VideoInfo {
   /** Автопроверка качества (CF-03.4): краткая сводка; полный отчёт — qc.reportFile на Volume. */
   qc?: QcSummary;
   gate?: import('../qc/gate.js').VideoGate;
+  /** CF-07.2: повторная проверка готового MP4 (без рендера и озвучки). running после перезапуска → interrupted, без автоплатежей. */
+  qcRecheck?: { status: 'running' | 'done' | 'failed' | 'interrupted'; startedAt: string; finishedAt?: string; attempts: number; note?: string };
 }
 
 export interface RenderStats {
@@ -141,6 +145,8 @@ export interface Project {
   currentVersion: number;
   approvedVersion?: number;
   approvedHash?: string;
+  /** CF-07.3.1: учёт ремонта визуала: общий лимит попыток, согласованная смета, защита от двойного запуска. */
+  repair?: { attempts: number; approvedRub: number; spentRub: number; running?: { at: string; kind: 'repair' | 'rework' }; history: { at: string; kind: string; version?: number; applied: number; costRub: number; note?: string }[] };
   video?: VideoInfo;
   approvedVideoSha256?: string;
   feedback: Feedback[];
@@ -232,6 +238,12 @@ export interface BotState {
   autopilot?: AutopilotState;
   /** CF-05: публикации приостановлены из-за ограничения площадки. */
   publishPaused?: { reason: string; at: string };
+  /** CF-06.5: политика автопубликации, утверждённая владельцем (отдельно от ручного одобрения файлов). */
+  autoPublishPolicy?: import('../publish/autoPolicy.js').AutoPublishPolicy;
+  /** CF-06.7: события воронки (переходы, заявки, оплаты) от подключённых источников. */
+  funnel?: import('../funnel/types.js').FunnelState;
+  /** CF-07: постоянная очередь внешних сценариев — основной источник производства. */
+  scriptQueue?: import('../queue/types.js').ScriptQueueState;
 }
 
 export interface ProjectAutopilot {
@@ -248,6 +260,10 @@ export interface ProjectAutopilot {
   released?: boolean;
   /** Предыдущие версии видео (сохраняются при автодоработке). */
   prevVideos?: { file: string; sha256: string; verdict?: string }[];
+  /** CF-06.3: отпечатки уже применённых исправлений — одно и то же дважды не повторяется. */
+  reworkHistory?: string[];
+  /** CF-06.5: основание автодопуска к публикации (не ручное одобрение владельца). */
+  autoAdmission?: import('../publish/autoPolicy.js').AutoAdmission;
 }
 
 export interface ProductionBatch {

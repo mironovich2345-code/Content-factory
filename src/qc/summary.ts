@@ -18,6 +18,8 @@ export interface QcSummary {
   notRun: string[];
   reportFile: string;
   error?: string;
+  /** CF-07.2: почему ИИ-проверка остановлена (лимит токенов и расход) — для повторной проверки с увеличенным лимитом. */
+  stop?: { reason: string; limit: number; outputTokens?: number; retried?: boolean; text: string };
 }
 
 export function summarize(r: QcReport, reportFile: string): QcSummary {
@@ -34,7 +36,13 @@ export function summarize(r: QcReport, reportFile: string): QcSummary {
     asrRub: Math.round(cost('transcript') * 100) / 100,
     notRun: r.checks.filter((c) => c.mandatory && (c.status === 'not_run' || c.status === 'skipped')).map((c) => c.title),
     reportFile,
+    ...stopOf(r),
   };
+}
+
+function stopOf(r: QcReport): { stop?: NonNullable<QcSummary['stop']> } {
+  const c = r.checks.find((x) => x.id === 'vision' && x.stop);
+  return c?.stop ? { stop: { ...c.stop, text: c.reason ?? '' } } : {};
 }
 
 const plural = (k: number, one: string, few: string, many: string) => {

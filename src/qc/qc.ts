@@ -1,3 +1,4 @@
+import { classifyVisionIssues, geometryBrief, measureSubtitles } from './geometryCheck.js';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -10,7 +11,7 @@ import { compareTranscript, type Recognizer } from './asr.js';
 import { extractFrames, ocrChecks, sampleTimes } from './frames.js';
 import { technicalCheck } from './technical.js';
 import { type FixArea, QC_CRITERIA_VERSION, type QcCheck, type QcIssue, type QcReport, type QcScores, type Verdict } from './types.js';
-import { type VisionReviewer, visionPrompt } from './vision.js';
+import { type VisionReviewer, VisionIncompleteError, VisionResponseError, retryTokens, visionPrompt } from './vision.js';
 
 const execFileP = promisify(execFile);
 
@@ -45,17 +46,22 @@ export interface QcInput {
   budget?: QcBudget;
   videoId?: string;
   now?: () => Date;
+  /** CF-07.2: начальный лимит выходных токенов ИИ-редактора (повторная проверка после остановки по лимиту); по умолчанию QC_MAX_OUTPUT_TOKENS. */
+  visionMaxTokens?: number;
+  /** CF-07.2: явный повтор владельцем — защита от двойной оплаты идентичного запроса снимается. */
+  repeat?: boolean;
 }
 
-export function cacheKey(sha256: string, models: { vision?: string; asr?: string }): string {
-  return createHash('sha256').update(JSON.stringify({ v: QC_CRITERIA_VERSION, sha256, models })).digest('hex').slice(0, 24);
+export function cacheKey(sha256: string, models: { vision?: string; asr?: string }, floor = 85): string {
+  return createHash('sha256').update(JSON.stringify({ v: QC_CRITERIA_VERSION, sha256, models, ...(floor > 85 ? { floor } : {}) })).digest('hex').slice(0, 24);
 }
 
-export function verdictOf(checks: QcCheck[], issues: QcIssue[], score: number | undefined): Verdict {
+/** minAccept — минимальная оценка допуска (CF-07: порог GPT-контроля QC_MIN_SCORE_FLOOR = 88; ниже 85 не бывает). */
+export function verdictOf(checks: QcCheck[], issues: QcIssue[], score: number | undefined, minAccept = 85): Verdict {
   if (issues.some((i) => i.severity === 'critical')) return 'blocked';
   if (checks.some((c) => c.mandatory && (c.status === 'not_run' || c.status === 'skipped')) || score === undefined) return 'incomplete';
   if (score < 70) return 'reject';
-  if (score < 85 || checks.some((c) => c.mandatory && c.status === 'failed') || issues.some((i) => i.severity === 'major')) return 'rework';
+  if (score < Math.max(85, minAccept) || checks.some((c) => c.mandatory && c.status === 'failed') || issues.some((i) => i.severity === 'major')) return 'rework';
   return 'accept';
 }
 
@@ -78,7 +84,7 @@ export async function runQc(q: QcInput): Promise<QcReport> {
   const recName = typeof q.recognizer === 'function' ? 'simulated-asr' : q.recognizer?.name;
   const models = { ...(visionOn ? { vision: q.vision!.name } : {}), ...(asrOn ? { asr: recName } : {}) };
   mkdirSync(q.cacheDir, { recursive: true });
-  const cached = path.join(q.cacheDir, `${cacheKey(q.sha256, models)}-${createHash('sha256').update(JSON.stringify([q.visualLayout ?? null, env.QC_FRAMES_MAX])).digest('hex').slice(0, 12)}.json`);
+  const cached = path.join(q.cacheDir, `${cacheKey(q.sha256, models, env.QC_MIN_SCORE_FLOOR)}-${createHash('sha256').update(JSON.stringify([q.visualLayout ?? null, env.QC_FRAMES_MAX])).digest('hex').slice(0, 12)}.json`);
   const complete = (r: QcReport) => r.verdict !== 'incomplete' && !r.checks.some((c) => c.mandatory && (c.status === 'not_run' || c.status === 'skipped'));
   if (existsSync(cached)) {
     const r = JSON.parse(readFileSync(cached, 'utf8')) as QcReport;
@@ -163,23 +169,63 @@ export async function runQc(q: QcInput): Promise<QcReport> {
   else if (!env.QC_AI_ENABLED) checks.push(visCheck('not_run', 'ИИ-проверки выключены (QC_AI_ENABLED=false)'));
   else if (!env.QC_VISION_CONFIRMED) checks.push(visCheck('not_run', 'поддержка изображений моделью не подтверждена (QC_VISION_CONFIRMED=false)'));
   else {
-    const input = { frames, episode: q.episode, transcript, instrumental: issues };
-    const est = q.vision.estimateRub(frames.length, visionPrompt(input).length);
-    const left = Math.min(q.budget?.remainingRub() ?? env.QC_BUDGET_RUB, env.QC_BUDGET_RUB - cost);
+    const meas = measureSubtitles(q.episode, frames.map((f) => f.t));
+    const input = { frames, episode: q.episode, transcript, instrumental: issues, geometry: geometryBrief(meas) };
+    const promptLen = visionPrompt(input).length;
+    let limit = q.visionMaxTokens ?? env.QC_MAX_OUTPUT_TOKENS;
+    const est = q.vision.estimateRub(frames.length, promptLen, limit);
+    const room = () => Math.min(q.budget?.remainingRub() ?? env.QC_BUDGET_RUB, env.QC_BUDGET_RUB - cost);
     if (!Number.isFinite(est)) checks.push(visCheck('not_run', 'цена анализа кадров неизвестна (тариф модели или QC_IMAGE_INPUT_TOKENS) — неизвестная цена не считается нулевой'));
-    else if (est > left + 1e-9) checks.push(visCheck('not_run', `оценка ${est.toFixed(2)} ₽ больше остатка бюджета проверки ${left.toFixed(2)} ₽`));
+    else if (est > room() + 1e-9) checks.push(visCheck('not_run', `оценка ${est.toFixed(2)} ₽ (лимит ответа ${limit} токенов) больше остатка бюджета проверки ${room().toFixed(2)} ₽`));
     else {
-      const r = await q.vision.review(input, { videoId: q.videoId });
-      cost += r.costRub;
-      if (r.costRub > 0) await q.budget?.spend(r.costRub);
-      scores = r.scores;
-      issues.push(...r.issues);
-      checks.push(visCheck(r.issues.some((i) => i.severity !== 'minor') ? 'failed' : 'passed', undefined, r.costRub));
-      notes.push(`ИИ-редактор видел ${frames.length} кадров выборки, а не непрерывное видео: ${r.summary}`);
+      let r: Awaited<ReturnType<typeof q.vision.review>> | undefined;
+      let visionCost = 0;
+      let retried = false;
+      for (let attempt = 1; attempt <= 2 && !r; attempt++) {
+        try {
+          r = await q.vision.review(input, { videoId: q.videoId, maxOutputTokens: limit, repeat: q.repeat || attempt > 1 });
+        } catch (e) {
+          if (!(e instanceof VisionResponseError)) throw e;
+          cost += e.costRub;
+          visionCost += e.costRub;
+          if (e.costRub > 0) await q.budget?.spend(e.costRub);
+          if (e instanceof VisionIncompleteError) {
+            // Остановка по лимиту токенов: одна контролируемая повторная проверка с увеличенным лимитом, если позволяет бюджет.
+            let why = '';
+            if (e.byTokens && attempt === 1) {
+              const next = retryTokens(limit);
+              const estNext = q.vision.estimateRub(frames.length, promptLen, next);
+              if (next > limit && Number.isFinite(estNext) && estNext <= room() + 1e-9) {
+                notes.push(`ИИ-проверка остановлена по лимиту ${limit} токенов (оплачено ${e.costRub.toFixed(2)} ₽); повтор с лимитом ${next}`);
+                limit = next;
+                retried = true;
+                continue;
+              }
+              why = `; повтор с лимитом ${next} не выполнен: ${next <= limit ? 'достигнут предел лимита' : `оценка ${Number.isFinite(estNext) ? estNext.toFixed(2) + ' ₽' : 'неизвестна'} больше остатка бюджета ${room().toFixed(2)} ₽`}`;
+            }
+            const c = visCheck('not_run', `${e.message}${retried ? '; повтор с увеличенным лимитом тоже остановлен' : ''}${why}`, visionCost);
+            c.stop = { ...e.stop, retried };
+            checks.push(c);
+            break;
+          }
+          checks.push(visCheck('failed', e.message, visionCost));
+          issues.push({ check: 'vision:invalid_response', area: 'edit', severity: 'major', problem: e.message, fix: 'повторить ИИ-проверку: ответ не принят как результат', method: 'ai-frames' });
+          break;
+        }
+      }
+      if (r) {
+        cost += r.costRub;
+        visionCost += r.costRub;
+        if (r.costRub > 0) await q.budget?.spend(r.costRub);
+        scores = r.scores;
+        issues.push(...classifyVisionIssues(r.issues, meas));
+        checks.push(visCheck(r.issues.some((i) => i.severity !== 'minor') ? 'failed' : 'passed', undefined, visionCost));
+        notes.push(`ИИ-редактор видел ${frames.length} кадров выборки, а не непрерывное видео: ${r.summary}`);
+      }
     }
   }
   const score = scores ? Object.values(scores).reduce((a, b) => a + b, 0) : undefined;
-  const verdict = verdictOf(checks, issues, score);
+  const verdict = verdictOf(checks, issues, score, q.env.QC_MIN_SCORE_FLOOR);
   if (!transcript) notes.push('Распознавание речи не выполнялось — речь проверена инструментально (где звучит голос), без сверки слов.');
   const report: QcReport = {
     version: QC_CRITERIA_VERSION,

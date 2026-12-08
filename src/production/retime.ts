@@ -83,6 +83,9 @@ export function sceneEventTimes(scene: SceneT): number[] {
   return ts.filter((t) => t > 0.01 && t < scene.duration - 0.01).sort((a, b) => a - b);
 }
 
+/** Минимальная длительность финала с призывом, с (совпадает с проверкой движка 4–7 с). */
+export const CTA_READABLE_MIN = 4.05;
+
 export function retimeEpisode(ep: EpisodeT, timings: LineTiming[], opts: { pauseScale?: number } = {}): { episode: EpisodeT; lines: RetimedLine[] } {
   const k = opts.pauseScale ?? 1;
   const P = ep.kind === 'expert' ? PAUSE_EXPERT : PAUSE;
@@ -140,6 +143,8 @@ export function retimeEpisode(ep: EpisodeT, timings: LineTiming[], opts: { pause
         newDuration = Math.max(newDuration, r3(cursor + act(span) + Math.min(Math.max(0.3, orig.duration - lastEnd - span), 1.0)));
       }
     }
+    // CF-07.1: финал с призывом показывается не короче читаемого минимума — надпись удерживается, пауз в речь не добавляется
+    if (ep.kind === 'expert' && scene.mode === 'cta') newDuration = Math.max(newDuration, CTA_READABLE_MIN);
     anchors.push([orig.duration, newDuration]);
     // опорные точки должны возрастать по исходному времени
     const mono: Anchor[] = [];

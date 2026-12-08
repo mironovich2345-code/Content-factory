@@ -145,6 +145,10 @@ export const EnvSchema = z.object({
   QC_ASR_USD_PER_MIN: optionalNum,
   /** Целевой бюджет ИИ-проверки одного ролика, ₽ (ориентир; превышение блокирует ИИ-часть). */
   QC_BUDGET_RUB: num(1),
+  /** CF-07.2: лимит выходных токенов ИИ-редактора (включая рассуждение). Рекомендуется 8192; входит в смету, резерв и preflight. */
+  QC_MAX_OUTPUT_TOKENS: num(8192),
+  /** CF-07.2: reasoning.effort только для QC (minimal | low | medium | high). Пусто — как OPENAI_REASONING_EFFORT; остальные операции не затрагиваются. */
+  QC_REASONING_EFFORT: optionalSecret,
   /** Автоматический цикл доработки по замечаниям — архитектурно предусмотрен, выключен до согласования. */
   QC_AUTO_REWORK: boolFlag,
   /** Переопределение тарифов: "gpt-6-luna=0.10/0.50;model=in/out" ($ за 1 млн токенов). */
@@ -184,6 +188,8 @@ export const EnvSchema = z.object({
 
   /** Площадки, где подтверждена интеграция ChatPlace («КАК» → Direct). Пусто — CTA-воронка нигде не показывается. */
   CHATPLACE_CONFIRMED_PLATFORMS: optionalSecret,
+  /** CF-06.7: общий секрет подписи событий воронки (POST /funnel/events). Пусто — приём событий выключен. */
+  FUNNEL_WEBHOOK_SECRET: optionalSecret,
 
   // --- Бот @gena_content_factory_bot (CF-03.1) ---
   /** Запуск бота (long polling) вместе с сервером. Выключен по умолчанию. */
@@ -270,6 +276,20 @@ export const EnvSchema = z.object({
   REUSE_COOLDOWN_DAYS: num(14),
   AI_CAREER_DIR: optionalSecret,
   AUTOPILOT_SCHEDULE_TIME: str(''),
+  /** CF-06.4: свободное место на Volume, МБ — ниже новые автоматические циклы не запускаются. */
+  AUTONOMY_MIN_FREE_MB: num(250),
+  /** Запуск позже этого окна (минут) после времени расписания пропускается, а не догоняется. */
+  AUTONOMY_LATE_WINDOW_MIN: num(180),
+  /** Цикл без изменений дольше N минут считается зависшим. */
+  AUTOPILOT_STALL_MIN: num(240),
+  /**
+   * CF-07: источник контента. queue — производство из очереди внешних сценариев (по умолчанию): поиск тем, Tavily,
+   * Trendsee, исследования, генерация тем и сценариев, пополнение резерва и редакционные расписания не запускаются.
+   * editorial — прежняя самостоятельная редакция (дополнительный выключенный режим).
+   */
+  CONTENT_SOURCE: z.enum(['queue', 'editorial']).default('queue'),
+  /** CF-07: минимальная оценка GPT-контроля (из 100) для допуска ролика; более строгие критерии QC сохраняются. */
+  QC_MIN_SCORE_FLOOR: num(88),
   GENNADY_LOOK: z.enum(['classic', 'chibi', 'expressive', 'caricature']).default('chibi'),
   EDITORIAL_AGENDA_SHARE: z.coerce.number().min(0).max(1).default(0.25),
   LIBRARY_TARGET: num(28),

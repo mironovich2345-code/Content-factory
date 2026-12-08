@@ -7,7 +7,7 @@ import type { Env } from '../config/env.js';
 import { redact } from '../core/redact.js';
 import type { EpisodeT } from '../video/engine/schema.js';
 import { SILENT_STAGES, STAGE_LABEL, STAGE_ORDER, type RenderStage } from '../video/renderJob.js';
-import { qcForecast, qcProductionBlock } from '../qc/providers.js';
+import { qcForecastReserve, qcProductionBlock } from '../qc/providers.js';
 import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
 import { Ledger } from '../core/ledger.js';
 import { produceVoiced, type ProduceResult } from '../production/produce.js';
@@ -24,6 +24,7 @@ import { batchText, type LiveStage } from './batch.js';
 import { humanError, qt } from './ui.js';
 import type { Recognizer } from '../qc/asr.js';
 import { runQc } from '../qc/qc.js';
+import { qcEpisodeFile } from './recheck.js';
 import { applyLook } from '../video/engine/lookFit.js';
 import { autoReworkPlan } from '../qc/rework.js';
 import { summarize, type QcSummary } from '../qc/summary.js';
@@ -331,7 +332,7 @@ export class RenderWorker {
       if (j.voiced) {
         if (!this.d.speechkit) throw new Error('озвучка не настроена (SpeechKit)');
         const qcBlock = qcProductionBlock(this.d.env);
-        const qcRub = qcForecast(this.d.env, 60).rub;
+        const qcRub = qcForecastReserve(this.d.env).rub;
         const voice = voicingForecast(this.d.env, episode, this.d.speechkit);
         if (j.cachedVoiceOnly && voice.cachedLines !== voice.lines) throw new Error('Исходная озвучка отсутствует в кеше');
         const job = this.d.store.snapshot().jobs[j.jobId]!;
@@ -514,6 +515,8 @@ export class RenderWorker {
     const workDir = path.join(this.d.store.dir, 'work', `${j.jobId}-qc`);
     try {
       mkdirSync(dir, { recursive: true });
+      // CF-07.2: финальная раскадровка нужна повторной проверке (положение кадров выборки); сохраняется рядом с отчётом
+      writeFileSync(qcEpisodeFile(this.d.env.CF_DATA_DIR, j.projectId, sha256), JSON.stringify(episode));
       const r = await runQc({
         env: this.d.env,
         file,

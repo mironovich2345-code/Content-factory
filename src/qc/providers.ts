@@ -60,6 +60,7 @@ export function qcForecast(env: Env, durationSec: number): QcForecast {
   if (!(env.QC_ASR_USD_PER_MIN! > 0)) unknown.push('QC_ASR_USD_PER_MIN');
   if (!(env.QC_IMAGE_INPUT_TOKENS! > 0)) unknown.push('QC_IMAGE_INPUT_TOKENS');
   if (!Number.isInteger(env.QC_FRAMES_MAX) || env.QC_FRAMES_MAX < 1 || env.QC_FRAMES_MAX > 24) unknown.push('QC_FRAMES_MAX');
+  if (!Number.isInteger(env.QC_MAX_OUTPUT_TOKENS) || env.QC_MAX_OUTPUT_TOKENS < 1024 || env.QC_MAX_OUTPUT_TOKENS > 32768) unknown.push('QC_MAX_OUTPUT_TOKENS (1024–32768)');
   if (!(env.USD_RUB_RATE! > 0)) unknown.push('USD_RUB_RATE');
 
   // Запас под сценарий, расшифровку, таймкоды выборки и инструментальные замечания.
@@ -68,7 +69,9 @@ export function qcForecast(env: Env, durationSec: number): QcForecast {
   if (!(visionRub > 0 && Number.isFinite(visionRub))) unknown.push('тариф анализа кадров (OPENAI_PRICES)');
   if (visionRub > env.BUDGET_PER_OPERATION_RUB || asrRub > env.BUDGET_PER_OPERATION_RUB) unknown.push('ИИ-проверка превышает лимит запроса');
   const total = visionRub + asrRub;
-  if (total > env.QC_BUDGET_RUB || !(env.QC_BUDGET_RUB > 0)) unknown.push('ИИ-проверка превышает QC_BUDGET_RUB');
+  if (total > env.QC_BUDGET_RUB || !(env.QC_BUDGET_RUB > 0)) {
+    unknown.push(Number.isFinite(total) ? `ИИ-проверка ≈ ${total.toFixed(2)} ₽ превышает QC_BUDGET_RUB=${env.QC_BUDGET_RUB} ₽ (при лимите ответа ${env.QC_MAX_OUTPUT_TOKENS} токенов); рекомендуется QC_BUDGET_RUB=${Math.max(3, Math.ceil(total))}` : 'ИИ-проверка превышает QC_BUDGET_RUB');
+  }
   return {
     rub: unknown.length ? 0 : Math.ceil(total * 100 - 1e-9) / 100,
     visionRub, asrRub, unknown,
@@ -76,7 +79,27 @@ export function qcForecast(env: Env, durationSec: number): QcForecast {
   };
 }
 
-export function qcProductionBlock(env: Env, durationSec = 60): string | undefined {
+/** Максимальная длительность ролика, на которую рассчитывается QC (допустимый формат 25–90 с). */
+export const QC_MAX_VIDEO_SEC = 90;
+
+/**
+ * Единый консервативный резерв на обязательный QC: во ВСЕХ этапах (смета, ремонт, worker, повтор) считается одинаково —
+ * по максимальной допустимой длительности и с запасом на один повтор ИИ-анализа кадров, но не выше QC_BUDGET_RUB
+ * (сама проверка не потратит больше этого лимита). 0 — QC недоступен (см. qcForecast.unknown).
+ */
+export function qcReserveRub(env: Env): number {
+  const f = qcForecast(env, QC_MAX_VIDEO_SEC);
+  if (f.unknown.length || !(f.rub > 0)) return 0;
+  return Math.ceil(Math.min(env.QC_BUDGET_RUB, f.rub + f.visionRub) * 100 - 1e-9) / 100;
+}
+
+/** qcForecast с единым консервативным резервом (qcReserveRub) вместо длительности конкретного ролика. */
+export function qcForecastReserve(env: Env): QcForecast {
+  const f = qcForecast(env, QC_MAX_VIDEO_SEC);
+  return { ...f, rub: qcReserveRub(env) };
+}
+
+export function qcProductionBlock(env: Env, durationSec = QC_MAX_VIDEO_SEC): string | undefined {
   const { unknown } = qcForecast(env, durationSec);
   return unknown.length ? `Обязательный QC недоступен: ${unknown.join(', ')}` : undefined;
 }
