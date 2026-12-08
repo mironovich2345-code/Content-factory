@@ -25,7 +25,7 @@ import { checkSpeechLayout, PAUSE, retimeEpisode, warp } from '../src/production
 import { planSfx } from '../src/production/sfxPlan.js';
 import { dspFilter, profileFor, VOICE_PROFILES } from '../src/production/voices.js';
 import { episodeLines, voiceEpisode, voicingForecast } from '../src/production/voicing.js';
-import { qcForecast } from '../src/qc/providers.js';
+import { qcReserveRub } from '../src/qc/providers.js';
 import { checkEpisode } from '../src/video/engine/validate.js';
 import type { RenderOutcome } from '../src/video/renderRunner.js';
 import { FAKE, testEnv, tmpDir } from './helpers.js';
@@ -383,7 +383,7 @@ describe('бот: производство пакета со звуком', () =
       s.store.transition(p, 'script_approved');
       p.approvedVersion = 1;
       p.approvedHash = p.versions[0]!.hash;
-      const j = s.store.enqueue(st, { kind: 'render', projectId: p.id, version: 1, scriptHash: p.approvedHash, paid: true, approvedBudgetRub: 2.25 + qcForecast(s.env, 60).rub }).job;
+      const j = s.store.enqueue(st, { kind: 'render', projectId: p.id, version: 1, scriptHash: p.approvedHash, paid: true, approvedBudgetRub: 2.25 + qcReserveRub(s.env) }).job;
       j.params = { voiced: 1 };
       return p.id;
     });

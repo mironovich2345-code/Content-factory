@@ -17,6 +17,7 @@ import { bodyOnScreen, facesAt, markAnchor, overlaps } from './faces.js';
 import { comedicTransition, GagLayer } from './Gags.js';
 import { BlockLayer, blockActive, blockBox } from './Blocks.js';
 import { EXPERT_SUB, linePhrases, phraseLines } from './phrases.js';
+import { subtitleLayoutBox, type SubtitlePos } from './safeZones.js';
 
 export interface EpisodeProps {
   episode: EpisodeT;
@@ -335,17 +336,10 @@ export function isDarkScene(scene: SceneT): boolean {
   return scene.location === 'studioDark' || scene.lighting === 'night';
 }
 
-export type ExpertPos = 'bottom' | 'top' | 'middle';
-const EXPERT_Y: Record<ExpertPos, number> = { bottom: 1520, top: 250, middle: 1080 };
-
-/** Габариты фразы субтитра в позиции pos (bottom — нижний край, top — верхний край, middle — центр). */
+export type ExpertPos = SubtitlePos;
+/** Положения и габариты субтитров — единый стандарт safeZones (CF-07.3.2). */
 export function expertSubtitleBox(text: string, pos: ExpertPos, speaker = false): { x: number; y: number; w: number; h: number } {
-  const lines = phraseLines(text);
-  const fs = EXPERT_SUB.fontSize;
-  const w = Math.min(1040, Math.max(...lines.map((l) => [...l].length)) * fs * 0.66 + 40);
-  const h = lines.length * fs * 1.15 + 20 + (speaker ? 40 : 0);
-  const y = pos === 'bottom' ? EXPERT_Y.bottom - h : pos === 'top' ? EXPERT_Y.top : EXPERT_Y.middle - h / 2;
-  return { x: 540 - w / 2, y, w, h };
+  return subtitleLayoutBox(text, pos, speaker);
 }
 
 /** Какая фраза реплики звучит в момент t и когда она заканчивается. */

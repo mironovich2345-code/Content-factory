@@ -1,3 +1,4 @@
+import { qcReserveRub } from '../qc/providers.js';
 import { isVisualLayoutFailure, latestRenderJob } from './types.js';
 import { reviewText, videoReviewBlock } from '../qc/gate.js';
 import path from 'node:path';
@@ -554,14 +555,20 @@ export class BotApp {
       if (!p.approvedHash || p.approvedVersion === undefined) return { error: 'Нет утверждённой версии сценария' };
       const last = latestRenderJob(s, p);
       if (isVisualLayoutFailure(last)) return { error: 'Сначала исправьте композицию — повтор той же сборки заблокирован' };
-      if (last?.params?.cachedVoiceOnly) return { error: 'Для повторной сборки ap4 запросите смету через /rerender_ap4' };
+      // обязательный QC платный: единый резерв (как в worker и смете ремонта); «бесплатно» — только безголосый рендер без QC-резерва
+      const reserve = qcReserveRub(this.env);
+      const cachedOnly = !!last?.params?.cachedVoiceOnly;
       this.d.store.transition(p, 'script_approved', 'повтор рендера владельцем');
       for (const j of Object.values(s.jobs)) if (j.projectId === p.id && j.kind === 'render' && j.status === 'needs_attention') j.status = 'cancelled';
       // ролик со звуком повторяется со звуком: остаток согласованной суммы, озвученные реплики берутся из кеша бесплатно
       const voiced = !!last?.params?.voiced;
-      const left = voiced ? Math.max(0, (last!.approvedBudgetRub ?? 0) - (last!.spentRub ?? 0)) : 0;
+      const leftRaw = voiced ? Math.max(0, (last!.approvedBudgetRub ?? 0) - (last!.spentRub ?? 0)) : 0;
+      // сборка из кеша озвучки (ремонт/доработка p29 v2): озвучка и исправленная раскадровка уже оплачены, GPT-редактор не вызывается;
+      // нужен только резерв QC — он согласуется отдельно и не берётся из «остатка», который мог быть списан ранее
+      const left = cachedOnly ? Math.max(leftRaw, reserve) : leftRaw;
+      if (voiced && reserve > 0 && left + 1e-9 < reserve) return { error: `Для повторной сборки нужен резерв проверки ≈ ${reserve.toFixed(2)} ₽, осталось ${left.toFixed(2)} ₽. Запросите смету заново.` };
       const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: p.id, version: p.approvedVersion, scriptHash: p.approvedHash, paid: voiced && left > 0, ...(voiced && left > 0 ? { approvedBudgetRub: left } : {}) });
-      if (voiced) job.params = { voiced: 1 };
+      if (voiced) job.params = cachedOnly ? { ...last!.params, voiced: 1, cachedVoiceOnly: 1 } : { voiced: 1 };
       return { p: structuredClone(p), job: job.id };
     });
     if ('error' in res) {
@@ -847,7 +854,12 @@ export class BotApp {
       }
       case 'needs_attention':
         if (isVisualLayoutFailure(latestRenderJob(this.d.store.snapshot(), p))) return [];
-        return [[{ text: '🔁 Повторить бесплатно', callback_data: `rr|${p.id}|${t}` }]];
+      {
+        const lastJob = latestRenderJob(this.d.store.snapshot(), p);
+        const paidRetry = !!lastJob?.params?.voiced || !!lastJob?.params?.cachedVoiceOnly;
+        const label = paidRetry ? `🔁 Повторить сборку (озвучка из кеша, QC до ${qcReserveRub(this.env).toFixed(2)} ₽)` : '🔁 Повторить бесплатно';
+        return [[{ text: label, callback_data: `rr|${p.id}|${t}` }]];
+      }
       default:
         return [];
     }

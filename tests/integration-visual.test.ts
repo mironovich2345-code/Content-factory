@@ -146,7 +146,7 @@ describe('CF-03.3.1: запуск эталона из Telegram (бесплатн
     // без оплаты ничего не запускается: сначала прогноз
     expect(Object.values(store.snapshot().jobs)).toHaveLength(0);
     const texts = tg.calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.params.text));
-    expect(texts.at(-1)).toMatch(/Озвучка «Срочно\. 23:47»: ≈ <b>2,01 ₽<\/b>/);
+    expect(texts.at(-1)).toMatch(/Озвучка «Срочно\. 23:47»: ≈ <b>2,02 ₽<\/b>/);
     const go = button('Запустить за');
     await app.handleUpdate(u.click(go.data, go.msgId));
     await app.handleUpdate(u.click(go.data, go.msgId)); // двойное нажатие — одна задача

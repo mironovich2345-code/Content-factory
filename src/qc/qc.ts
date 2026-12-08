@@ -1,3 +1,4 @@
+import { classifyVisionIssues, geometryBrief, measureSubtitles } from './geometryCheck.js';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -168,7 +169,8 @@ export async function runQc(q: QcInput): Promise<QcReport> {
   else if (!env.QC_AI_ENABLED) checks.push(visCheck('not_run', 'ИИ-проверки выключены (QC_AI_ENABLED=false)'));
   else if (!env.QC_VISION_CONFIRMED) checks.push(visCheck('not_run', 'поддержка изображений моделью не подтверждена (QC_VISION_CONFIRMED=false)'));
   else {
-    const input = { frames, episode: q.episode, transcript, instrumental: issues };
+    const meas = measureSubtitles(q.episode, frames.map((f) => f.t));
+    const input = { frames, episode: q.episode, transcript, instrumental: issues, geometry: geometryBrief(meas) };
     const promptLen = visionPrompt(input).length;
     let limit = q.visionMaxTokens ?? env.QC_MAX_OUTPUT_TOKENS;
     const est = q.vision.estimateRub(frames.length, promptLen, limit);
@@ -216,7 +218,7 @@ export async function runQc(q: QcInput): Promise<QcReport> {
         visionCost += r.costRub;
         if (r.costRub > 0) await q.budget?.spend(r.costRub);
         scores = r.scores;
-        issues.push(...r.issues);
+        issues.push(...classifyVisionIssues(r.issues, meas));
         checks.push(visCheck(r.issues.some((i) => i.severity !== 'minor') ? 'failed' : 'passed', undefined, visionCost));
         notes.push(`ИИ-редактор видел ${frames.length} кадров выборки, а не непрерывное видео: ${r.summary}`);
       }

@@ -23,7 +23,7 @@ import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
 import { BudgetCeilingError, BudgetMeter, newJobBudget, remainingRub } from './meter.js';
 import { estimateOpenAiRub, estimateTavilyRub } from '../adapters/pricing.js';
 import { modelFor } from '../adapters/openaiModels.js';
-import { qcForecast, qcProductionBlock } from '../qc/providers.js';
+import { qcForecastReserve, qcProductionBlock } from '../qc/providers.js';
 
 /**
  * Редакция CF-03.2 в Telegram: недельное исследование, пул проблем, библиотека сценариев, утреннее согласование.
@@ -336,7 +336,7 @@ export class EditorialController {
       await this.send(`⛔ ${esc(reason ?? 'Исходное видео ap4 недоступно')}`);
       return;
     }
-    const estimateRub = qcForecast(this.env, 60).rub;
+    const estimateRub = qcForecastReserve(this.env).rub;
     const budgetBlock = this.guard().precheckTotal(estimateRub, true);
     if (budgetBlock) {
       await this.send(`⛔ ${esc(budgetBlock)}`);
@@ -396,7 +396,7 @@ export class EditorialController {
     let lines = 0;
     let cached = 0;
     let qcTotal = 0;
-    const qcRub = qcForecast(this.env, 60).rub;
+    const qcRub = qcForecastReserve(this.env).rub;
     for (const pid of projectIds) {
       const p = st.projects[pid];
       if (!p) continue;
@@ -484,7 +484,7 @@ export class EditorialController {
         if (reason) return { error: reason };
         if ((project!.video?.sha256 ?? '') !== p.params.sourceSha256 || project!.approvedHash !== p.params.scriptHash ||
             (latestRenderJob(st, project!)?.id ?? '') !== (p.params.sourceJob ?? '')) return { error: 'Исходная версия изменилась' };
-        if (qcForecast(this.env, 60).rub > p.estimateRub) return { error: 'Смета QC изменилась. Запросите новый прогноз.' };
+        if (qcForecastReserve(this.env).rub > p.estimateRub) return { error: 'Смета QC изменилась. Запросите новый прогноз.' };
         if (Object.values(st.jobs).some((j) => j.projectId === project!.id && (j.status === 'queued' || j.status === 'running'))) {
           return { error: 'Повторный рендер уже запущен' };
         }

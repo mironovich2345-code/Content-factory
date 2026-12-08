@@ -118,7 +118,7 @@ export async function ocrChecks(frames: FrameSample[], width = 1080): Promise<{ 
     const cut = ws.filter((w) => w.left <= SAFE_ZONE.edge || w.left + w.width >= width - SAFE_ZONE.edge);
     if (cut.length) issues.push({ at: f.t, check: 'ocr-text', area: 'visual', severity: 'major', method: 'instrumental', problem: `текст обрезан краем кадра: «${cut.map((w) => w.text).slice(0, 3).join(' ')}»`, fix: 'сдвинуть или уменьшить надпись — она должна помещаться с полями 60 px' });
     const ui = ws.filter((w) => w.top + w.height > SAFE_ZONE.bottom || w.top < SAFE_ZONE.top);
-    if (ui.length) issues.push({ at: f.t, check: 'ocr-text', area: 'visual', severity: 'major', method: 'instrumental', problem: `текст в зоне интерфейса площадки: «${ui.map((w) => w.text).slice(0, 3).join(' ')}»`, fix: 'поднять надпись выше нижних 300 px и ниже верхних 160 px' });
+    if (ui.length) issues.push({ at: f.t, check: 'ocr-text', area: 'visual', severity: 'major', method: 'instrumental', problem: `текст в зоне интерфейса площадки: «${ui.map((w) => w.text).slice(0, 3).join(' ')}»`, fix: 'держать надпись внутри безопасной зоны кадра (см. SAFE_ZONES)' });
   }
   return { check: { id: 'ocr-text', title: 'Обрезанный текст и безопасные зоны (OCR)', method: 'instrumental', mandatory: false, status: issues.length ? 'failed' : 'passed', metrics: { frames: frames.length, words } }, issues };
 }

@@ -79,7 +79,27 @@ export function qcForecast(env: Env, durationSec: number): QcForecast {
   };
 }
 
-export function qcProductionBlock(env: Env, durationSec = 60): string | undefined {
+/** Максимальная длительность ролика, на которую рассчитывается QC (допустимый формат 25–90 с). */
+export const QC_MAX_VIDEO_SEC = 90;
+
+/**
+ * Единый консервативный резерв на обязательный QC: во ВСЕХ этапах (смета, ремонт, worker, повтор) считается одинаково —
+ * по максимальной допустимой длительности и с запасом на один повтор ИИ-анализа кадров, но не выше QC_BUDGET_RUB
+ * (сама проверка не потратит больше этого лимита). 0 — QC недоступен (см. qcForecast.unknown).
+ */
+export function qcReserveRub(env: Env): number {
+  const f = qcForecast(env, QC_MAX_VIDEO_SEC);
+  if (f.unknown.length || !(f.rub > 0)) return 0;
+  return Math.ceil(Math.min(env.QC_BUDGET_RUB, f.rub + f.visionRub) * 100 - 1e-9) / 100;
+}
+
+/** qcForecast с единым консервативным резервом (qcReserveRub) вместо длительности конкретного ролика. */
+export function qcForecastReserve(env: Env): QcForecast {
+  const f = qcForecast(env, QC_MAX_VIDEO_SEC);
+  return { ...f, rub: qcReserveRub(env) };
+}
+
+export function qcProductionBlock(env: Env, durationSec = QC_MAX_VIDEO_SEC): string | undefined {
   const { unknown } = qcForecast(env, durationSec);
   return unknown.length ? `Обязательный QC недоступен: ${unknown.join(', ')}` : undefined;
 }

@@ -25,7 +25,7 @@ import { mergeProblems, researchCostEstimate, runResearch } from '../editorial/r
 import { zoned } from '../editorial/schedule.js';
 import { emptyEditorial, type EditorialState, type LibraryScript, type Problem } from '../editorial/types.js';
 import { voicingForecast, type VoicingDeps } from '../production/voicing.js';
-import { qcForecast, qcProductionBlock } from '../qc/providers.js';
+import { qcForecastReserve, qcProductionBlock } from '../qc/providers.js';
 import type { QcReport } from '../qc/types.js';
 import { AUTONOMY_POLICY_VERSION, type AutonomyState, emptyAutonomy, preflight, scheduleDecision, validateActivation } from './autonomy.js';
 import { volumeUsage } from '../editorial/volume.js';
@@ -255,11 +255,11 @@ export class AutopilotController {
       return Math.max(voiceRef, must('озвучка (тариф SpeechKit)', estimateSpeechkitRequestRub(env, 'x'.repeat(chars))) * 1.15);
     });
     const voiceOne = perItem.length ? Math.max(...perItem) : voiceRef;
-    const qcOne = qcForecast(env, 60);
+    const qcOne = qcForecastReserve(env);
     for (const u of qcOne.unknown) unknown.push(`ИИ-проверка: ${u}`);
     const voice = perItem.length ? perItem.reduce((a, b) => a + b, 0) : voiceRef;
     const qc = qcOne.rub * n;
-    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub : 0;
+    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub * MAX_REWORK_ATTEMPTS : 0;
     const meterRub = Math.ceil(adapt * 100 - 1e-9) / 100;
     const total = meterRub + round2(voice) + round2(qc) + round2(rework);
     return {
@@ -301,11 +301,11 @@ export class AutopilotController {
     const scripts = must('сценарии (тариф OpenAI)', libraryCostEstimate(batchEnv, count).totalRub);
     const ref = loadEpisode('ai-more-work');
     const voiceOne = this.d.speechkit ? must('озвучка (тариф SpeechKit)', expertForecastRub(env, ref)) : (unknown.push('озвучка не настроена (SpeechKit)'), 0);
-    const qcOne = qcForecast(env, 60);
+    const qcOne = qcForecastReserve(env);
     for (const u of qcOne.unknown) unknown.push(`ИИ-проверка: ${u}`);
     const voice = voiceOne * count;
     const qc = qcOne.rub * count;
-    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub : 0;
+    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub * MAX_REWORK_ATTEMPTS : 0;
     // Один обрыв пачки может потребовать повторного создания каждого её сценария.
     const splitReserve = Math.min(count, env.AUTOPILOT_SCRIPT_BATCH) > 1
       ? must('резерв деления пачки', batchCostEstimate(batchEnv, 1) * Math.min(count, env.AUTOPILOT_SCRIPT_BATCH))
@@ -524,7 +524,7 @@ export class AutopilotController {
       const r = ap(s).runs[id];
       if (!r || r.token !== token || r.status !== 'proposed') return { error: 'Уже обработано' };
       if (op === 'go') {
-        const qc = qcForecast(this.env, 60);
+        const qc = qcForecastReserve(this.env);
         const blocked = qcProductionBlock(this.env) ?? this.guard().precheckTotal(r.budget.totalRub, true);
         if (blocked) return { error: blocked };
         if (qc.rub * r.count > r.budget.qcRub + 1e-9) return { error: 'Бюджет QC изменился. Запросите новый прогноз.' };
@@ -884,7 +884,7 @@ export class AutopilotController {
       const before = `${r.stage}:${Object.values(r.items).map((i) => i.state).join()}`;
       const qcBlock = r.stage === 'finish' ? undefined : qcProductionBlock(this.env);
       if (qcBlock) throw new Error(qcBlock);
-      if (r.stage !== 'finish' && qcForecast(this.env, 60).rub * r.count > r.budget.qcRub + 1e-9) {
+      if (r.stage !== 'finish' && qcForecastReserve(this.env).rub * r.count > r.budget.qcRub + 1e-9) {
         throw new Error('Согласованный бюджет цикла не покрывает обязательный QC. Запросите новый прогноз.');
       }
       try {
@@ -1717,7 +1717,7 @@ export class AutopilotController {
     const toQueue = Object.values(r.items).filter((i) => i.state === 'queued' && !Object.values(st.jobs).some((j) => j.kind === 'render' && j.projectId === i.projectId && j.params?.autopilotRun === r.id && j.status !== 'cancelled' && j.status !== 'failed'));
     if (toQueue.length) {
       if (!this.d.speechkit) throw new Error('озвучка не настроена (SpeechKit)');
-      const qcPer = qcForecast(this.env, 60).rub;
+      const qcPer = qcForecastReserve(this.env).rub;
       await this.d.store.tx((s) => {
         const live = ap(s).runs[r.id]!;
         if (live.status !== 'running') return;
@@ -1870,7 +1870,7 @@ export class AutopilotController {
     if (!version || !this.d.speechkit) return { error: 'Нет утверждённой версии сценария или адаптера озвучки' };
     const voice = voicingForecast(this.env, version.episode, this.d.speechkit);
     if (voice.lines === 0 || voice.cachedLines !== voice.lines) return { error: 'Не все реплики есть в кеше озвучки — повтор без новой оплаты невозможен' };
-    const qcRub = qcForecast(this.env, 60).rub;
+    const qcRub = qcForecastReserve(this.env).rub;
     const block = qcProductionBlock(this.env) ?? this.guard().precheckTotal(qcRub, true);
     if (block) return { error: block };
     const out = await this.d.store.tx((s) => {
@@ -1925,7 +1925,7 @@ export class AutopilotController {
     const attempt = this.editorAttemptRub(images);
     if (!Number.isFinite(attempt)) return { error: 'Цена запроса с изображениями неизвестна (QC_IMAGE_INPUT_TOKENS / тариф) — прогноз невозможен' };
     const editorRub = Math.ceil(attempt * MAX_EDIT_ATTEMPTS * 100 - 1e-9) / 100;
-    const qcRub = qcForecast(this.env, p.video.durationSec ?? 60).rub;
+    const qcRub = qcForecastReserve(this.env).rub;
     const rub = Math.ceil((editorRub + qcRub) * 100 - 1e-9) / 100;
     const block = qcProductionBlock(this.env) ?? this.guard().precheckTotal(rub, true);
     if (block) return { error: block };
@@ -2013,7 +2013,7 @@ export class AutopilotController {
     const editorWanted = Number.isFinite(editorAttempt) ? Math.ceil(editorAttempt * MAX_EDIT_ATTEMPTS * 100 - 1e-9) / 100 : 0;
     const baseRub = (() => {
       const v = voicingForecast(this.env, activeEp, this.d.speechkit!);
-      return Math.ceil((v.rub + qcForecast(this.env, 60).rub) * 100 - 1e-9) / 100;
+      return Math.ceil((v.rub + qcForecastReserve(this.env).rub) * 100 - 1e-9) / 100;
     })();
     const st = this.snap();
     const reserveLeft = r.budget.reworkReserveRub - Object.values(st.jobs).filter((j) => j.params?.autopilotRun === r.id && j.params?.rework).reduce((a, j) => a + (j.approvedBudgetRub ?? 0), 0);

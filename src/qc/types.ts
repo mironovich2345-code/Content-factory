@@ -25,6 +25,8 @@ export interface QcIssue {
   problem: string;
   fix: string;
   method: Method;
+  /** CF-07.3.2: сверка замечания ИИ с инструментальным измерением геометрии. */
+  confirmation?: 'confirmed' | 'refuted' | 'unmeasured';
 }
 
 export type CheckStatus = 'passed' | 'failed' | 'not_run' | 'skipped';

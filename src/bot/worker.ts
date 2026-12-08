@@ -7,7 +7,7 @@ import type { Env } from '../config/env.js';
 import { redact } from '../core/redact.js';
 import type { EpisodeT } from '../video/engine/schema.js';
 import { SILENT_STAGES, STAGE_LABEL, STAGE_ORDER, type RenderStage } from '../video/renderJob.js';
-import { qcForecast, qcProductionBlock } from '../qc/providers.js';
+import { qcForecastReserve, qcProductionBlock } from '../qc/providers.js';
 import { BudgetGuard, limitsFromEnv } from '../core/budget.js';
 import { Ledger } from '../core/ledger.js';
 import { produceVoiced, type ProduceResult } from '../production/produce.js';
@@ -332,7 +332,7 @@ export class RenderWorker {
       if (j.voiced) {
         if (!this.d.speechkit) throw new Error('озвучка не настроена (SpeechKit)');
         const qcBlock = qcProductionBlock(this.d.env);
-        const qcRub = qcForecast(this.d.env, 60).rub;
+        const qcRub = qcForecastReserve(this.d.env).rub;
         const voice = voicingForecast(this.d.env, episode, this.d.speechkit);
         if (j.cachedVoiceOnly && voice.cachedLines !== voice.lines) throw new Error('Исходная озвучка отсутствует в кеше');
         const job = this.d.store.snapshot().jobs[j.jobId]!;
