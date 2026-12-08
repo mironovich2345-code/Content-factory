@@ -268,6 +268,8 @@ export interface RunItem {
   category: Category;
   slot: Slot;
   reworks: number;
+  /** CF-08: сколько автоповторов после технического сбоя уже сделано. */
+  techRetries?: number;
   /** CF-06.3: ролик заблокирован после доработок — нужна замена другим сценарием. */
   needsReplacement?: boolean;
   state: 'queued' | 'rendering' | 'ready' | 'blocked' | 'failed';

@@ -13,6 +13,8 @@ import type { FixArea, QcIssue, QcReport } from '../qc/types.js';
  *  - дефект сценария автоматически не чинится (платная переписка) — ролик блокируется и заменяется другим сценарием.
  */
 export const MAX_REWORK_ATTEMPTS = 2;
+/** CF-08: автоповторы сборки после технического сбоя (озвучка из кеша). */
+export const MAX_TECH_RETRIES = 2;
 
 export type ReworkKind = 'visual' | 'remix' | 'block';
 

@@ -31,7 +31,8 @@ import { AUTONOMY_POLICY_VERSION, type AutonomyState, emptyAutonomy, preflight, 
 import { volumeUsage } from '../editorial/volume.js';
 import { MAX_EDIT_ATTEMPTS, OpenAiVisualEditor, remarkFrames, remarksFromIssues, runVisualRework, type EditResult } from './visualEditor.js';
 import { activeVersion, addRevision, claimRepair, MAX_REPAIR_ATTEMPTS, releaseRepair, type RepairGate, type RevisionMeta } from './revisions.js';
-import { MAX_REWORK_ATTEMPTS, planRework, type ReworkDecision } from './reworkPlan.js';
+import { verifyAndRepair } from './fixVerify.js';
+import { MAX_REWORK_ATTEMPTS, MAX_TECH_RETRIES, planRework, type ReworkDecision } from './reworkPlan.js';
 import { simplifyScenes } from '../qc/visualLayout.js';
 import { episodeDurationSec, type EpisodeT } from '../video/engine/schema.js';
 import { analyzeCompetitors, classifyHook, factsDigest, guardHypotheses } from './analyzer.js';
@@ -259,7 +260,7 @@ export class AutopilotController {
     for (const u of qcOne.unknown) unknown.push(`ИИ-проверка: ${u}`);
     const voice = perItem.length ? perItem.reduce((a, b) => a + b, 0) : voiceRef;
     const qc = qcOne.rub * n;
-    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub * MAX_REWORK_ATTEMPTS : 0;
+    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub * (MAX_REWORK_ATTEMPTS + MAX_TECH_RETRIES) : 0;
     const meterRub = Math.ceil(adapt * 100 - 1e-9) / 100;
     const total = meterRub + round2(voice) + round2(qc) + round2(rework);
     return {
@@ -305,7 +306,7 @@ export class AutopilotController {
     for (const u of qcOne.unknown) unknown.push(`ИИ-проверка: ${u}`);
     const voice = voiceOne * count;
     const qc = qcOne.rub * count;
-    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub * MAX_REWORK_ATTEMPTS : 0;
+    const rework = env.AUTOPILOT_AUTO_REWORK ? voiceOne + qcOne.rub * (MAX_REWORK_ATTEMPTS + MAX_TECH_RETRIES) : 0;
     // Один обрыв пачки может потребовать повторного создания каждого её сценария.
     const splitReserve = Math.min(count, env.AUTOPILOT_SCRIPT_BATCH) > 1
       ? must('резерв деления пачки', batchCostEstimate(batchEnv, 1) * Math.min(count, env.AUTOPILOT_SCRIPT_BATCH))
@@ -1762,7 +1763,13 @@ export class AutopilotController {
       if (!p) continue;
       if (p.status === 'needs_attention' || p.status === 'rejected') {
         const diagnosis = latestRenderJob(cur, p)?.diagnosis;
-        await this.markItem(r.id, it.projectId, { state: 'failed', note: diagnosis?.kind === 'visual-layout' ? diagnosis.reason.split('; ')[0] : 'рендер не удался (повтор доступен вручную)' });
+        // CF-08: технический сбой не требует ручной команды — автоповтор с оплаченной озвучкой из кеша (до MAX_TECH_RETRIES)
+        if (p.status === 'needs_attention' && diagnosis?.kind !== 'visual-layout' && (await this.recoverTechnical(r, it, p))) {
+          waiting = true;
+          continue;
+        }
+        const prev = this.snap().autopilot!.runs[r.id]!.items[it.projectId]?.note;
+        await this.markItem(r.id, it.projectId, { state: 'failed', note: diagnosis?.kind === 'visual-layout' ? diagnosis.reason.split('; ')[0] : prev?.startsWith('автоповтор') || prev?.startsWith('рендер не удался после') ? `${prev}; результат сохранён, остальные ролики продолжены` : 'рендер не удался (повтор доступен вручную)' });
         await this.release(it.projectId);
         continue;
       }
@@ -1780,6 +1787,44 @@ export class AutopilotController {
     }
     await this.advanceTo(r.id, 'produce', 'finish');
     return true;
+  }
+
+  /**
+   * CF-08: автоматическое восстановление после технического сбоя сборки. Озвучка берётся из кеша (повторной оплаты нет),
+   * платным остаётся обязательный QC; расход идёт из резерва доработок. Состояние (число повторов) хранится в элементе цикла,
+   * поэтому после перезапуска повтор не удваивается. false — повтор невозможен (лимит, резерв, остановка): причина пишется в элемент.
+   */
+  private async recoverTechnical(r: AutopilotRun, it: RunItem, p: Project): Promise<boolean> {
+    const tries = it.techRetries ?? 0;
+    if (this.stopped() || !this.d.speechkit) return false;
+    if (tries >= MAX_TECH_RETRIES) {
+      await this.markItem(r.id, p.id, { note: `рендер не удался после ${tries} автоповторов (причина — в «Подробнее»)` });
+      return false;
+    }
+    const st = this.snap();
+    const version = p.versions.find((v) => v.v === p.approvedVersion && v.hash === p.approvedHash);
+    if (!version) return false;
+    const v = voicingForecast(this.env, version.episode, this.d.speechkit);
+    const f = Math.ceil((v.rub + qcForecastReserve(this.env).rub) * 100 - 1e-9) / 100;
+    const reserveLeft = r.budget.reworkReserveRub - Object.values(st.jobs).filter((j) => j.params?.autopilotRun === r.id && j.params?.rework).reduce((a, j) => a + (j.approvedBudgetRub ?? 0), 0);
+    if (!Number.isFinite(f) || f > reserveLeft + 1e-9) {
+      await this.markItem(r.id, p.id, { note: `автоповтор невозможен: нужно ${Number.isFinite(f) ? f.toFixed(2) : '?'} ₽, резерв ${Math.max(0, reserveLeft).toFixed(2)} ₽` });
+      return false;
+    }
+    const ok = await this.d.store.tx((s) => {
+      const x = s.projects[p.id];
+      if (!x || ap(s).runs[r.id]?.status !== 'running' || x.status !== 'needs_attention') return false;
+      this.d.store.transition(x, 'script_approved', `CF-08: автоповтор после технического сбоя (${tries + 1})`);
+      for (const j of Object.values(s.jobs)) if (j.projectId === x.id && j.kind === 'render' && j.status === 'needs_attention') j.status = 'cancelled';
+      const { job } = this.d.store.enqueue(s, { kind: 'render', projectId: x.id, version: x.approvedVersion!, scriptHash: x.approvedHash!, paid: f > 0, ...(f > 0 ? { approvedBudgetRub: f } : {}) });
+      job.params = { voiced: 1, autopilotRun: r.id, rework: 1, techRetry: tries + 1, ...(s.batches?.[`b${r.id}`] ? { batch: `b${r.id}` } : {}) };
+      const b = s.batches?.[`b${r.id}`];
+      if (b && !b.jobIds.includes(job.id)) b.jobIds.push(job.id);
+      Object.assign(ap(s).runs[r.id]!.items[x.id]!, { state: 'rendering', techRetries: tries + 1, note: `автоповтор ${tries + 1}/${MAX_TECH_RETRIES} после технического сбоя; озвучка из кеша` });
+      return true;
+    });
+    if (ok) this.d.onRenderQueued?.();
+    return ok;
   }
 
   private async markItem(runId: string, pid: string, patch: Partial<RunItem>): Promise<void> {
@@ -2049,6 +2094,10 @@ export class AutopilotController {
       return false;
     }
     if (!episode) episode = simplifyScenes(activeEp, decision.sceneIds);
+    // CF-08: исправление подтверждается до рендера: остаточные проблемы устраняются бесплатно, итог попадает в заметку ролика
+    const checked = verifyAndRepair(episode, decision.sceneIds);
+    episode = checked.episode;
+    if (checked.steps.length) this.log(`автопилот ${r.id}: проверка исправления ${p.id}: ${checked.steps.join('; ')}${checked.residual.length ? `; остаётся: ${checked.residual.slice(0, 2).join('; ')}` : ''}`);
     const prevFile = p.video!.file.replace(/\.mp4$/, `.prev${it.reworks + 1}.mp4`);
     copyFileSync(p.video!.file, prevFile);
     const ok = await this.d.store.tx((s) => {
