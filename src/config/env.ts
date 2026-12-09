@@ -153,6 +153,12 @@ export const EnvSchema = z.object({
   QC_AUTO_REWORK: boolFlag,
   /** Переопределение тарифов: "gpt-6-luna=0.10/0.50;model=in/out" ($ за 1 млн токенов). */
   OPENAI_PRICES: optionalSecret,
+  /** CF-09: модель создания анимации (по умолчанию gpt-6.2-astra), вспомогательная модель критика (по умолчанию gpt-6-luna), рассуждение, лимит одного мультфильма (жёсткий потолок 100 ₽). */
+  CF09_MODEL: optionalSecret,
+  CF09_MODEL_AUX: optionalSecret,
+  CF09_REASONING_EFFORT: optionalSecret,
+  CF09_AUX_REASONING_EFFORT: optionalSecret,
+  CF09_BUDGET_RUB: num(100),
   /** reasoning.effort для моделей с рассуждением (minimal | low | medium | high). Пусто — не передаётся. */
   OPENAI_REASONING_EFFORT: optionalSecret,
 

@@ -22,6 +22,8 @@ export interface ModelPrice {
 
 export const OFFICIAL_PRICES: Readonly<Record<string, ModelPrice>> = {
   'gpt-6-luna': { inputUsdPer1M: 0.1, outputUsdPer1M: 0.5, source: 'developers.openai.com/api/docs/models/gpt-6-luna (данные владельца, 01.12.2026)' },
+  // CF-09: эксперимент GPT Native Animation. Тариф — публичная страница модели на 09.12.2026 (вход $8, кеш $0,40, выход $40 за 1 млн).
+  'gpt-6.2-astra': { inputUsdPer1M: 8, outputUsdPer1M: 40, source: 'developers.openai.com/api/docs/models/gpt-6.2-astra (09.12.2026)' },
 };
 
 /** Модели, которые нельзя использовать (отключение, решение владельца). */
@@ -30,9 +32,14 @@ export const DISALLOWED_MODELS: Readonly<Record<string, string>> = {
   'gpt-4.1-nano': 'отключена 23.10.2026 — не использовать',
 };
 
-export type ModelTask = 'default' | 'research' | 'scripts' | 'qc';
+export type ModelTask = 'default' | 'research' | 'scripts' | 'qc' | 'native' | 'native_aux';
+
+/** CF-09: модель создания анимации и вспомогательная (критик/проверки). Без подмены: не заданы — явные значения по умолчанию, не OPENAI_MODEL. */
+export const CF09_DEFAULT_MODEL = 'gpt-6.2-astra';
 
 export function modelFor(env: Env, task: ModelTask = 'default'): string {
+  if (task === 'native') return env.CF09_MODEL ?? CF09_DEFAULT_MODEL;
+  if (task === 'native_aux') return env.CF09_MODEL_AUX ?? DEFAULT_MODEL;
   const specific = task === 'research' ? env.OPENAI_MODEL_RESEARCH : task === 'scripts' ? env.OPENAI_MODEL_SCRIPTS : task === 'qc' ? env.OPENAI_MODEL_QC : undefined;
   return specific ?? env.OPENAI_MODEL ?? DEFAULT_MODEL;
 }

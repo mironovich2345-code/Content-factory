@@ -15,7 +15,7 @@ export const HEAVY = [
   'tests/integration-visual.test.ts',
   'tests/renderRunner.test.ts',
   'tests/cf05-autopilot.test.ts',
-  'tests/cf07-queue.test.ts', 'tests/cf08-pipeline.test.ts',
+  'tests/cf07-queue.test.ts', 'tests/cf08-pipeline.test.ts', 'tests/cf09-gptnative.test.ts',
 ];
 
 const common = { environment: 'node' as const, env: { CF_DISABLE_DOTENV: '1' }, testTimeout: 15000 };

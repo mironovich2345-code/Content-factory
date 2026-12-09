@@ -36,7 +36,9 @@
     "bot:e2e": "tsx scripts/bot-e2e.ts",
     "bot:screens": "tsx scripts/bot-screens.ts",
     "render:reference": "tsx src/cli/index.ts render:reference",
-    "render:compare": "tsx src/cli/index.ts render:compare"
+    "render:compare": "tsx src/cli/index.ts render:compare",
+    "cf09": "tsx scripts/cf09-run.ts",
+    "cf09:export": "tsx scripts/cf09-export.ts"
   },
   "dependencies": {
     "@remotion/bundler": "^4.0.547",
