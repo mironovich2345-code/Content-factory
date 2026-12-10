@@ -93,4 +93,21 @@ describe('CF-09.3: команды владельца в Telegram', () => {
     expect(s.llmCalls[0]).toBe('native');
     expect(existsSync(path.join(s.dataDir, 'cf09', 'p34', 'report.json'))).toBe(true);
   });
+
+  it('generate: смета с резервом и кнопка; Astra вызывается только после подтверждения; повторная генерация не обнуляет бюджет', async () => {
+    const s = await setup(FULL, false); // изоляции на Railway нет — для генерации она не нужна
+    await s.app.handleUpdate(s.u.text('/cf09prepare p34'));
+    await s.app.handleUpdate(s.u.text('/cf09generate p34'));
+    expect(s.llmCalls).toHaveLength(0);
+    expect(texts(s.tg).at(-1)).toMatch(/резерв 10 ₽/);
+    const m = [...s.tg.calls].reverse().find((c) => (c.params.reply_markup as { inline_keyboard?: unknown[] } | undefined)?.inline_keyboard);
+    const data = (m!.params.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard[0]![0]!.callback_data;
+    expect(data).toMatch(/^c9\|gen\|p34\|\d+$/);
+    await s.app.handleUpdate(s.u.click(data, m!.messageId!));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(s.llmCalls).toEqual(['native']);
+    await s.app.handleUpdate(s.u.text('/cf09generate p34'));
+    expect(texts(s.tg).at(-1)).toMatch(/уже начат/);
+    expect(s.llmCalls).toHaveLength(1);
+  });
 });

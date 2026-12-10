@@ -115,3 +115,27 @@ export function runSandboxed(o: SandboxOptions): Promise<SandboxResult> {
     });
   });
 }
+
+/**
+ * Прямой запуск БЕЗ unshare — только для внешнего исполнителя CF-09.4, который сам является одноразовым контейнером без сети,
+ * секретов и данных production. Отказывается работать, если в среде есть ключи/токены; Railway-процесс его не использует.
+ */
+export function runDirect(o: SandboxOptions): Promise<SandboxResult> {
+  const started = Date.now();
+  const leaked = Object.keys(process.env).filter((k) => /(API_KEY|TOKEN|SECRET|PASSWORD)/i.test(k) && process.env[k]);
+  if (leaked.length) return Promise.reject(new Error(`внешний исполнитель отказывается работать: в среде есть секреты (${leaked.join(', ')})`));
+  mkdirSync(path.join(o.workDir, 'home'), { recursive: true });
+  mkdirSync(path.join(o.workDir, 'tmp'), { recursive: true });
+  return new Promise((resolve, reject) => {
+    const [cmd, ...args] = o.argv;
+    const child = spawn(cmd!, args, { cwd: o.workDir, env: { PATH: '/usr/local/bin:/usr/bin:/bin', HOME: path.join(o.workDir, 'home'), TMPDIR: path.join(o.workDir, 'tmp'), LANG: 'C.UTF-8', ...(o.env ?? {}) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, (o.wallSec ?? 1200) * 1000);
+    const grab = (b: Buffer) => { output = (output + b.toString('utf8')).slice(-20_000); };
+    child.stdout.on('data', grab);
+    child.stderr.on('data', grab);
+    child.on('error', (e) => { clearTimeout(timer); reject(e); });
+    child.on('close', (code, signal) => { clearTimeout(timer); resolve({ code, signal, output, ms: Date.now() - started, timedOut }); });
+  });
+}

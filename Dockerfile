@@ -76,7 +76,7 @@ COPY reference ./reference
 # python3 (поднятие loopback) и скомпилированный дочерний рендер dist/gptnative/renderChild.js (tsx в образе нет).
 # Привилегии процесса сервиса НЕ повышаются: если unshare недоступен, платный запуск откажется стартовать.
 RUN unshare --version >/dev/null && setpriv --version >/dev/null && prlimit --version >/dev/null \
- && timeout --version >/dev/null && test -f dist/gptnative/renderChild.js
+ && timeout --version >/dev/null && test -f dist/gptnative/renderChild.js && test -f dist/gptnative/executor.js
 COPY docker/entrypoint.sh docker/runtime-env.sh docker/cf ./bin/
 RUN chmod 0755 ./bin/entrypoint.sh ./bin/runtime-env.sh ./bin/cf \
  && mkdir -p /app/data && chown app:app /app/data

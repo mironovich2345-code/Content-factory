@@ -11,10 +11,11 @@ export const capRub = (env: Env): number => Math.min(CF09_HARD_CAP_RUB, env.CF09
 export class ExperimentBudget {
   spent = 0;
   readonly log: { op: string; rub: number; model?: string; inTok?: number; outTok?: number; reasoningTok?: number }[] = [];
-  constructor(readonly cap: number) {}
+  /** reserve — неприкосновенный резерв (CF-09.4): плановые запросы не должны залезать в последние `reserve` ₽ потолка. */
+  constructor(readonly cap: number, readonly reserve = 0, spent0 = 0, log0: ExperimentBudget['log'] = []) { this.spent = spent0; this.log.push(...log0); }
   remaining(): number { return Math.max(0, this.cap - this.spent); }
   /** Можно ли начинать платный запрос с худшей стоимостью `worst` (NaN = цена неизвестна → нельзя). */
-  canAfford(worst: number, reserveAfter = 0): boolean { return Number.isFinite(worst) && this.spent + worst + reserveAfter <= this.cap + 1e-9; }
+  canAfford(worst: number, reserveAfter = 0): boolean { return Number.isFinite(worst) && this.spent + worst + reserveAfter <= this.cap - this.reserve + 1e-9; }
   add(op: string, rub: number, extra: Omit<(typeof this.log)[number], 'op' | 'rub'> = {}): void {
     this.spent += rub;
     this.log.push({ op, rub, ...extra });
@@ -49,7 +50,10 @@ export interface CostPlan {
 /** Меньше этого режиссёр не уложится (ответ оборвётся, деньги потрачены впустую). */
 export const MIN_DIRECTOR_OUT = 8_000;
 
-export interface PlanInput { directorInTokens: number; editorInTokens: number; criticInTokens: number; imagesPerCritic: number; imageTokens: number; nScenes: number }
+/** Резерв CF-09.4: расчётный запас потолка (не планируется к расходу). */
+export const CF09_RESERVE_RUB = 10;
+
+export interface PlanInput { reserveRub?: number; criticCalls?: number; directorInTokens: number; editorInTokens: number; criticInTokens: number; imagesPerCritic: number; imageTokens: number; nScenes: number }
 
 /**
  * Смета и лимиты вывода по бюджету. Подбирает лимиты выходных токенов так, чтобы СУММА ХУДШИХ стоимостей не превышала потолок
@@ -58,7 +62,7 @@ export interface PlanInput { directorInTokens: number; editorInTokens: number; c
 export function planCosts(env: Env, inp: PlanInput, forceConfig?: 'A' | 'B'): CostPlan {
   const rate = env.USD_RUB_RATE ?? 100;
   const e = env.USD_RUB_RATE === undefined ? ({ ...env, USD_RUB_RATE: 100 } as Env) : env;
-  const cap = capRub(env);
+  const cap = capRub(env) - (inp.reserveRub ?? 0);
   const anim = modelFor(env, 'native');
   const aux = modelFor(env, 'native_aux');
   const pa = priceFor(e, anim);
@@ -68,7 +72,7 @@ export function planCosts(env: Env, inp: PlanInput, forceConfig?: 'A' | 'B'): Co
   if (!pa || !pu) return { rate, cap, config: 'A: аниматор + экономичный критик', fits: false, rows: [], worstTotalRub: Number.NaN, expectedTotalRub: Number.NaN, directorOutCap: 0, editorOutCap: 0, criticOutCap: 0, notes: [...notes, 'тариф модели неизвестен — смета невозможна'] };
   const criticOut = 1800;
   const usd = (m: { inputUsdPer1M: number; outputUsdPer1M: number }, i: number, o: number) => ((i * m.inputUsdPer1M + o * m.outputUsdPer1M) / 1_000_000) * rate;
-  const criticCalls = 3;
+  const criticCalls = inp.criticCalls ?? 3;
   const criticWorst = usd(pu, inp.criticInTokens + inp.imagesPerCritic * inp.imageTokens, criticOut) * criticCalls;
   const build = (cfg: 'A' | 'B'): CostPlan => {
     const m = cfg === 'A' ? pa : pu;
@@ -85,7 +89,7 @@ export function planCosts(env: Env, inp: PlanInput, forceConfig?: 'A' | 'B'): Co
       { step: 'Режиссёр: сцены и код анимации', model: modelName, inTok: inp.directorInTokens, outTokCap: directorOutCap, outTokExpected: dExp, worstRub: usd(m, inp.directorInTokens, directorOutCap), expectedRub: usd(m, inp.directorInTokens, dExp) },
       { step: 'Доработка 1 (только проблемные сцены)', model: modelName, inTok: inp.editorInTokens, outTokCap: editorOutCap, outTokExpected: eExp, worstRub: usd(m, inp.editorInTokens, editorOutCap), expectedRub: usd(m, inp.editorInTokens, eExp) },
       { step: 'Доработка 2 (только проблемные сцены)', model: modelName, inTok: inp.editorInTokens, outTokCap: editorOutCap, outTokExpected: eExp, worstRub: usd(m, inp.editorInTokens, editorOutCap), expectedRub: usd(m, inp.editorInTokens, eExp) },
-      { step: 'Критик ×3 (контрольные кадры, итог, повтор)', model: aux, inTok: (inp.criticInTokens + inp.imagesPerCritic * inp.imageTokens) * criticCalls, outTokCap: criticOut * criticCalls, outTokExpected: 900 * criticCalls, worstRub: criticWorst, expectedRub: usd(pu, inp.criticInTokens + inp.imagesPerCritic * inp.imageTokens, 900) * criticCalls },
+      { step: `Критик ×${criticCalls} (контрольные кадры, итоговое видео, повторы)`, model: aux, inTok: (inp.criticInTokens + inp.imagesPerCritic * inp.imageTokens) * criticCalls, outTokCap: criticOut * criticCalls, outTokExpected: 900 * criticCalls, worstRub: criticWorst, expectedRub: usd(pu, inp.criticInTokens + inp.imagesPerCritic * inp.imageTokens, 900) * criticCalls },
     ];
     return {
       rate, cap, fits: cfg === 'B' || directorOutCap >= MIN_DIRECTOR_OUT, config: cfg === 'A' ? 'A: аниматор + экономичный критик' : 'B: всё на экономичной модели', rows,

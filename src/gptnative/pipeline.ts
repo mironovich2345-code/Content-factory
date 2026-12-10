@@ -67,7 +67,7 @@ export function normalizeScenes(m: Materials, scenes: SceneDef[]): { scenes: Sce
   return { scenes: out, notes };
 }
 
-function framesFor(m: Materials, scenes: SceneDef[]): { frame: number; name: string; t: number; sceneId: string }[] {
+export function framesFor(m: Materials, scenes: SceneDef[]): { frame: number; name: string; t: number; sceneId: string }[] {
   const out: { frame: number; name: string; t: number; sceneId: string }[] = [];
   for (const s of scenes) {
     const marks = s.durationSec > 5 ? [0.3, 0.75] : [0.55];
@@ -79,7 +79,7 @@ function framesFor(m: Materials, scenes: SceneDef[]): { frame: number; name: str
   return out;
 }
 
-async function pngToDataUrl(png: string): Promise<string> {
+export async function pngToDataUrl(png: string): Promise<string> {
   const jpg = png.replace(/\.png$/, '.jpg');
   if (!existsSync(jpg)) await execFileP('ffmpeg', ['-v', 'error', '-y', '-i', png, '-vf', 'scale=540:-2', '-q:v', '5', jpg], { timeout: 60_000 });
   return `data:image/jpeg;base64,${readFileSync(jpg).toString('base64')}`;

@@ -1,0 +1,193 @@
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { modelFor } from '../adapters/openaiModels.js';
+import type { Env } from '../config/env.js';
+import { safeZoneBrief } from '../video/engine/safeZones.js';
+import { CF09_RESERVE_RUB, ExperimentBudget, MAX_FIX_ITERATIONS, capRub, worstCaseRub } from './budget.js';
+import { estimateFor } from './estimate.js';
+import { packTgz, safeUnpack } from './pack.js';
+import { framesFor, normalizeScenes, type Llm, type LlmCall, type LlmResult } from './pipeline.js';
+import { CRITIC_INSTRUCTIONS, DIRECTOR_INSTRUCTIONS, EDITOR_INSTRUCTIONS, criticInput, directorInput, editorInput } from './prompts.js';
+import { CRITIQUE_JSON_SCHEMA, CritiqueSchema, SCENE_PACKAGE_JSON_SCHEMA, ScenePackageSchema, type Critique, type Materials, type SceneDef } from './types.js';
+import { validateComponent } from './validate.js';
+
+/**
+ * CF-09.4: серверная половина эксперимента (Railway). Платные запросы GPT, контроль бюджета, QC по кадрам.
+ * Код сцен здесь НЕ исполняется — только проверяется статически (AST) и упаковывается для внешнего исполнителя.
+ * Состояние (в т.ч. израсходованный бюджет) хранится в state.json и не сбрасывается между этапами.
+ */
+export interface FrameReq { name: string; frame: number; t: number; sceneId: string }
+export interface HistoryItem { v: number; want: 'stills' | 'final'; score?: number; verdict?: string; defects?: number; note?: string }
+export interface RemoteState {
+  id: string;
+  version: number;
+  want: 'stills' | 'final';
+  scenes: SceneDef[];
+  frames: FrameReq[];
+  iterations: number;
+  spentRub: number;
+  calls: ExperimentBudget['log'];
+  history: HistoryItem[];
+  status: 'awaiting_render' | 'accepted' | 'stopped';
+  stoppedBecause?: string;
+}
+
+export interface StepResult { message: string; packagePath?: string; state: RemoteState }
+const blocking = (d: Critique['defects'][number]) => d.severity !== 'minor';
+export const FRAMES_ALLOWED = /^(manifest\.json|error\.txt|frames\/?|frames\/[\w.-]+\.jpg)$/;
+const MAX_JPG = 400_000;
+
+export class RemoteFlow {
+  constructor(private readonly o: { env: Env; llm: Llm; dir: string; materials: Materials; materialsDir: string; log?: (s: string) => void }) {}
+
+  private get stateFile() { return path.join(this.o.dir, 'remote', 'state.json'); }
+  load(): RemoteState | undefined { return existsSync(this.stateFile) ? (JSON.parse(readFileSync(this.stateFile, 'utf8')) as RemoteState) : undefined; }
+  private save(s: RemoteState) { mkdirSync(path.dirname(this.stateFile), { recursive: true }); writeFileSync(this.stateFile, JSON.stringify(s, null, 2)); }
+
+  private budget(s?: RemoteState): ExperimentBudget { return new ExperimentBudget(capRub(this.o.env), CF09_RESERVE_RUB, s?.spentRub ?? 0, s?.calls ?? []); }
+
+  private async call(b: ExperimentBudget, c: LlmCall, worstChars: number, imageTokens: number, reserveAfter: number): Promise<LlmResult | string> {
+    const model = modelFor(this.o.env, c.task);
+    const worst = worstCaseRub(this.o.env, model, worstChars, c.maxOutputTokens, imageTokens);
+    if (!b.canAfford(worst, reserveAfter)) return `бюджет: «${c.operation}» (${model}) в худшем случае ${Number.isFinite(worst) ? worst.toFixed(2) + ' ₽' : 'цена неизвестна'}, потрачено ${b.spent.toFixed(2)} ₽ из ${b.cap} ₽ (резерв ${b.reserve} ₽ не трогаем)`;
+    try {
+      const r = await this.o.llm.generate(c);
+      b.add(c.operation, r.costRub, { model, inTok: r.inputTokens, outTok: r.outputTokens, reasoningTok: r.reasoningTokens });
+      return r;
+    } catch (e) {
+      const cost = (e as { costRub?: number }).costRub;
+      if (typeof cost === 'number') b.add(`${c.operation} (ошибка)`, cost, { model });
+      return `запрос «${c.operation}» не удался: ${(e as Error).message.slice(0, 200)}`;
+    }
+  }
+
+  private criticReserve(): number {
+    const e = this.o.env;
+    return worstCaseRub(e, modelFor(e, 'native_aux'), CRITIC_INSTRUCTIONS.length + 3000, 1800, 14 * (e.QC_IMAGE_INPUT_TOKENS ?? 300));
+  }
+
+  private async finish(s: RemoteState, b: ExperimentBudget, message: string, pkg = false): Promise<StepResult> {
+    s.spentRub = b.spent; s.calls = b.log;
+    this.save(s);
+    return { message, state: s, ...(pkg ? { packagePath: await this.buildPackage(s) } : {}) };
+  }
+  private stop(s: RemoteState, b: ExperimentBudget, why: string): Promise<StepResult> {
+    s.status = 'stopped'; s.stoppedBecause = why;
+    return this.finish(s, b, `⛔ Остановка: ${why}\nПотрачено ${b.spent.toFixed(2)} ₽ из ${b.cap} ₽.`);
+  }
+
+  /** Шаг 1: режиссёр (Astra) → сцены → пакет для внешнего рендера. */
+  async generate(): Promise<StepResult> {
+    const { env, materials: m } = this.o;
+    if (this.load()) throw new Error('эксперимент уже начат (state.json есть); бюджет не сбрасывается');
+    const plan = estimateFor(env, m);
+    if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) throw new Error('смета не укладывается в потолок или цена неизвестна');
+    const b = this.budget();
+    const s: RemoteState = { id: path.basename(this.o.dir), version: 0, want: 'stills', scenes: [], frames: [], iterations: 0, spentRub: 0, calls: [], history: [], status: 'awaiting_render' };
+    const input = directorInput(m);
+    const r = await this.call(b, { task: 'native', instructions: DIRECTOR_INSTRUCTIONS, input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.directorOutCap, operation: 'cf09.director' }, DIRECTOR_INSTRUCTIONS.length + input.length + 6000, 0, this.criticReserve());
+    if (typeof r === 'string') return this.stop(s, b, r);
+    let scenes: SceneDef[];
+    try { scenes = normalizeScenes(m, ScenePackageSchema.parse(JSON.parse(r.text)).scenes).scenes; } catch (e) { return this.stop(s, b, `ответ режиссёра не разобран (оплачено ${r.costRub.toFixed(2)} ₽): ${(e as Error).message.slice(0, 150)}`); }
+    s.scenes = scenes; s.version = 1;
+    return this.afterScenes(s, b, 'Режиссёр (Astra) создал сцены.');
+  }
+
+  /** Статическая проверка (бесплатно); при ошибках — платное исправление только этих сцен (считается доработкой). */
+  private async afterScenes(s: RemoteState, b: ExperimentBudget, head: string): Promise<StepResult> {
+    for (;;) {
+      const errs: Record<string, string[]> = {};
+      for (const sc of s.scenes) { const x = validateComponent(sc.component); if (!x.ok) errs[sc.id] = x.errors; }
+      if (!Object.keys(errs).length) break;
+      if (s.iterations >= MAX_FIX_ITERATIONS) return this.stop(s, b, `код сцен не прошёл проверку: ${Object.entries(errs).map(([k, e]) => `${k}: ${e[0]}`).join('; ')}`);
+      const why = await this.fix(s, b, Object.keys(errs), [], errs);
+      if (why) return this.stop(s, b, why);
+    }
+    s.frames = framesFor(this.o.materials, s.scenes).map((f) => ({ name: f.name, frame: f.frame, t: f.t, sceneId: f.sceneId }));
+    s.status = 'awaiting_render';
+    return this.finish(s, b, `${head} Версия v${s.version}, этап «${s.want === 'final' ? 'итоговое видео' : 'контрольные кадры'}». Потрачено ${b.spent.toFixed(2)} ₽ из ${b.cap} ₽ (резерв ${b.reserve} ₽).`, true);
+  }
+
+  private async fix(s: RemoteState, b: ExperimentBudget, ids: string[], defects: Critique['defects'], extra: Record<string, string[]>): Promise<string | undefined> {
+    const { env, materials: m } = this.o;
+    const problem = s.scenes.filter((x) => ids.includes(x.id));
+    if (!problem.length) return 'нет сцен для исправления';
+    const plan = estimateFor(env, m);
+    const input = editorInput(m, problem, defects, extra);
+    const r = await this.call(b, { task: 'native', instructions: EDITOR_INSTRUCTIONS, input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.editorOutCap, operation: `cf09.fix${s.iterations + 1}` }, EDITOR_INSTRUCTIONS.length + input.length, 0, this.criticReserve());
+    if (typeof r === 'string') return r;
+    s.iterations++;
+    try {
+      const back = ScenePackageSchema.parse(JSON.parse(r.text));
+      s.scenes = s.scenes.map((x) => { const n = back.scenes.find((y) => y.id === x.id); return n && ids.includes(x.id) ? { ...n, startSec: x.startSec, durationSec: x.durationSec, text: x.text } : x; });
+      s.version++; s.want = 'stills';
+      s.history.push({ v: s.version, want: 'stills', note: `исправлены сцены: ${ids.join(', ')}` });
+    } catch (e) { return `ответ редактора не разобран (оплачено ${r.costRub.toFixed(2)} ₽): ${(e as Error).message.slice(0, 120)}`; }
+    return undefined;
+  }
+
+  /** Шаг 2: кадры от внешнего исполнителя → Luna-QC → принять / запросить итоговое видео / исправить сцены Astra. */
+  async ingest(framesTgz: string): Promise<StepResult> {
+    const s = this.load();
+    if (!s) throw new Error('эксперимент не начат: сначала /cf09generate');
+    if (s.status !== 'awaiting_render') throw new Error(`эксперимент уже в статусе «${s.status}»`);
+    const { env, materials: m } = this.o;
+    const b = this.budget(s);
+    const dest = path.join(this.o.dir, 'remote', `in-v${s.version}-${s.want}`);
+    await safeUnpack(framesTgz, dest, FRAMES_ALLOWED);
+    const man = existsSync(path.join(dest, 'manifest.json')) ? (JSON.parse(readFileSync(path.join(dest, 'manifest.json'), 'utf8')) as { id?: string; version?: number; want?: string; ok?: boolean }) : {};
+    if (man.id !== s.id || man.version !== s.version || man.want !== s.want) throw new Error(`архив не от этой версии: ожидается ${s.id} v${s.version} «${s.want}», в архиве ${man.id} v${man.version} «${man.want}»`);
+    // ошибка рендера у исполнителя → исправление кода (платная доработка, только сцена с ошибкой)
+    if (man.ok === false || !existsSync(path.join(dest, 'frames'))) {
+      const err = existsSync(path.join(dest, 'error.txt')) ? readFileSync(path.join(dest, 'error.txt'), 'utf8').slice(-600) : 'кадры не получены';
+      if (s.iterations >= MAX_FIX_ITERATIONS) return this.stop(s, b, `рендер не удался, доработки исчерпаны: ${err.slice(-200)}`);
+      const why = await this.fix(s, b, [s.scenes[0]!.id], [], { [s.scenes[0]!.id]: [`рендер у исполнителя не удался: ${err}`] });
+      if (why) return this.stop(s, b, why);
+      return this.afterScenes(s, b, 'Исправлена ошибка рендера.');
+    }
+    const images: string[] = [];
+    for (const f of s.frames) {
+      const file = path.join(dest, 'frames', `${f.name}.jpg`);
+      if (!existsSync(file)) throw new Error(`в архиве нет кадра ${f.name}.jpg`);
+      const buf = readFileSync(file);
+      if (buf.length > MAX_JPG || buf[0] !== 0xff || buf[1] !== 0xd8) throw new Error(`кадр ${f.name}.jpg не JPEG или слишком большой`);
+      images.push(`data:image/jpeg;base64,${buf.toString('base64')}`);
+    }
+    const input = criticInput(m, s.frames, m.lines.map((l) => l.text).join(' '), safeZoneBrief());
+    const plan = estimateFor(env, m);
+    const r = await this.call(b, { task: 'native_aux', instructions: CRITIC_INSTRUCTIONS, input, images, jsonSchema: { name: 'critique', schema: CRITIQUE_JSON_SCHEMA }, maxOutputTokens: plan.criticOutCap, operation: `cf09.critic.${s.want}` }, CRITIC_INSTRUCTIONS.length + input.length, images.length * (env.QC_IMAGE_INPUT_TOKENS ?? 300), 0);
+    if (typeof r === 'string') return this.stop(s, b, r);
+    let c: Critique;
+    try { c = CritiqueSchema.parse(JSON.parse(r.text)); } catch (e) { return this.stop(s, b, `ответ критика не разобран: ${(e as Error).message.slice(0, 120)}`); }
+    const defects = c.defects.filter(blocking);
+    const ok = c.verdict === 'accept' && c.score >= 88 && !defects.length;
+    s.history.push({ v: s.version, want: s.want, score: c.score, verdict: c.verdict, defects: defects.length });
+    const sum = `QC (Luna), v${s.version} «${s.want === 'final' ? 'итоговое видео' : 'кадры'}»: оценка ${c.score}, дефектов ${defects.length}.`;
+    if (ok && s.want === 'stills') { s.want = 'final'; return this.afterScenes(s, b, `${sum} Кадры допущены — нужен итоговый рендер с озвучкой.`); }
+    if (ok) { s.status = 'accepted'; return this.finish(s, b, `✅ ${sum} ДОПУЩЕНО. MP4 лежит у исполнителя (${s.id}-v${s.version}.mp4). Потрачено ${b.spent.toFixed(2)} ₽ из ${b.cap} ₽.`); }
+    if (s.iterations >= MAX_FIX_ITERATIONS) return this.stop(s, b, `${sum} Две доработки исчерпаны. Дефекты: ${defects.map((d) => `${d.sceneId}@${d.at.toFixed(1)}: ${d.problem}`).join('; ').slice(0, 400)}`);
+    const why = await this.fix(s, b, [...new Set(defects.map((d) => d.sceneId))], defects, {});
+    if (why) return this.stop(s, b, `${sum} ${why}`);
+    return this.afterScenes(s, b, `${sum} Astra исправила только проблемные сцены.`);
+  }
+
+  /** Пакет для внешнего исполнителя: сценарий (материалы), сцены, манифест; озвучка — только для итогового рендера. Без секретов. */
+  async buildPackage(s: RemoteState): Promise<string> {
+    const m = this.o.materials;
+    const stage = path.join(this.o.dir, 'remote', `pkg-v${s.version}-${s.want}`);
+    mkdirSync(path.join(stage, 'scenes'), { recursive: true });
+    writeFileSync(path.join(stage, 'manifest.json'), JSON.stringify({ id: s.id, version: s.version, want: s.want, fps: m.fps, frames: s.frames }, null, 2));
+    writeFileSync(path.join(stage, 'materials.json'), JSON.stringify(m, null, 2));
+    writeFileSync(path.join(stage, 'scenes.json'), JSON.stringify(s.scenes, null, 2));
+    for (const sc of s.scenes) writeFileSync(path.join(stage, 'scenes', `${sc.id}.tsx`), sc.component);
+    const entries = ['manifest.json', 'materials.json', 'scenes.json', 'scenes'];
+    if (s.want === 'final') {
+      mkdirSync(path.join(stage, 'audio'), { recursive: true });
+      for (const l of m.lines) if (l.audio && existsSync(path.join(this.o.materialsDir, l.audio))) copyFileSync(path.join(this.o.materialsDir, l.audio), path.join(stage, l.audio));
+      entries.push('audio');
+    }
+    const out = path.join(this.o.dir, 'remote', `cf09-scenes-${s.id}-v${s.version}-${s.want}.tgz`);
+    await packTgz(stage, out, entries);
+    return out;
+  }
+}

@@ -11,9 +11,10 @@ import type { TgCallbackQuery } from '../bot/telegram.js';
 import { PROJECT_ROOT, type Env } from '../config/env.js';
 import { BudgetGuard } from '../core/budget.js';
 import { Ledger } from '../core/ledger.js';
-import { ExperimentBudget, capRub } from './budget.js';
+import { CF09_RESERVE_RUB, ExperimentBudget, capRub } from './budget.js';
 import { estimateFor, planLines } from './estimate.js';
 import { exportMaterials } from './export.js';
+import { RemoteFlow } from './remote.js';
 import { runExperiment, type Llm, type RenderPort } from './pipeline.js';
 import { renderStills, renderVideoFile } from './render.js';
 import { sandboxAvailable } from './sandbox.js';
@@ -124,6 +125,70 @@ export class Cf09Desk {
       { inline_keyboard: [[{ text: `✅ Подтверждаю, до ${capRub(env)} ₽`, callback_data: `c9|go|${id}|${token}${again ? '|a' : ''}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
   }
 
+  // ------------------------------------------------------------------ CF-09.4: генерация на Railway, рендер снаружи
+  private flow(id: string, m: Materials): RemoteFlow {
+    const llm: Llm = this.d.llm ?? { generate: (c) => this.adapter(id, true, capRub(this.d.env)).generate({ instructions: c.instructions, input: c.input, images: c.images, jsonSchema: c.jsonSchema, maxOutputTokens: c.maxOutputTokens, operation: c.operation, task: c.task, allowPaid: true, videoId: `cf09-${id}` }) };
+    return new RemoteFlow({ env: this.d.env, llm, dir: this.dir(id), materials: m, materialsDir: this.dir(id), log: this.d.log });
+  }
+
+  private keyBlockers(m: Materials): string | undefined {
+    const env = this.d.env;
+    if (!env.OPENAI_API_KEY) return 'нет OPENAI_API_KEY';
+    if (env.USD_RUB_RATE === undefined) return 'нет USD_RUB_RATE';
+    if (env.QC_IMAGE_INPUT_TOKENS === undefined) return 'нет QC_IMAGE_INPUT_TOKENS';
+    const plan = estimateFor(env, m);
+    if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) return 'Astra не укладывается в потолок или цена неизвестна. Переход на Luna режиссёром — только по вашему решению.';
+    return undefined;
+  }
+
+  /** /cf09generate p34 — смета и кнопка. Код GPT на Railway не исполняется. */
+  async generateRequest(id: string): Promise<void> {
+    if (!ID.test(id)) return void (await this.say('Формат: /cf09generate p34'));
+    const m = this.materials(id);
+    if (!m) return void (await this.say(`⛔ Сначала /cf09prepare ${id}.`));
+    if (this.running) return void (await this.say('⛔ Платный этап уже выполняется.'));
+    const st = this.flow(id, m).load();
+    if (st) return void (await this.say(`⛔ Эксперимент ${id} уже начат (v${st.version}, ${st.status}, потрачено ${st.spentRub.toFixed(2)} ₽). Бюджет общий и не сбрасывается. Дальше — пришлите архив кадров cf09-frames-….tgz.`));
+    const block = this.keyBlockers(m);
+    if (block) return void (await this.say(`⛔ Генерация не начата: ${block}`));
+    const plan = estimateFor(this.d.env, m);
+    await this.d.messenger.send(this.d.ownerChatId, [`💳 Смета ${id} (генерация на Railway, рендер снаружи)`, ...planLines(plan), `Единый бюджет на ВСЕ этапы: потолок ${capRub(this.d.env)} ₽, неприкосновенный резерв ${CF09_RESERVE_RUB} ₽ (планируется ≤ ${capRub(this.d.env) - CF09_RESERVE_RUB} ₽). Расходы суммируются между генерацией, проверками и исправлениями.`].join('\n'),
+      { inline_keyboard: [[{ text: `✅ Подтверждаю, вызвать Astra`, callback_data: `c9|gen|${id}|${Math.ceil(plan.worstTotalRub * 100)}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
+  }
+
+  private async step(id: string, work: (f: RemoteFlow) => Promise<{ message: string; packagePath?: string }>, m: Materials): Promise<void> {
+    this.running = true;
+    try {
+      const r = await work(this.flow(id, m));
+      await this.say(r.message);
+      if (r.packagePath) {
+        await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendDocument', field: 'document', file: r.packagePath, caption: `CF-09 ${id}: пакет для внешнего рендера. Запуск: node dist/gptnative/executor.js ${path.basename(r.packagePath)} <каталог>; результат пришлите сюда файлом cf09-frames-….tgz` });
+      }
+    } catch (e) { await this.say(`⛔ ${id}: ${(e as Error).message.slice(0, 300)}`); }
+    finally { this.running = false; }
+  }
+
+  /** Архив кадров от внешнего исполнителя (документ cf09-frames-*.tgz) → QC → исправления. */
+  async ingestDocument(doc: { file_id: string; file_name?: string; file_size?: number }): Promise<void> {
+    const mm = /^cf09-frames-(p\d+)-v\d+-(?:stills|final)\.tgz$/.exec(doc.file_name ?? '');
+    if (!mm) return void (await this.say('⛔ Имя файла должно быть cf09-frames-p34-v1-stills.tgz (как выдал исполнитель).'));
+    const id = mm[1]!;
+    const m = this.materials(id);
+    if (!m) return void (await this.say(`⛔ Материалы ${id} не подготовлены.`));
+    if (this.running) return void (await this.say('⛔ Платный этап уже выполняется.'));
+    const block = this.keyBlockers(m);
+    if (block) return void (await this.say(`⛔ ${block}`));
+    const tr = this.d.messenger.transport;
+    if (!tr.download) return void (await this.say('⛔ Приём файлов недоступен.'));
+    let buf: Buffer;
+    try { buf = await tr.download(doc.file_id, 20 * 1024 * 1024); } catch (e) { return void (await this.say(`⛔ Файл не получен: ${(e as Error).message.slice(0, 200)}`)); }
+    const file = path.join(this.dir(id), 'remote', `upload-${Date.now()}.tgz`);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, buf);
+    await this.say(`📥 Кадры ${id} получены (${(buf.length / 1024).toFixed(0)} КБ). QC выполняется — платный вызов Luna в пределах общего бюджета.`);
+    await this.step(id, (f) => f.ingest(file), m);
+  }
+
   private async blockers(m: Materials): Promise<string | undefined> {
     const env = this.d.env;
     if (!env.OPENAI_API_KEY) return 'нет OPENAI_API_KEY';
@@ -139,6 +204,19 @@ export class Cf09Desk {
   /** Кнопка подтверждения сметы. Токен привязан к сумме худшего случая: изменилась смета — нужно подтвердить заново. */
   async onCallback(q: TgCallbackQuery, args: string[]): Promise<void> {
     const [act, id = '', token = '', again] = args;
+    if (act === 'gen') {
+      if (q.message) await this.d.messenger.clearButtons(q.message.chat.id, q.message.message_id);
+      const mg = this.materials(id);
+      if (!mg || !ID.test(id)) return void (await this.d.messenger.answerCallback(q.id, 'Материалы не найдены'));
+      const block = this.keyBlockers(mg);
+      if (block) { await this.d.messenger.answerCallback(q.id, 'Заблокировано'); return void (await this.say(`⛔ ${block}`)); }
+      if (String(Math.ceil(estimateFor(this.d.env, mg).worstTotalRub * 100)) !== token) { await this.d.messenger.answerCallback(q.id, 'Смета изменилась'); return void (await this.say('⛔ Смета изменилась — повторите /cf09generate.')); }
+      if (this.running) return void (await this.d.messenger.answerCallback(q.id, 'Уже выполняется'));
+      await this.d.messenger.answerCallback(q.id, 'Запускаю');
+      await this.say(`▶️ ${id}: Astra создаёт сцены (код не исполняется на Railway).`);
+      void this.step(id, (f) => f.generate(), mg);
+      return;
+    }
     if (act !== 'go') { await this.d.messenger.answerCallback(q.id, 'Отменено'); if (q.message) await this.d.messenger.clearButtons(q.message.chat.id, q.message.message_id); return; }
     if (q.message) await this.d.messenger.clearButtons(q.message.chat.id, q.message.message_id);
     const m = this.materials(id);

@@ -38,6 +38,7 @@
     "render:reference": "tsx src/cli/index.ts render:reference",
     "render:compare": "tsx src/cli/index.ts render:compare",
     "cf09": "tsx scripts/cf09-run.ts",
+    "cf09:render": "tsx src/gptnative/executor.ts",
     "cf09:export": "tsx scripts/cf09-export.ts"
   },
   "dependencies": {

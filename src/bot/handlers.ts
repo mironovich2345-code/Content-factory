@@ -150,6 +150,10 @@ export class BotApp {
     }
     const chat = m.chat.id;
     const text = (m.text ?? '').trim();
+    if (m.document && /^cf09-frames-/.test(m.document.file_name ?? '') && this.d.cf09) {
+      await this.d.cf09.ingestDocument(m.document);
+      return;
+    }
     if (m.document) {
       await this.importDocument(chat, m);
       return;
@@ -175,13 +179,14 @@ export class BotApp {
       await this.sendLooks(chat);
       return;
     }
-    const c9 = /^\/cf09(check|prepare|run)(?:@\w+)?(?:\s+(p\d+))?(?:\s+(again))?$/.exec(text);
+    const c9 = /^\/cf09(check|prepare|run|generate)(?:@\w+)?(?:\s+(p\d+))?(?:\s+(again))?$/.exec(text);
     if (c9) {
       const desk = this.d.cf09;
       if (!desk) await this.d.messenger.send(chat, 'CF-09 не подключён.');
       else if (c9[1] === 'check') await desk.check(c9[2]);
       else if (!c9[2]) await this.d.messenger.send(chat, `Формат: /cf09${c9[1]} p34`);
       else if (c9[1] === 'prepare') await desk.prepare(c9[2]);
+      else if (c9[1] === 'generate') await desk.generateRequest(c9[2]);
       else await desk.runRequest(c9[2], c9[3] === 'again');
       return;
     }
