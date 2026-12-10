@@ -12,7 +12,7 @@ GPT (Responses API) — автор анимации: режиссура, сце�
 | Набор для анимации (единственный API кода GPT): `Gennady`, `Prop`, `Location`, `Stage`, `useScene`, палитра | `kit.tsx` |
 | Композиция из сцен GPT, субтитры по единому стандарту безопасных зон | `runtime.tsx`, `workspace.ts` |
 | Проверка кода (AST) | `validate.ts` |
-| Изоляция | `sandbox.ts`, `render.ts`, `scripts/cf09-render-child.ts` |
+| Изоляция | `sandbox.ts`, `render.ts`, `src/gptnative/renderChild.ts` |
 | Промпты (режиссёр / критик / редактор) | `prompts.ts`, `docs/CF-09-PROMPTS.md` |
 | Бюджет ≤ 100 ₽ и смета | `budget.ts` |
 | Конвейер (12 шагов, ≤ 2 доработки, версии) | `pipeline.ts` |

@@ -5,13 +5,12 @@ import { OpenAiAdapter } from '../src/adapters/openai.js';
 import { modelFor } from '../src/adapters/openaiModels.js';
 import { BudgetGuard } from '../src/core/budget.js';
 import { Ledger } from '../src/core/ledger.js';
-import { ExperimentBudget, capRub, planCosts } from '../src/gptnative/budget.js';
+import { estimateFor } from '../src/gptnative/estimate.js';
+import { ExperimentBudget, capRub } from '../src/gptnative/budget.js';
 import { runExperiment, type Llm, type RenderPort } from '../src/gptnative/pipeline.js';
-import { CRITIC_INSTRUCTIONS, DIRECTOR_INSTRUCTIONS, EDITOR_INSTRUCTIONS, criticInput, directorInput } from '../src/gptnative/prompts.js';
 import { renderStills, renderVideoFile } from '../src/gptnative/render.js';
 import { sandboxAvailable } from '../src/gptnative/sandbox.js';
-import { MaterialsSchema, SCENE_PACKAGE_JSON_SCHEMA } from '../src/gptnative/types.js';
-import { safeZoneBrief } from '../src/video/engine/safeZones.js';
+import { MaterialsSchema } from '../src/gptnative/types.js';
 
 /**
  * CF-09: один эксперимент «GPT Native Animation».
@@ -35,13 +34,7 @@ mkdirSync(out, { recursive: true });
 console.log(`Окружение (только имена, значения не выводятся): OPENAI_API_KEY ${base.OPENAI_API_KEY ? 'задан' : 'НЕ задан'}, USD_RUB_RATE ${base.USD_RUB_RATE ?? 'НЕ задан'}, QC_IMAGE_INPUT_TOKENS ${base.QC_IMAGE_INPUT_TOKENS ?? 'НЕ задан'}`);
 const sb = await sandboxAvailable();
 console.log(`Изоляция (unshare: сеть/процессы/файлы): ${sb.ok ? 'доступна' : `НЕДОСТУПНА — ${sb.reason}`}`);
-const transcript = materials.lines.map((l) => l.text).join(' ');
-const plan = planCosts(env, {
-  directorInTokens: Math.ceil((DIRECTOR_INSTRUCTIONS.length + directorInput(materials).length + JSON.stringify(SCENE_PACKAGE_JSON_SCHEMA).length) / 2) + 200,
-  editorInTokens: Math.ceil(EDITOR_INSTRUCTIONS.length / 2) + 4000,
-  criticInTokens: Math.ceil((CRITIC_INSTRUCTIONS.length + criticInput(materials, [], transcript, safeZoneBrief()).length) / 2) + 400,
-  imagesPerCritic: 14, imageTokens: env.QC_IMAGE_INPUT_TOKENS ?? 300, nScenes: Math.max(6, Math.round(materials.totalSec / 5)),
-});
+const plan = estimateFor(env, materials);
 console.log(`Модели: анимация ${modelFor(env, 'native')} (reasoning ${env.CF09_REASONING_EFFORT ?? 'low'}), проверки ${modelFor(env, 'native_aux')}. Конфигурация ${plan.config}.`);
 for (const r of plan.rows) console.log(`  ${r.step.padEnd(48)} ${r.model.padEnd(14)} худший ${r.worstRub.toFixed(2)} ₽, ожидаемый ${r.expectedRub.toFixed(2)} ₽`);
 console.log(`ИТОГО: худший случай ${plan.worstTotalRub.toFixed(2)} ₽, ожидаемо ${plan.expectedTotalRub.toFixed(2)} ₽, потолок ${capRub(env)} ₽ (курс ${plan.rate} ₽/$).`);

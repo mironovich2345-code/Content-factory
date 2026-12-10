@@ -1,3 +1,4 @@
+import { Cf09Desk } from '../gptnative/desk.js';
 import { InstagramPublisher, type PlatformPublisher, YouTubePublisher } from '../publish/platforms.js';
 import { PublishDesk } from '../publish/queue.js';
 import { YouTubeAdapter } from '../adapters/youtube/youtube.js';
@@ -121,6 +122,8 @@ export async function startBot(
   const queueMode = env.CONTENT_SOURCE === 'queue';
   const appDeps = { env, store, messenger, ledger, editorial, publish, queue, log: (l: string) => log(`[bot] ${l}`), onJobQueued: () => void worker.wake() };
   const app = new BotApp(appDeps);
+  // CF-09.3: экспериментальный пульт владельца (отдельный каталог, журнал и потолок ≤100 ₽; production-конвейер не затрагивается)
+  (appDeps as { cf09?: Cf09Desk }).cf09 = new Cf09Desk({ env, store, messenger, ownerChatId, speechkit: new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), opts.ttsTransport), log });
   // Очередь доставки отдельно от очереди производства: Telegram не задерживает рендер
   const delivery = new DeliveryWorker({ env, store, messenger, app, ownerChatId, log: (l) => log(`[delivery] ${l}`) });
   // BotApp хранит ссылку на deps — очередь доставки подключается после создания воркера

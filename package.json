@@ -50,6 +50,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "remotion": "^4.0.547",
+    "typescript": "^6.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -60,7 +61,6 @@
     "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "tsx": "^4.23.15",
-    "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
   }

@@ -1,0 +1,175 @@
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { OpenAiAdapter } from '../adapters/openai.js';
+import { modelFor } from '../adapters/openaiModels.js';
+import type { SpeechKitAdapter } from '../adapters/speechkit/speechkit.js';
+import type { BotStore } from '../bot/store.js';
+import type { Messenger } from '../bot/telegram.js';
+import type { TgCallbackQuery } from '../bot/telegram.js';
+import { PROJECT_ROOT, type Env } from '../config/env.js';
+import { BudgetGuard } from '../core/budget.js';
+import { Ledger } from '../core/ledger.js';
+import { ExperimentBudget, capRub } from './budget.js';
+import { estimateFor, planLines } from './estimate.js';
+import { exportMaterials } from './export.js';
+import { runExperiment, type Llm, type RenderPort } from './pipeline.js';
+import { renderStills, renderVideoFile } from './render.js';
+import { sandboxAvailable } from './sandbox.js';
+import { MaterialsSchema, type Materials } from './types.js';
+
+const run = promisify(execFile);
+const ID = /^p\d+$/;
+
+export interface Cf09Deps {
+  env: Env;
+  store: BotStore;
+  messenger: Messenger;
+  speechkit: Pick<SpeechKitAdapter, 'synthesize' | 'cacheKeyFor' | 'cache'>;
+  ownerChatId: number;
+  /** Подмена для тестов: клиент OpenAI/рендер/проверка изоляции. В production не задаётся. */
+  llm?: Llm;
+  render?: RenderPort;
+  sandbox?: () => Promise<{ ok: boolean; reason?: string }>;
+  listModels?: () => Promise<string[]>;
+  log?: (l: string) => void;
+}
+
+/**
+ * CF-09.3: команды владельца /cf09check, /cf09prepare, /cf09run. Работает ТОЛЬКО в отдельном каталоге <данные>/cf09,
+ * со своим журналом и потолком ≤100 ₽; производственная очередь, лимиты, секреты и публикация не затрагиваются.
+ * Изоляция не отключается и привилегии не повышаются: если unshare недоступен, платный запуск не стартует,
+ * а пакет «сценарий + оплаченная озвучка» отправляется владельцу для рендера вне Railway.
+ */
+export class Cf09Desk {
+  private running = false;
+  constructor(private readonly d: Cf09Deps) {}
+
+  private get base(): string { return path.join(path.resolve(PROJECT_ROOT, this.d.env.CF_DATA_DIR), 'cf09'); }
+  private dir(id: string): string { return path.join(this.base, id); }
+  private say(text: string) { return this.d.messenger.send(this.d.ownerChatId, text); }
+  private sandbox() { return (this.d.sandbox ?? sandboxAvailable)(); }
+  private materials(id: string): Materials | undefined {
+    const f = path.join(this.dir(id), 'materials.json');
+    return existsSync(f) ? MaterialsSchema.parse(JSON.parse(readFileSync(f, 'utf8'))) : undefined;
+  }
+  private adapter(id: string, allowPaid: boolean, cap: number): OpenAiAdapter {
+    mkdirSync(this.dir(id), { recursive: true });
+    const ledger = Ledger.inDataDir(this.dir(id));
+    return new OpenAiAdapter(this.d.env, ledger, new BudgetGuard({ paidAllowed: allowPaid, perOperationRub: cap, dailyRub: cap, monthlyRub: cap, persistentLedger: true }, ledger));
+  }
+
+  /** /cf09check — бесплатно: настройки (без значений), доступность моделей, изоляция, смета (по p34, если подготовлен). */
+  async check(id = 'p34'): Promise<void> {
+    const env = this.d.env;
+    const L: string[] = ['🧪 CF-09: бесплатная проверка (платных запросов нет)'];
+    L.push(`Настройки: OPENAI_API_KEY ${env.OPENAI_API_KEY ? 'задан' : 'НЕ задан'}, USD_RUB_RATE ${env.USD_RUB_RATE ?? 'НЕ задан'}, QC_IMAGE_INPUT_TOKENS ${env.QC_IMAGE_INPUT_TOKENS ?? 'НЕ задан'}`);
+    L.push(`Модели: анимация ${modelFor(env, 'native')} (reasoning ${env.CF09_REASONING_EFFORT ?? 'low'}), проверка ${modelFor(env, 'native_aux')}, озвучка — Яндекс из кеша. Потолок ${capRub(env)} ₽ на всё, включая исправления.`);
+    if (env.OPENAI_API_KEY) {
+      try {
+        const ids = await (this.d.listModels ?? (() => this.adapter(id, false, 0).listModels()))();
+        for (const m of [modelFor(env, 'native'), modelFor(env, 'native_aux')]) L.push(`Модель ${m}: ${ids.includes(m) ? 'доступна аккаунту' : 'НЕ найдена в списке аккаунта (автоподмены нет — остановка)'}`);
+      } catch (e) { L.push(`Список моделей не получен: ${(e as Error).message.slice(0, 160)}`); }
+    } else L.push('Доступность моделей не проверена: нет ключа.');
+    const sb = await this.sandbox();
+    L.push(`Изоляция (unshare): ${sb.ok ? 'доступна' : `НЕДОСТУПНА — ${sb.reason ?? ''}`.slice(0, 220)}`);
+    if (!sb.ok) L.push('→ Платный запуск здесь не стартует. /cf09prepare подготовит пакет для рендера вне Railway.');
+    const m = this.materials(id);
+    if (m) {
+      const plan = estimateFor(env, m);
+      L.push(`Смета по реальным материалам ${id} (${m.totalSec} с, ${m.lines.length} реплик):`, ...planLines(plan));
+    } else L.push(`Материалы ${id} не подготовлены — итоговая смета после /cf09prepare ${id}.`);
+    await this.say(L.join('\n'));
+  }
+
+  /** /cf09prepare p34 — копия сценария и оплаченной озвучки из кеша в отдельный каталог. Новых оплат нет. */
+  async prepare(id: string): Promise<void> {
+    if (!ID.test(id)) return void (await this.say('Формат: /cf09prepare p34'));
+    const project = this.d.store.snapshot().projects[id];
+    if (!project) return void (await this.say(`⛔ Проект ${id} не найден.`));
+    const out = this.dir(id);
+    try {
+      const m = await exportMaterials({ env: this.d.env, project, speechkit: this.d.speechkit, dataDir: this.d.env.CF_DATA_DIR, outDir: out });
+      const plan = estimateFor(this.d.env, m);
+      writeFileSync(path.join(out, 'estimate.json'), JSON.stringify(plan, null, 2));
+      const L = [`✅ ${id} подготовлен: «${m.title}», ${m.lines.length} реплик, ${m.totalSec} с. Озвучка из кеша, новых оплат нет.`, ...planLines(plan)];
+      const sb = await this.sandbox();
+      if (!sb.ok) {
+        const pkg = path.join(out, `${id}-package.tgz`);
+        await run('tar', ['-czf', pkg, '-C', out, 'materials.json', 'audio']);
+        await this.say([...L, 'Изоляция на этом сервере недоступна — шлю пакет (сценарий + озвучка) для рендера вне Railway.'].join('\n'));
+        await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendDocument', field: 'document', file: pkg, caption: `CF-09 ${id}: пакет материалов (без секретов)` });
+        return;
+      }
+      await this.say([...L, `Дальше: /cf09run ${id}`].join('\n'));
+    } catch (e) {
+      await this.say(`⛔ Подготовка ${id} не выполнена: ${(e as Error).message.slice(0, 300)}`);
+    }
+  }
+
+  /** /cf09run p34 — проверки и смета; платный запуск только после нажатия кнопки подтверждения. */
+  async runRequest(id: string, again = false): Promise<void> {
+    if (!ID.test(id)) return void (await this.say('Формат: /cf09run p34'));
+    const env = this.d.env;
+    const m = this.materials(id);
+    if (!m) return void (await this.say(`⛔ Сначала /cf09prepare ${id}.`));
+    if (existsSync(path.join(this.dir(id), 'report.json')) && !again) return void (await this.say(`⛔ Эксперимент ${id} уже запускался (отчёт сохранён). Повтор — только осознанно: /cf09run ${id} again.`));
+    if (this.running) return void (await this.say('⛔ Эксперимент уже выполняется.'));
+    const block = await this.blockers(m);
+    if (block) return void (await this.say(`⛔ Платный запуск не начат: ${block}`));
+    const plan = estimateFor(env, m);
+    const token = Math.ceil(plan.worstTotalRub * 100);
+    await this.d.messenger.send(this.d.ownerChatId, [`💳 Смета ${id}`, ...planLines(plan), `Жёсткий потолок ${capRub(env)} ₽ включает исправления; сверх него запросы не отправляются.`].join('\n'),
+      { inline_keyboard: [[{ text: `✅ Подтверждаю, до ${capRub(env)} ₽`, callback_data: `c9|go|${id}|${token}${again ? '|a' : ''}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
+  }
+
+  private async blockers(m: Materials): Promise<string | undefined> {
+    const env = this.d.env;
+    if (!env.OPENAI_API_KEY) return 'нет OPENAI_API_KEY';
+    if (env.USD_RUB_RATE === undefined) return 'нет USD_RUB_RATE';
+    if (env.QC_IMAGE_INPUT_TOKENS === undefined) return 'нет QC_IMAGE_INPUT_TOKENS';
+    const sb = await this.sandbox();
+    if (!sb.ok) return `безопасная изоляция недоступна (${sb.reason ?? ''}). Изоляцию не отключаю. Пакет для внешнего рендера — /cf09prepare.`.slice(0, 300);
+    const plan = estimateFor(env, m);
+    if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) return 'Astra не укладывается в потолок или цена неизвестна. Переход на Luna режиссёром — только по вашему решению.';
+    return undefined;
+  }
+
+  /** Кнопка подтверждения сметы. Токен привязан к сумме худшего случая: изменилась смета — нужно подтвердить заново. */
+  async onCallback(q: TgCallbackQuery, args: string[]): Promise<void> {
+    const [act, id = '', token = '', again] = args;
+    if (act !== 'go') { await this.d.messenger.answerCallback(q.id, 'Отменено'); if (q.message) await this.d.messenger.clearButtons(q.message.chat.id, q.message.message_id); return; }
+    if (q.message) await this.d.messenger.clearButtons(q.message.chat.id, q.message.message_id);
+    const m = this.materials(id);
+    if (!m || !ID.test(id)) return void (await this.d.messenger.answerCallback(q.id, 'Материалы не найдены'));
+    const block = await this.blockers(m);
+    if (block) { await this.d.messenger.answerCallback(q.id, 'Запуск заблокирован'); return void (await this.say(`⛔ ${block}`)); }
+    if (String(Math.ceil(estimateFor(this.d.env, m).worstTotalRub * 100)) !== token) { await this.d.messenger.answerCallback(q.id, 'Смета изменилась'); return void (await this.say('⛔ Смета изменилась после показа — повторите /cf09run.')); }
+    if (this.running) return void (await this.d.messenger.answerCallback(q.id, 'Уже выполняется'));
+    this.running = true;
+    await this.d.messenger.answerCallback(q.id, 'Запускаю');
+    void this.execute(id, m, again === 'a').finally(() => { this.running = false; });
+  }
+
+  private async execute(id: string, m: Materials, _again: boolean): Promise<void> {
+    const env = this.d.env;
+    const out = path.join(this.dir(id), 'run');
+    mkdirSync(out, { recursive: true });
+    const cap = capRub(env);
+    await this.say(`▶️ ${id}: эксперимент запущен, потолок ${cap} ₽. Сообщу об итоге.`);
+    try {
+      const adapter = this.adapter(id, true, cap);
+      const llm: Llm = this.d.llm ?? { generate: (c) => adapter.generate({ instructions: c.instructions, input: c.input, images: c.images, jsonSchema: c.jsonSchema, maxOutputTokens: c.maxOutputTokens, operation: c.operation, task: c.task, allowPaid: true, videoId: `cf09-${id}` }) };
+      const renderEnv = { hideDirs: [path.resolve(PROJECT_ROOT, env.CF_DATA_DIR)], hideFiles: [path.join(PROJECT_ROOT, '.env')].filter(existsSync), workDir: path.join(out, 'sandbox'), browser: process.env.REMOTION_BROWSER_EXECUTABLE };
+      const render: RenderPort = this.d.render ?? { stills: (mm, s, f) => renderStills(renderEnv, mm, s, f), video: (mm, s, f) => renderVideoFile(renderEnv, mm, s, f) };
+      const result = await runExperiment({ env, materials: m, llm, render, outDir: out, budget: new ExperimentBudget(cap), materialsDir: this.dir(id), log: (l) => this.d.log?.(`[cf09] ${l}`) });
+      writeFileSync(path.join(this.dir(id), 'report.json'), JSON.stringify(result, null, 2));
+      const best = result.best;
+      await this.say([`🏁 ${id}: ${result.verdict === 'accepted' ? 'допущено QC' : result.verdict === 'not_accepted' ? 'НЕ допущено QC (версия только для сравнения)' : 'результата нет'}`, `Потрачено ${result.spentRub.toFixed(2)} ₽ из ${result.capRub} ₽`, ...(best ? [`Лучшая версия v${best.v}, оценка ${best.score}`] : []), ...(result.stoppedBecause ? [`Остановка: ${result.stoppedBecause}`] : [])].join('\n'));
+      if (best?.file && existsSync(best.file)) await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendVideo', field: 'video', file: best.file, caption: `CF-09 ${id}: v${best.v}, ${best.score}${result.accepted ? '' : ' — не допущено QC, только для сравнения'}` });
+    } catch (e) {
+      await this.say(`⛔ ${id}: эксперимент прерван: ${(e as Error).message.slice(0, 300)}`);
+    }
+  }
+}

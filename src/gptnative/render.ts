@@ -16,6 +16,12 @@ export interface RenderEnv {
   wallSec?: number;
 }
 
+/** В образе — скомпилированный dist (tsx там нет); при разработке — исходник через tsx. */
+const childArgv = (job: string): string[] => {
+  const js = path.join(PROJECT_ROOT, 'dist/gptnative/renderChild.js');
+  return existsSync(js) ? ['node', js, job] : ['node', '--import', 'tsx', path.join(PROJECT_ROOT, 'src/gptnative/renderChild.ts'), job];
+};
+
 const sandboxBase = (e: RenderEnv, job: object) => {
   prepareWorkDir(e.workDir);
   writeFileSync(path.join(e.workDir, 'job.json'), JSON.stringify({ workDir: e.workDir, projectRoot: PROJECT_ROOT, ...job }));
@@ -23,7 +29,7 @@ const sandboxBase = (e: RenderEnv, job: object) => {
   return {
     workDir: e.workDir, projectRoot: PROJECT_ROOT, hideDirs: e.hideDirs, hideFiles: e.hideFiles, cpuSec: (e.wallSec ?? 1500) * 4, wallSec: e.wallSec ?? 1500, fileMb: 600,
     env: { ...(e.browser ? { REMOTION_BROWSER_EXECUTABLE: e.browser } : {}), NODE_OPTIONS: '--max-old-space-size=2048' },
-    argv: ['node', '--import', 'tsx', path.join(PROJECT_ROOT, 'scripts/cf09-render-child.ts'), path.join(e.workDir, 'job.json')],
+    argv: childArgv(path.join(e.workDir, 'job.json')),
   };
 };
 

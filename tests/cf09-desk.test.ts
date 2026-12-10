@@ -1,0 +1,96 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { SpeechKitAdapter } from '../src/adapters/speechkit/speechkit.js';
+import { BotApp } from '../src/bot/handlers.js';
+import { MockTelegram, UpdateFactory } from '../src/bot/mockTransport.js';
+import { BotStore } from '../src/bot/store.js';
+import { Messenger } from '../src/bot/telegram.js';
+import { BudgetGuard, limitsFromEnv } from '../src/core/budget.js';
+import { Ledger } from '../src/core/ledger.js';
+import { EXPERT_PLAN_FIXTURES } from '../src/expert/fixtures.js';
+import { planToScript } from '../src/expert/plan.js';
+import { compileExpert } from '../src/expert/script.js';
+import { Cf09Desk } from '../src/gptnative/desk.js';
+import type { Llm } from '../src/gptnative/pipeline.js';
+import { FakeTtsTransport } from '../src/production/fakeTts.js';
+import { syncVoiced } from '../src/production/produce.js';
+import { FAKE, testEnv, tmpDir } from './helpers.js';
+
+const OWNER = 777000111;
+const texts = (tg: MockTelegram) => tg.calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.params.text));
+
+async function setup(over: Record<string, string>, sandboxOk: boolean) {
+  const dataDir = tmpDir();
+  const env = testEnv({ CF_DATA_DIR: dataDir, TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', BOT_ENABLED: 'true', PAID_OPERATIONS_ALLOWED: 'true', YANDEX_SPEECHKIT_API_KEY: FAKE.yandex, YANDEX_FOLDER_ID: 'fake-folder', ...over });
+  const tg = new MockTelegram();
+  const store = new BotStore(dataDir);
+  const messenger = new Messenger(env, tg);
+  const ledger = Ledger.inDataDir(dataDir);
+  const tts = new FakeTtsTransport();
+  const speechkit = new SpeechKitAdapter(env, ledger, new BudgetGuard(limitsFromEnv(env), ledger), tts);
+  const ep = compileExpert(planToScript(EXPERT_PLAN_FIXTURES[0]!, 'p34'), undefined, { direct: false });
+  await syncVoiced({ env, episode: ep, projectId: 'p34', dataDir, speechkit, budget: { remainingRub: () => 100, spend: async () => {} } });
+  await store.tx((s) => { (s.projects as Record<string, unknown>)['p34'] = { id: 'p34', title: 'Тест p34', versions: [{ v: 1, hash: 'h', episode: ep, source: 'owner', createdAt: 'x' }], approvedVersion: 1 }; });
+  const llmCalls: string[] = [];
+  const llm: Llm = { generate: async (c) => { llmCalls.push(c.task); throw new Error('тестовый обрыв'); } };
+  const desk = new Cf09Desk({ env, store, messenger, speechkit, ownerChatId: OWNER, llm, sandbox: async () => (sandboxOk ? { ok: true } : { ok: false, reason: 'unshare: Operation not permitted' }), listModels: async () => ['gpt-6.2-astra', 'gpt-6-luna'] });
+  const app = new BotApp({ env, store, messenger, ledger, cf09: desk });
+  return { env, tg, app, u: new UpdateFactory(OWNER), llmCalls, dataDir, ttsCalls: () => tts.calls.length };
+}
+const FULL = { OPENAI_API_KEY: FAKE.openai, USD_RUB_RATE: '100', QC_IMAGE_INPUT_TOKENS: '300' };
+
+describe('CF-09.3: команды владельца в Telegram', () => {
+  it('чужой пользователь не получает ответа; ключ нигде не выводится', async () => {
+    const s = await setup(FULL, true);
+    await s.app.handleUpdate(s.u.text('/cf09check', 555000222));
+    expect(s.tg.calls).toHaveLength(0);
+    await s.app.handleUpdate(s.u.text('/cf09check'));
+    const all = texts(s.tg).join('\n');
+    expect(all).toMatch(/gpt-6\.2-astra: |Модель gpt-6\.2-astra: доступна/);
+    expect(all).toMatch(/Изоляция \(unshare\): доступна/);
+    expect(all).not.toContain(FAKE.openai);
+    expect(s.llmCalls).toHaveLength(0);
+  });
+
+  it('prepare: копия сценария и озвучки без новых оплат; без изоляции — пакет для рендера вне Railway', async () => {
+    const s = await setup(FULL, false);
+    const before = s.ttsCalls();
+    await s.app.handleUpdate(s.u.text('/cf09prepare p34'));
+    expect(s.ttsCalls()).toBe(before);
+    expect(existsSync(path.join(s.dataDir, 'cf09', 'p34', 'materials.json'))).toBe(true);
+    expect(existsSync(path.join(s.dataDir, 'cf09', 'p34', 'p34-package.tgz'))).toBe(true);
+    expect(s.tg.calls.some((c) => c.method === 'sendDocument')).toBe(true);
+  });
+
+  it('run без изоляции: платный запуск отказывается, кнопки нет, GPT не вызывался', async () => {
+    const s = await setup(FULL, false);
+    await s.app.handleUpdate(s.u.text('/cf09prepare p34'));
+    await s.app.handleUpdate(s.u.text('/cf09run p34'));
+    expect(texts(s.tg).at(-1)).toMatch(/изоляция недоступна/);
+    expect(JSON.stringify(s.tg.calls)).not.toContain('c9|go');
+    expect(s.llmCalls).toHaveLength(0);
+  });
+
+  it('run без ключа/курса — отказ; с изоляцией — смета и кнопка, платный вызов только после подтверждения', async () => {
+    const bad = await setup({ OPENAI_API_KEY: FAKE.openai }, true);
+    await bad.app.handleUpdate(bad.u.text('/cf09prepare p34'));
+    await bad.app.handleUpdate(bad.u.text('/cf09run p34'));
+    expect(texts(bad.tg).at(-1)).toMatch(/USD_RUB_RATE/);
+
+    const s = await setup(FULL, true);
+    await s.app.handleUpdate(s.u.text('/cf09prepare p34'));
+    await s.app.handleUpdate(s.u.text('/cf09run p34'));
+    expect(s.llmCalls).toHaveLength(0);
+    const m = [...s.tg.calls].reverse().find((c) => (c.params.reply_markup as { inline_keyboard?: unknown[] } | undefined)?.inline_keyboard);
+    const data = (m!.params.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard[0]![0]!.callback_data;
+    expect(data).toMatch(/^c9\|go\|p34\|\d+$/);
+    // чужой токен сметы — отказ без вызова
+    await s.app.handleUpdate(s.u.click(data.replace(/\|\d+$/, '|1'), m!.messageId!));
+    expect(s.llmCalls).toHaveLength(0);
+    await s.app.handleUpdate(s.u.click(data, m!.messageId!));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(s.llmCalls[0]).toBe('native');
+    expect(existsSync(path.join(s.dataDir, 'cf09', 'p34', 'report.json'))).toBe(true);
+  });
+});

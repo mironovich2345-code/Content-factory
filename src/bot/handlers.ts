@@ -95,6 +95,8 @@ export interface BotDeps {
   queue?: ScriptQueue;
   /** CF-07.2: повторная ИИ-проверка готового видео (без рендера и озвучки). */
   recheck?: (projectId: string) => Promise<{ ok: true } | { error: string }>;
+  /** CF-09.3: экспериментальные команды владельца /cf09check, /cf09prepare, /cf09run. */
+  cf09?: import('../gptnative/desk.js').Cf09Desk;
   log?: (line: string) => void;
   now?: () => Date;
 }
@@ -171,6 +173,16 @@ export class BotApp {
     }
     if (text === '/look') {
       await this.sendLooks(chat);
+      return;
+    }
+    const c9 = /^\/cf09(check|prepare|run)(?:@\w+)?(?:\s+(p\d+))?(?:\s+(again))?$/.exec(text);
+    if (c9) {
+      const desk = this.d.cf09;
+      if (!desk) await this.d.messenger.send(chat, 'CF-09 не подключён.');
+      else if (c9[1] === 'check') await desk.check(c9[2]);
+      else if (!c9[2]) await this.d.messenger.send(chat, `Формат: /cf09${c9[1]} p34`);
+      else if (c9[1] === 'prepare') await desk.prepare(c9[2]);
+      else await desk.runRequest(c9[2], c9[3] === 'again');
       return;
     }
     const rb = /^\/rebuild\s+(p\d+)$/.exec(text);
@@ -328,6 +340,9 @@ export class BotApp {
     try {
       if (this.d.editorial && (await this.d.editorial.onCallback(q, action, args))) return;
       switch (action) {
+        case 'c9':
+          if (!this.d.cf09) return await this.d.messenger.answerCallback(q.id, 'CF-09 не подключён');
+          return await this.d.cf09.onCallback(q, args);
         case 'scr':
           return await this.onScreen(q, args[0] ?? '');
         case 'ap':
