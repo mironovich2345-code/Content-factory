@@ -35,6 +35,8 @@ export interface CostPlan {
   rate: number;
   cap: number;
   config: 'A: аниматор + экономичный критик' | 'B: всё на экономичной модели';
+  /** false — режиссёру (Astra) не хватает выхода в пределах потолка: запуск НЕ стартует, решение за владельцем (автопереключения на Luna нет). */
+  fits: boolean;
   rows: CostRow[];
   worstTotalRub: number;
   expectedTotalRub: number;
@@ -44,12 +46,14 @@ export interface CostPlan {
   notes: string[];
 }
 
+/** Меньше этого режиссёр не уложится (ответ оборвётся, деньги потрачены впустую). */
+export const MIN_DIRECTOR_OUT = 8_000;
+
 export interface PlanInput { directorInTokens: number; editorInTokens: number; criticInTokens: number; imagesPerCritic: number; imageTokens: number; nScenes: number }
 
 /**
  * Смета и лимиты вывода по бюджету. Подбирает лимиты выходных токенов так, чтобы СУММА ХУДШИХ стоимостей не превышала потолок
- * (director + 2 доработки + 3 проверки). Если аниматору остаётся слишком мало токенов — переход на конфигурацию B (экономичная
- * модель для всего). Бюджет при этом не повышается.
+ * (director + 2 доработки + 3 проверки). Если аниматору остаётся слишком мало токенов — fits=false и остановка (автоподмены модели нет).
  */
 export function planCosts(env: Env, inp: PlanInput, forceConfig?: 'A' | 'B'): CostPlan {
   const rate = env.USD_RUB_RATE ?? 100;
@@ -61,7 +65,7 @@ export function planCosts(env: Env, inp: PlanInput, forceConfig?: 'A' | 'B'): Co
   const pu = priceFor(e, aux);
   const notes: string[] = [];
   if (env.USD_RUB_RATE === undefined) notes.push('USD_RUB_RATE не задан — смета посчитана по 100 ₽/$ (предположение); запуск без курса заблокирован');
-  if (!pa || !pu) return { rate, cap, config: 'A: аниматор + экономичный критик', rows: [], worstTotalRub: Number.NaN, expectedTotalRub: Number.NaN, directorOutCap: 0, editorOutCap: 0, criticOutCap: 0, notes: [...notes, 'тариф модели неизвестен — смета невозможна'] };
+  if (!pa || !pu) return { rate, cap, config: 'A: аниматор + экономичный критик', fits: false, rows: [], worstTotalRub: Number.NaN, expectedTotalRub: Number.NaN, directorOutCap: 0, editorOutCap: 0, criticOutCap: 0, notes: [...notes, 'тариф модели неизвестен — смета невозможна'] };
   const criticOut = 1800;
   const usd = (m: { inputUsdPer1M: number; outputUsdPer1M: number }, i: number, o: number) => ((i * m.inputUsdPer1M + o * m.outputUsdPer1M) / 1_000_000) * rate;
   const criticCalls = 3;
@@ -84,18 +88,16 @@ export function planCosts(env: Env, inp: PlanInput, forceConfig?: 'A' | 'B'): Co
       { step: 'Критик ×3 (контрольные кадры, итог, повтор)', model: aux, inTok: (inp.criticInTokens + inp.imagesPerCritic * inp.imageTokens) * criticCalls, outTokCap: criticOut * criticCalls, outTokExpected: 900 * criticCalls, worstRub: criticWorst, expectedRub: usd(pu, inp.criticInTokens + inp.imagesPerCritic * inp.imageTokens, 900) * criticCalls },
     ];
     return {
-      rate, cap, config: cfg === 'A' ? 'A: аниматор + экономичный критик' : 'B: всё на экономичной модели', rows,
+      rate, cap, fits: cfg === 'B' || directorOutCap >= MIN_DIRECTOR_OUT, config: cfg === 'A' ? 'A: аниматор + экономичный критик' : 'B: всё на экономичной модели', rows,
       worstTotalRub: rows.reduce((a, r) => a + r.worstRub, 0), expectedTotalRub: rows.reduce((a, r) => a + r.expectedRub, 0),
       directorOutCap, editorOutCap, criticOutCap: criticOut, notes,
     };
   };
-  const a = build('A');
+  // Автопереключения на экономичную модель в роли режиссёра НЕТ: B — только по явному forceConfig (решение владельца).
   if (forceConfig === 'B') return build('B');
-  // аниматору нужно не меньше ~8 тыс. токенов выхода на режиссёра, иначе ответ оборвётся и деньги будут потрачены впустую
-  if (forceConfig === 'A' || a.directorOutCap >= 8_000) return a;
-  const b = build('B');
-  b.notes.push(`конфигурация A не укладывается в ${cap} ₽ (режиссёру остаётся ${a.directorOutCap} токенов выхода) — выбрана B без повышения бюджета`);
-  return b;
+  const a = build('A');
+  if (!a.fits) a.notes.push(`Astra не укладывается в ${cap} ₽ (режиссёру остаётся ${a.directorOutCap} токенов выхода, нужно ≥ ${MIN_DIRECTOR_OUT}) — запуск остановлен; переход на Luna только с согласия владельца`);
+  return a;
 }
 
 export const tokensOf = (text: string): number => estimateTokens(text);

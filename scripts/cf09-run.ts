@@ -32,6 +32,7 @@ const env = { ...base, CF09_BUDGET_RUB: Math.min(100, approved ?? base.CF09_BUDG
 const materials = MaterialsSchema.parse(JSON.parse(readFileSync(path.join(materialsDir, 'materials.json'), 'utf8')));
 mkdirSync(out, { recursive: true });
 
+console.log(`Окружение (только имена, значения не выводятся): OPENAI_API_KEY ${base.OPENAI_API_KEY ? 'задан' : 'НЕ задан'}, USD_RUB_RATE ${base.USD_RUB_RATE ?? 'НЕ задан'}, QC_IMAGE_INPUT_TOKENS ${base.QC_IMAGE_INPUT_TOKENS ?? 'НЕ задан'}`);
 const sb = await sandboxAvailable();
 console.log(`Изоляция (unshare: сеть/процессы/файлы): ${sb.ok ? 'доступна' : `НЕДОСТУПНА — ${sb.reason}`}`);
 const transcript = materials.lines.map((l) => l.text).join(' ');
@@ -41,7 +42,7 @@ const plan = planCosts(env, {
   criticInTokens: Math.ceil((CRITIC_INSTRUCTIONS.length + criticInput(materials, [], transcript, safeZoneBrief()).length) / 2) + 400,
   imagesPerCritic: 14, imageTokens: env.QC_IMAGE_INPUT_TOKENS ?? 300, nScenes: Math.max(6, Math.round(materials.totalSec / 5)),
 });
-console.log(`Модели: анимация ${modelFor(env, 'native')} (reasoning ${env.CF09_REASONING_EFFORT ?? 'medium'}), проверки ${modelFor(env, 'native_aux')}. Конфигурация ${plan.config}.`);
+console.log(`Модели: анимация ${modelFor(env, 'native')} (reasoning ${env.CF09_REASONING_EFFORT ?? 'low'}), проверки ${modelFor(env, 'native_aux')}. Конфигурация ${plan.config}.`);
 for (const r of plan.rows) console.log(`  ${r.step.padEnd(48)} ${r.model.padEnd(14)} худший ${r.worstRub.toFixed(2)} ₽, ожидаемый ${r.expectedRub.toFixed(2)} ₽`);
 console.log(`ИТОГО: худший случай ${plan.worstTotalRub.toFixed(2)} ₽, ожидаемо ${plan.expectedTotalRub.toFixed(2)} ₽, потолок ${capRub(env)} ₽ (курс ${plan.rate} ₽/$).`);
 for (const n of plan.notes) console.log(`  ! ${n}`);
@@ -58,6 +59,7 @@ if (args.includes('--check-models')) {
 if (approved === undefined) { console.log('Платных запросов не выполнено (нет --approve-rub). Смета: estimate.json'); process.exit(0); }
 if (!sb.ok) { console.error('Платный запуск остановлен: безопасная изоляция недоступна на этой инфраструктуре.'); process.exit(3); }
 if (!(approved > 0) || approved > 100) { console.error('--approve-rub должен быть в пределах (0; 100].'); process.exit(2); }
+if (!plan.fits) { console.error('Astra не укладывается в потолок — запуск остановлен. Переход на Luna режиссёром — только по вашему решению.'); process.exit(3); }
 if (!Number.isFinite(plan.worstTotalRub)) { console.error('Цена неизвестна (курс или тариф модели) — запуск заблокирован.'); process.exit(3); }
 if (!key) { console.error('OPENAI_API_KEY не задан.'); process.exit(3); }
 

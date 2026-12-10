@@ -98,7 +98,7 @@ export class OpenAiAdapter {
       store: false,
     };
     // CF-07.2: для QC — собственная настройка рассуждения (QC_REASONING_EFFORT), остальные операции используют глобальную
-    const effort = opts.task === 'native' ? (this.env.CF09_REASONING_EFFORT ?? 'medium')
+    const effort = opts.task === 'native' ? (this.env.CF09_REASONING_EFFORT ?? 'low')
       : opts.task === 'native_aux' ? (this.env.CF09_AUX_REASONING_EFFORT ?? 'low')
       : opts.task === 'qc' && this.env.QC_REASONING_EFFORT ? this.env.QC_REASONING_EFFORT : this.env.OPENAI_REASONING_EFFORT;
     if (effort && !(opts.task === 'qc' && /^gpt-4\.1(?:-|$)/.test(model))) body.reasoning = { effort };

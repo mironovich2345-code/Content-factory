@@ -100,7 +100,7 @@ export async function runExperiment(o: RunOptions): Promise<ExperimentResult> {
     imagesPerCritic: 14, imageTokens: env.QC_IMAGE_INPUT_TOKENS ?? 300, nScenes: Math.max(6, Math.round(m.totalSec / 5)),
   });
   notes.push(...plan.notes);
-  const animTask = plan.config.startsWith('A') ? 'native' as const : 'native_aux' as const;
+  const animTask = 'native' as const; // режиссёр и редактор — всегда Astra; подмены нет
   const versions: VersionRecord[] = [];
   const result = (extra: Partial<ExperimentResult>): ExperimentResult => {
     const scored = versions.filter((v) => v.critique && v.stage === 'final');
@@ -114,6 +114,7 @@ export async function runExperiment(o: RunOptions): Promise<ExperimentResult> {
     };
   };
   const stop = (why: string): ExperimentResult => { log(`СТОП: ${why}`); return result({ stoppedBecause: why }); };
+  if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) return stop(`смета: Astra не укладывается в потолок ${budget.cap} ₽ или цена неизвестна — платных запросов нет; решение о другой конфигурации — за владельцем`);
 
   const call = async (c: LlmCall, worstChars: number, imageTokens: number, reserveAfter = 0): Promise<LlmResult | string> => {
     const model = modelFor(env, c.task);

@@ -95,15 +95,16 @@ describe('CF-09: бюджет — не более 100 ₽ на мультфил�
     expect(capRub(env({ CF09_BUDGET_RUB: '40' }))).toBe(40);
     const p = planCosts(env(), inp);
     expect(p.config).toMatch(/^A/);
+    expect(p.fits).toBe(true);
     expect(p.worstTotalRub).toBeLessThanOrEqual(100 + 1e-6);
     expect(p.directorOutCap).toBeGreaterThanOrEqual(8000);
     expect(p.expectedTotalRub).toBeLessThan(p.worstTotalRub);
   });
-  it('если аниматор не укладывается — экономичная конфигурация, бюджет не растёт', () => {
+  it('если Astra не укладывается — запуск останавливается, на Luna режиссёр сам НЕ переключается', () => {
     const p = planCosts(env({ USD_RUB_RATE: '400' }), inp);
-    expect(p.config).toMatch(/^B/);
-    expect(p.worstTotalRub).toBeLessThanOrEqual(100 + 1e-6);
-    expect(p.notes.join(' ')).toMatch(/выбрана B/);
+    expect(p.config).toMatch(/^A/);
+    expect(p.fits).toBe(false);
+    expect(p.notes.join(' ')).toMatch(/только с согласия владельца/);
   });
   it('без курса и тарифа смета невозможна (неизвестное ≠ 0)', () => {
     const p = planCosts(testEnv({ CF09_MODEL: 'unknown-model' }), inp);
