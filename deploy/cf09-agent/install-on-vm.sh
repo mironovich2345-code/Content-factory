@@ -21,6 +21,8 @@ ok "ОС: $(. /etc/os-release; echo "$PRETTY_NAME"), CPU $(nproc), RAM $(free -m
 
 step "2. Код: нужная версия (без изменения рабочих файлов клиента)"
 cd "$REPO"
+# владелец каталога может отличаться от root/cfagent: git не должен падать с «dubious ownership»
+git config --system --get-all safe.directory | grep -qxF "$REPO" || git config --system --add safe.directory "$REPO"
 if [ -n "${UPDATE_SHA:-}" ] && [ "$(git rev-parse HEAD)" != "$UPDATE_SHA" ]; then
   git fetch --quiet origin experiment/cf09-gpt-native && git checkout --quiet "$UPDATE_SHA"
   chown -R "$AGENT_USER": "$REPO"
@@ -47,6 +49,10 @@ if command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[
   tar -xJf "$T/$F" -C /usr/local --strip-components=1 --no-same-owner
   ok "установлен Node $(node -v) (контрольная сумма проверена)"
 fi
+# systemd-юнит запускает /usr/bin/node
+if [ ! -x /usr/bin/node ]; then ln -s "$(command -v node)" /usr/bin/node; fi
+[ "$(/usr/bin/node -p 'process.versions.node.split(".")[0]')" = "$NODE_MAJOR" ] || die "/usr/bin/node не Node $NODE_MAJOR"
+ok "/usr/bin/node → $(/usr/bin/node -v)"
 
 step "5. Сборка агента"
 HEADSHA=$(git rev-parse HEAD)

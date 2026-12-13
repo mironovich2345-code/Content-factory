@@ -9,7 +9,7 @@ import { ExecExchange } from './exchange.js';
 const env = getEnv();
 const x = new ExecExchange(path.join(path.resolve(PROJECT_ROOT, env.CF_DATA_DIR), 'cf09', 'exchange'));
 const [cmd, arg] = process.argv.slice(2);
-if (cmd === 'issue' && arg === '--raw') { process.stdout.write(x.issueToken('vm').token); }
+if (cmd === 'issue' && arg === '--raw') { process.stdout.write(`${x.issueToken('vm').token}\n`); }
 else if (cmd === 'issue') { const t = x.issueToken(arg ?? 'agent'); console.log(`Токен ${t.id} (показан один раз, сохраните в хранилище секретов VM):\n${t.token}`); }
 else if (cmd === 'list') console.log(JSON.stringify(x.listTokens(), null, 2));
 else if (cmd === 'revoke' && arg) console.log(x.revokeToken(arg) ? `Токен ${arg} отозван` : 'токен не найден');
