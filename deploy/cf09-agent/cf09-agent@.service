@@ -1,24 +1,29 @@
-# systemd-шаблон агента исполнителя CF-09: один экземпляр = один слот рендера (2 CPU / 3 ГБ).
-# Запуск: systemctl enable --now cf09-agent@1 cf09-agent@2   (число экземпляров = число слотов)
+# systemd-шаблон агента исполнителя CF-09 (Rootless Docker под cfagent, UID 1000).
+# Один экземпляр = один слот рендера (контейнер 2 CPU / 3 ГБ). Запуск: systemctl enable --now cf09-agent@1 cf09-agent@2
+# ВНИМАНИЕ: не включать, пока на Railway не включён обмен и в /etc/cf09-agent.env нет токена.
 [Unit]
 Description=Content Factory CF-09 executor agent (slot %i)
-After=network-online.target docker.service
-Wants=network-online.target
+After=network-online.target user@1000.service
+Wants=network-online.target user@1000.service
+ConditionFileNotEmpty=/etc/cf09-agent.env
 
 [Service]
 User=cfagent
 WorkingDirectory=/opt/content-factory
-# секреты ТОЛЬКО здесь (права 0600, владелец cfagent): CF09_EXEC_URL, CF09_EXEC_TOKEN, CF09_EXEC_IMAGE; ключей OpenAI/Яндекс/Telegram на VM нет
+# секреты ТОЛЬКО здесь (0600, владелец cfagent): CF09_EXEC_URL, CF09_EXEC_TOKEN, CF09_EXEC_IMAGE, DOCKER_HOST, XDG_RUNTIME_DIR
 EnvironmentFile=/etc/cf09-agent.env
 Environment=CF09_WORKER_ID=%H-%i
+ExecStartPre=/bin/sh -c 'test -S /run/user/1000/docker.sock && test -n "$CF09_EXEC_TOKEN" && test -n "$CF09_EXEC_URL"'
 ExecStart=/usr/bin/node dist/gptnative/agent.js
 Restart=always
-RestartSec=10
+RestartSec=15
 NoNewPrivileges=true
 ProtectSystem=strict
-ProtectHome=true
+ProtectHome=read-only
 PrivateTmp=false
-ReadWritePaths=/tmp
+ReadWritePaths=/tmp /run/user/1000
+MemoryMax=1G
+TasksMax=512
 
 [Install]
 WantedBy=multi-user.target
