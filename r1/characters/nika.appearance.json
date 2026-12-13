@@ -1,0 +1,11 @@
+{ "schema": "cf-appearance/1", "id": "nika", "name": "Ника (человек)", "height": 470,
+  "proportions": { "head": 0.2, "torso": 0.3, "arms": 0.37, "shoulders": 0.25, "hips": 0.17 },
+  "build": "slim", "outline": "#2b2233", "outlineWidth": 3, "skin": "#f3c7a6",
+  "head": { "shape": "oval", "ears": "human", "nose": "human", "hair": { "style": "bob", "color": "#5b3423" }, "cheeks": "#e8837a" },
+  "eyes": { "style": "sclera", "iris": "#3f7d5a", "size": 1.0 },
+  "brows": { "color": "#4a2a1c", "thickness": 4 },
+  "mouth": { "lip": "#a8485a", "width": 1.0 },
+  "top": { "color": "#3d6fb6", "type": "jacket", "accent": "#f2f2f2" },
+  "bottom": { "color": "#2f3442", "type": "skirt" },
+  "hands": { "color": "#f3c7a6", "type": "hand" },
+  "feet": { "color": "#2a2230", "type": "shoe" } }

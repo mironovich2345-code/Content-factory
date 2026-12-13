@@ -1,0 +1,570 @@
+{
+ "schema": "cf-character/1",
+ "id": "spore",
+ "version": 1,
+ "name": "Спора (фантазийный дух-гриб)",
+ "skeleton": "biped/1",
+ "source": {
+  "kind": "builder",
+  "ref": "cf-appearance/1:spore"
+ },
+ "style": {
+  "outline": "#2c1d3f",
+  "outlineWidth": 4,
+  "palette": {
+   "skin": "#efe3c8",
+   "top": "#7b5ea7",
+   "bottom": "#7b5ea7"
+  }
+ },
+ "proportions": {
+  "height": 360,
+  "head": 0.4,
+  "torso": 0.26,
+  "legs": 0.32,
+  "arms": 0.28,
+  "shoulders": 0.27,
+  "hips": 0.22
+ },
+ "bones": [
+  {
+   "id": "root",
+   "parent": null,
+   "joint": {
+    "x": 0,
+    "y": -115.2
+   },
+   "tip": {
+    "x": 0,
+    "y": -115.2
+   },
+   "minDeg": -180,
+   "maxDeg": 180
+  },
+  {
+   "id": "spine",
+   "parent": "root",
+   "joint": {
+    "x": 0,
+    "y": -115.2
+   },
+   "tip": {
+    "x": 0,
+    "y": -208.8
+   },
+   "minDeg": -35,
+   "maxDeg": 35
+  },
+  {
+   "id": "head",
+   "parent": "spine",
+   "joint": {
+    "x": 0,
+    "y": -216
+   },
+   "tip": {
+    "x": 0,
+    "y": -360
+   },
+   "minDeg": -40,
+   "maxDeg": 40
+  },
+  {
+   "id": "upperArmA",
+   "parent": "spine",
+   "joint": {
+    "x": -48.6,
+    "y": -199.4
+   },
+   "tip": {
+    "x": -54.6,
+    "y": -149
+   },
+   "minDeg": -180,
+   "maxDeg": 180
+  },
+  {
+   "id": "forearmA",
+   "parent": "upperArmA",
+   "joint": {
+    "x": -54.6,
+    "y": -149
+   },
+   "tip": {
+    "x": -58.7,
+    "y": -98.6
+   },
+   "minDeg": -160,
+   "maxDeg": 160
+  },
+  {
+   "id": "handA",
+   "parent": "forearmA",
+   "joint": {
+    "x": -58.7,
+    "y": -98.6
+   },
+   "tip": {
+    "x": -58.7,
+    "y": -77
+   },
+   "minDeg": -60,
+   "maxDeg": 60
+  },
+  {
+   "id": "thighA",
+   "parent": "root",
+   "joint": {
+    "x": -25.3,
+    "y": -115.2
+   },
+   "tip": {
+    "x": -26.9,
+    "y": -63.9
+   },
+   "minDeg": -120,
+   "maxDeg": 120
+  },
+  {
+   "id": "shinA",
+   "parent": "thighA",
+   "joint": {
+    "x": -26.9,
+    "y": -63.9
+   },
+   "tip": {
+    "x": -26.9,
+    "y": -12.6
+   },
+   "minDeg": -150,
+   "maxDeg": 150
+  },
+  {
+   "id": "footA",
+   "parent": "shinA",
+   "joint": {
+    "x": -26.9,
+    "y": -12.6
+   },
+   "tip": {
+    "x": -44.9,
+    "y": 0
+   },
+   "minDeg": -40,
+   "maxDeg": 40
+  },
+  {
+   "id": "upperArmB",
+   "parent": "spine",
+   "joint": {
+    "x": 48.6,
+    "y": -199.4
+   },
+   "tip": {
+    "x": 54.6,
+    "y": -149
+   },
+   "minDeg": -180,
+   "maxDeg": 180
+  },
+  {
+   "id": "forearmB",
+   "parent": "upperArmB",
+   "joint": {
+    "x": 54.6,
+    "y": -149
+   },
+   "tip": {
+    "x": 58.7,
+    "y": -98.6
+   },
+   "minDeg": -160,
+   "maxDeg": 160
+  },
+  {
+   "id": "handB",
+   "parent": "forearmB",
+   "joint": {
+    "x": 58.7,
+    "y": -98.6
+   },
+   "tip": {
+    "x": 58.7,
+    "y": -77
+   },
+   "minDeg": -60,
+   "maxDeg": 60
+  },
+  {
+   "id": "thighB",
+   "parent": "root",
+   "joint": {
+    "x": 25.3,
+    "y": -115.2
+   },
+   "tip": {
+    "x": 26.9,
+    "y": -63.9
+   },
+   "minDeg": -120,
+   "maxDeg": 120
+  },
+  {
+   "id": "shinB",
+   "parent": "thighB",
+   "joint": {
+    "x": 26.9,
+    "y": -63.9
+   },
+   "tip": {
+    "x": 26.9,
+    "y": -12.6
+   },
+   "minDeg": -150,
+   "maxDeg": 150
+  },
+  {
+   "id": "footB",
+   "parent": "shinB",
+   "joint": {
+    "x": 26.9,
+    "y": -12.6
+   },
+   "tip": {
+    "x": 44.9,
+    "y": 0
+   },
+   "minDeg": -40,
+   "maxDeg": 40
+  }
+ ],
+ "parts": [
+  {
+   "id": "legA",
+   "bone": "thighA",
+   "z": 10,
+   "kind": "limb",
+   "upper": "thighA",
+   "lower": "shinA",
+   "widths": [
+    35.006400000000006,
+    28.705248000000005
+   ],
+   "fill": "#7b5ea7",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "footA",
+   "bone": "footA",
+   "z": 11,
+   "kind": "path",
+   "d": "M-16.2 -20.7Q-30 -33.7 -49.8 -8.9Q-56 0 -45.3 0L-14.7 0Q-10.1 -6.5 -16.2 -20.7Z",
+   "fill": "#5a4378",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "legB",
+   "bone": "thighB",
+   "z": 10,
+   "kind": "limb",
+   "upper": "thighB",
+   "lower": "shinB",
+   "widths": [
+    35.006400000000006,
+    28.705248000000005
+   ],
+   "fill": "#7b5ea7",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "footB",
+   "bone": "footB",
+   "z": 11,
+   "kind": "path",
+   "d": "M16.2 -20.7Q30 -33.7 49.9 -8.9Q56 0 45.3 0L14.7 0Q10.1 -6.5 16.2 -20.7Z",
+   "fill": "#5a4378",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "skirt",
+   "bone": "root",
+   "z": 18,
+   "kind": "path",
+   "d": "M-47.3 -133.9L47.3 -133.9Q54.5 -133.9 59.6 -126.7L86.1 -37.4Q86.1 -33.1 78.9 -33.1L-78.9 -33.1Q-86.1 -33.1 -86.1 -37.4L-59.6 -126.7Q-54.5 -133.9 -47.3 -133.9Z",
+   "fill": "#7b5ea7",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "torso",
+   "bone": "spine",
+   "z": 20,
+   "kind": "path",
+   "d": "M-38.1 -210.6L38.1 -210.6Q52.5 -210.6 53.3 -196.2L57.4 -120.2Q57.4 -111.6 43 -111.6L-43 -111.6Q-57.4 -111.6 -57.4 -120.2L-53.3 -196.2Q-52.5 -210.6 -38.1 -210.6Z",
+   "fill": "#7b5ea7",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "sash",
+   "bone": "spine",
+   "z": 21,
+   "kind": "path",
+   "d": "M-55.4 -145.2L55.4 -145.2Q57.4 -145.2 57.8 -143.2L59.7 -133.2Q59.7 -132 57.7 -132L-57.7 -132Q-59.7 -132 -59.7 -133.2L-57.8 -143.2Q-57.4 -145.2 -55.4 -145.2Z",
+   "fill": "#f2c14e",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "neck",
+   "bone": "spine",
+   "z": 15,
+   "kind": "path",
+   "d": "M-20 -226.8L20 -226.8Q23 -226.8 23.5 -223.8L25.9 -203.4Q25.9 -201.6 22.9 -201.6L-22.9 -201.6Q-25.9 -201.6 -25.9 -203.4L-23.5 -223.8Q-23 -226.8 -20 -226.8Z",
+   "fill": "#efe3c8",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "armA",
+   "bone": "upperArmA",
+   "z": 30,
+   "kind": "limb",
+   "upper": "upperArmA",
+   "lower": "forearmA",
+   "widths": [
+    29.16,
+    24.785999999999998
+   ],
+   "fill": "#7b5ea7",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "handA",
+   "bone": "handA",
+   "z": 31,
+   "kind": "path",
+   "d": "M-70 -88.9a11.3 13 0 1 0 22.7 0a11.3 13 0 1 0 -22.7 0Z",
+   "fill": "#efe3c8",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "armB",
+   "bone": "upperArmB",
+   "z": 30,
+   "kind": "limb",
+   "upper": "upperArmB",
+   "lower": "forearmB",
+   "widths": [
+    29.16,
+    24.785999999999998
+   ],
+   "fill": "#7b5ea7",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "handB",
+   "bone": "handB",
+   "z": 31,
+   "kind": "path",
+   "d": "M47.4 -88.9a11.3 13 0 1 0 22.7 0a11.3 13 0 1 0 -22.7 0Z",
+   "fill": "#efe3c8",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "head",
+   "bone": "head",
+   "z": 42,
+   "kind": "path",
+   "d": "M-74.9 -288a74.9 72 0 1 0 149.8 0a74.9 72 0 1 0 -149.8 0Z",
+   "fill": "#efe3c8",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "cap",
+   "bone": "head",
+   "z": 50,
+   "parallax": -0.15,
+   "kind": "path",
+   "d": "M-116.1 -298.8Q-104.8 -424.8 0 -428.4Q104.8 -424.8 116.1 -298.8Q0 -279.4 -116.1 -298.8Z",
+   "fill": "#b23a48",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 4
+  },
+  {
+   "id": "spot-0.85",
+   "bone": "head",
+   "z": 51,
+   "parallax": -0.1,
+   "kind": "path",
+   "d": "M-80.1 -360a16.5 13.2 0 1 0 32.9 0a16.5 13.2 0 1 0 -32.9 0Z",
+   "fill": "#fff3dc",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 0
+  },
+  {
+   "id": "spot0.25",
+   "bone": "head",
+   "z": 51,
+   "parallax": -0.1,
+   "kind": "path",
+   "d": "M-2.2 -392.4a21 16.8 0 1 0 41.9 0a21 16.8 0 1 0 -41.9 0Z",
+   "fill": "#fff3dc",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 0
+  },
+  {
+   "id": "spot0.95",
+   "bone": "head",
+   "z": 51,
+   "parallax": -0.1,
+   "kind": "path",
+   "d": "M57.7 -342a13.5 10.8 0 1 0 27 0a13.5 10.8 0 1 0 -27 0Z",
+   "fill": "#fff3dc",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 0
+  },
+  {
+   "id": "spot-0.2",
+   "bone": "head",
+   "z": 51,
+   "parallax": -0.1,
+   "kind": "path",
+   "d": "M-25.5 -338.4a10.5 8.4 0 1 0 21 0a10.5 8.4 0 1 0 -21 0Z",
+   "fill": "#fff3dc",
+   "stroke": "#2c1d3f",
+   "strokeWidth": 0
+  }
+ ],
+ "face": {
+  "center": {
+   "x": 0,
+   "y": -288
+  },
+  "turnShift": 0.3,
+  "eyes": {
+   "style": "glow",
+   "dx": 34.6,
+   "y": -277.2,
+   "rx": 17.2,
+   "ry": 19.4,
+   "iris": "#43e0d0",
+   "pupil": "#111111",
+   "sclera": "#e9fffb",
+   "lid": "#efe3c8",
+   "outline": "#2c1d3f",
+   "irisScale": 0.9
+  },
+  "mouth": {
+   "y": -248.4,
+   "w": 32.9,
+   "h": 30.2,
+   "lip": "#2c1d3f",
+   "inside": "#5a1a22",
+   "teeth": "#ffffff",
+   "tongue": "#e06070"
+  },
+  "blush": "#ff9aa2"
+ },
+ "visemes": {
+  "X": {
+   "open": 0,
+   "wide": 0.9,
+   "round": 0,
+   "teeth": false,
+   "tongue": false
+  },
+  "A": {
+   "open": 0,
+   "wide": 0.8,
+   "round": 0.1,
+   "teeth": false,
+   "tongue": false
+  },
+  "B": {
+   "open": 0.22,
+   "wide": 1,
+   "round": 0,
+   "teeth": true,
+   "tongue": false
+  },
+  "C": {
+   "open": 0.45,
+   "wide": 1,
+   "round": 0.1,
+   "teeth": false,
+   "tongue": false
+  },
+  "D": {
+   "open": 0.85,
+   "wide": 1.05,
+   "round": 0.1,
+   "teeth": false,
+   "tongue": true
+  },
+  "E": {
+   "open": 0.55,
+   "wide": 0.75,
+   "round": 0.6,
+   "teeth": false,
+   "tongue": false
+  },
+  "F": {
+   "open": 0.3,
+   "wide": 0.5,
+   "round": 1,
+   "teeth": false,
+   "tongue": false
+  },
+  "G": {
+   "open": 0.15,
+   "wide": 0.95,
+   "round": 0,
+   "teeth": true,
+   "tongue": false
+  },
+  "H": {
+   "open": 0.5,
+   "wide": 0.95,
+   "round": 0.1,
+   "teeth": false,
+   "tongue": true
+  }
+ },
+ "attachments": {
+  "handA": {
+   "x": -58.7,
+   "y": -87.8
+  },
+  "handB": {
+   "x": 58.7,
+   "y": -87.8
+  },
+  "headTop": {
+   "x": 0,
+   "y": -360
+  }
+ },
+ "abilities": {
+  "walk": true,
+  "sit": true,
+  "grab": true,
+  "talk": true,
+  "tail": false
+ },
+ "motion": {
+  "stride": 0.55,
+  "bounce": 0.045,
+  "tailSway": 14,
+  "armSwing": 0.25
+ }
+}

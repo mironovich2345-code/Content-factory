@@ -1,0 +1,12 @@
+{ "schema": "cf-appearance/1", "id": "fox", "name": "Лис Фил (антропоморфное животное)", "height": 430,
+  "proportions": { "head": 0.27, "torso": 0.29, "arms": 0.33, "shoulders": 0.24, "hips": 0.2 },
+  "build": "regular", "outline": "#3a1f10", "outlineWidth": 3.5, "skin": "#e07b2e",
+  "head": { "shape": "wide", "ears": "pointy", "earColor": "#e07b2e", "earInner": "#3a1f10", "muzzle": "#fbf1e4", "nose": "animal", "noseColor": "#2a1a12" },
+  "eyes": { "style": "dot", "iris": "#2a1a12", "size": 0.9, "spacing": 0.9 },
+  "brows": { "color": "#7a3c12", "thickness": 4.5 },
+  "mouth": { "lip": "#3a1f10", "width": 0.9 },
+  "top": { "color": "#4f8a4b", "type": "shirt", "belly": "#fbf1e4" },
+  "bottom": { "color": "#6b4a2f", "type": "pants" },
+  "hands": { "color": "#3a2418", "type": "paw" },
+  "feet": { "color": "#3a2418", "type": "paw" },
+  "tail": { "color": "#e07b2e", "tip": "#fbf1e4", "length": 0.55 } }

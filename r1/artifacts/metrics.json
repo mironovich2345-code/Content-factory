@@ -1,0 +1,72 @@
+{
+ "startedAt": "2026-12-13T20:35:30.798Z",
+ "buildMs": {
+  "nika": 21.3,
+  "fox": 1.8,
+  "spore": 1.3
+ },
+ "characterJsonBytes": {
+  "nika": 7144,
+  "fox": 7631,
+  "spore": 6955
+ },
+ "ttsAndVisemesMs": 1474,
+ "visemeCounts": {
+  "nika": [
+   34,
+   22
+  ],
+  "fox": [
+   30,
+   15
+  ],
+  "spore": [
+   31,
+   14
+  ],
+  "autorig-person": [
+   21,
+   22
+  ]
+ },
+ "bundleMs": 3270,
+ "renders": {
+  "demo-nika": {
+   "renderMs": 63174,
+   "frames": 668,
+   "sec": 22.266666666666666,
+   "msPerFrame": 95
+  },
+  "demo-fox": {
+   "renderMs": 61689,
+   "frames": 661,
+   "sec": 22.033333333333335,
+   "msPerFrame": 93
+  },
+  "demo-spore": {
+   "renderMs": 73315,
+   "frames": 788,
+   "sec": 26.266666666666666,
+   "msPerFrame": 93
+  },
+  "demo-autorig-person": {
+   "renderMs": 61064,
+   "frames": 654,
+   "sec": 21.8,
+   "msPerFrame": 93
+  },
+  "lineup": {
+   "renderMs": 49208,
+   "frames": 510,
+   "sec": 17,
+   "msPerFrame": 96
+  },
+  "autorig-lineup": {
+   "renderMs": 49982,
+   "frames": 510,
+   "sec": 17,
+   "msPerFrame": 98
+  }
+ },
+ "finishedAt": "2026-12-13T20:38:04.909Z"
+}

@@ -1,0 +1,11 @@
+{ "schema": "cf-appearance/1", "id": "spore", "name": "Спора (фантазийный дух-гриб)", "height": 360,
+  "proportions": { "head": 0.4, "torso": 0.26, "arms": 0.28, "shoulders": 0.27, "hips": 0.22 },
+  "build": "round", "outline": "#2c1d3f", "outlineWidth": 4, "skin": "#efe3c8",
+  "head": { "shape": "round", "ears": "none", "nose": "none", "cap": { "color": "#b23a48", "spots": "#fff3dc" }, "cheeks": "#ff9aa2" },
+  "eyes": { "style": "glow", "iris": "#43e0d0", "size": 1.35, "spacing": 1.1 },
+  "mouth": { "lip": "#2c1d3f", "width": 0.8 },
+  "top": { "color": "#7b5ea7", "type": "robe", "accent": "#f2c14e" },
+  "bottom": { "color": "#7b5ea7", "type": "robe" },
+  "hands": { "color": "#efe3c8", "type": "mitten" },
+  "feet": { "color": "#5a4378", "type": "boot" },
+  "glow": "#e9fffb" }
