@@ -179,7 +179,7 @@ export class BotApp {
       await this.sendLooks(chat);
       return;
     }
-    const c9 = /^\/cf09(check|prepare|run|generate|compare)(?:@\w+)?(?:\s+(p\d+))?(?:\s+(again|luna))?$/.exec(text);
+    const c9 = /^\/cf09(check|prepare|run|generate|compare|resend)(?:@\w+)?(?:\s+(p\d+))?(?:\s+(again|luna))?$/.exec(text);
     if (c9) {
       const desk = this.d.cf09;
       if (!desk) await this.d.messenger.send(chat, 'CF-09 не подключён.');
@@ -188,6 +188,7 @@ export class BotApp {
       else if (c9[1] === 'prepare') await desk.prepare(c9[2]);
       else if (c9[1] === 'generate') await desk.generateRequest(c9[2], c9[3] === 'luna');
       else if (c9[1] === 'compare') await desk.compare(c9[2]);
+      else if (c9[1] === 'resend') await desk.resend(c9[2], c9[3] === 'luna');
       else await desk.runRequest(c9[2], c9[3] === 'again');
       return;
     }

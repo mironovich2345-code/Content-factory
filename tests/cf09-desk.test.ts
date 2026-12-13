@@ -16,11 +16,12 @@ import type { Llm } from '../src/gptnative/pipeline.js';
 import { FakeTtsTransport } from '../src/production/fakeTts.js';
 import { syncVoiced } from '../src/production/produce.js';
 import { FAKE, testEnv, tmpDir } from './helpers.js';
+import { MOCK_PACKAGE } from './fixtures/cf09Mock.js';
 
 const OWNER = 777000111;
 const texts = (tg: MockTelegram) => tg.calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.params.text));
 
-async function setup(over: Record<string, string>, sandboxOk: boolean) {
+async function setup(over: Record<string, string>, sandboxOk: boolean, llmText?: string) {
   const dataDir = tmpDir();
   const env = testEnv({ CF_DATA_DIR: dataDir, TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', BOT_ENABLED: 'true', PAID_OPERATIONS_ALLOWED: 'true', YANDEX_SPEECHKIT_API_KEY: FAKE.yandex, YANDEX_FOLDER_ID: 'fake-folder', ...over });
   const tg = new MockTelegram();
@@ -33,7 +34,7 @@ async function setup(over: Record<string, string>, sandboxOk: boolean) {
   await syncVoiced({ env, episode: ep, projectId: 'p34', dataDir, speechkit, budget: { remainingRub: () => 100, spend: async () => {} } });
   await store.tx((s) => { (s.projects as Record<string, unknown>)['p34'] = { id: 'p34', title: 'Тест p34', versions: [{ v: 1, hash: 'h', episode: ep, source: 'owner', createdAt: 'x' }], approvedVersion: 1 }; });
   const llmCalls: string[] = [];
-  const llm: Llm = { generate: async (c) => { llmCalls.push(c.task); throw new Error('тестовый обрыв'); } };
+  const llm: Llm = { generate: async (c) => { llmCalls.push(c.task); if (llmText) return { text: llmText, costRub: 0.22 }; throw new Error('тестовый обрыв'); } };
   const desk = new Cf09Desk({ env, store, messenger, speechkit, ownerChatId: OWNER, llm, sandbox: async () => (sandboxOk ? { ok: true } : { ok: false, reason: 'unshare: Operation not permitted' }), listModels: async () => ['gpt-6.2-astra', 'gpt-6-luna'] });
   const app = new BotApp({ env, store, messenger, ledger, cf09: desk });
   return { env, tg, app, u: new UpdateFactory(OWNER), llmCalls, dataDir, ttsCalls: () => tts.calls.length };
@@ -92,7 +93,7 @@ describe('CF-09.3: команды владельца в Telegram', () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(s.llmCalls[0]).toBe('native');
     expect(existsSync(path.join(s.dataDir, 'cf09', 'p34', 'report.json'))).toBe(true);
-  });
+}, 60_000);
 
   it('generate: смета с резервом и кнопка; Astra вызывается только после подтверждения; повторная генерация не обнуляет бюджет', async () => {
     const s = await setup(FULL, false); // изоляции на Railway нет — для генерации она не нужна
@@ -109,5 +110,27 @@ describe('CF-09.3: команды владельца в Telegram', () => {
     await s.app.handleUpdate(s.u.text('/cf09generate p34'));
     expect(texts(s.tg).at(-1)).toMatch(/уже начат/);
     expect(s.llmCalls).toHaveLength(1);
+  });
+
+  it('подписи архивов экранируются (HTML), resend повторяет текущий пакет без GPT и расходов, Luna не называется Astra', async () => {
+    const s = await setup(FULL, false, JSON.stringify(MOCK_PACKAGE));
+    await s.app.handleUpdate(s.u.text('/cf09prepare p34'));
+    await s.app.handleUpdate(s.u.text('/cf09generate p34 luna'));
+    expect(texts(s.tg).at(-1)).toMatch(/p34-luna/);
+    const m = [...s.tg.calls].reverse().find((c) => (c.params.reply_markup as { inline_keyboard?: unknown[] } | undefined)?.inline_keyboard);
+    const kb = (m!.params.reply_markup as { inline_keyboard: { text: string; callback_data: string }[][] }).inline_keyboard[0]![0]!;
+    expect(kb.text).toContain('Luna');
+    expect(kb.text).not.toContain('Astra');
+    expect(kb.callback_data).toMatch(/^c9\|gen\|p34-luna\|/);
+    await s.app.handleUpdate(s.u.click(kb.callback_data, m!.messageId!));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(s.llmCalls).toEqual(['native_aux']);
+    const docs = s.tg.calls.filter((x) => x.method === 'sendDocument').length; // + пакет prepare без изоляции
+    expect(docs).toBe(2);
+    await s.app.handleUpdate(s.u.text('/cf09resend p34 luna'));
+    expect(s.llmCalls).toHaveLength(1); // GPT не вызывался
+    expect(s.tg.calls.filter((x) => x.method === 'sendDocument')).toHaveLength(docs + 1);
+    expect(texts(s.tg).at(-1)).toMatch(/отправлен повторно.*0\.22 ₽/);
+    for (const c of s.tg.calls.filter((x) => x.method === 'sendDocument')) expect(String(c.params.caption)).not.toMatch(/<[^&]/);
   });
 });

@@ -118,7 +118,7 @@ export class RemoteFlow {
     let scenes: SceneDef[];
     try { scenes = normalizeScenes(m, ScenePackageSchema.parse(JSON.parse(r.text)).scenes).scenes; } catch (e) { return this.stop(s, b, `ответ режиссёра не разобран (оплачено ${r.costRub.toFixed(2)} ₽): ${(e as Error).message.slice(0, 150)}`); }
     s.scenes = scenes; s.version = 1;
-    return this.afterScenes(s, b, 'Режиссёр (Astra) создал сцены.');
+    return this.afterScenes(s, b, `Режиссёр (${s.director === 'native_aux' ? 'Luna' : 'Astra'}) создал сцены.`);
   }
 
   /** Статическая проверка (бесплатно); при ошибках — платное исправление только этих сцен (считается доработкой). */
@@ -196,7 +196,7 @@ export class RemoteFlow {
     if (s.iterations >= MAX_FIX_ITERATIONS) return this.stop(s, b, `${sum} Две доработки исчерпаны. Дефекты: ${defects.map((d) => `${d.sceneId}@${d.at.toFixed(1)}: ${d.problem}`).join('; ').slice(0, 400)}`);
     const why = await this.fix(s, b, [...new Set(defects.map((d) => d.sceneId))], defects, {});
     if (why) return this.stop(s, b, `${sum} ${why}`);
-    return this.afterScenes(s, b, `${sum} Astra исправила только проблемные сцены.`);
+    return this.afterScenes(s, b, `${sum} ${s.director === 'native_aux' ? 'Luna исправила' : 'Astra исправила'} только проблемные сцены.`);
   }
 
   /** Пакет для внешнего исполнителя: сценарий (материалы), сцены, манифест; озвучка — только для итогового рендера. Без секретов. */

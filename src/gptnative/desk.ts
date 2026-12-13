@@ -7,7 +7,7 @@ import { OpenAiAdapter } from '../adapters/openai.js';
 import { modelFor } from '../adapters/openaiModels.js';
 import type { SpeechKitAdapter } from '../adapters/speechkit/speechkit.js';
 import type { BotStore } from '../bot/store.js';
-import type { Messenger } from '../bot/telegram.js';
+import { esc, type Messenger } from '../bot/telegram.js';
 import type { TgCallbackQuery } from '../bot/telegram.js';
 import { PROJECT_ROOT, type Env } from '../config/env.js';
 import { BudgetGuard } from '../core/budget.js';
@@ -50,7 +50,12 @@ export class Cf09Desk {
 
   private get base(): string { return path.join(path.resolve(PROJECT_ROOT, this.d.env.CF_DATA_DIR), 'cf09'); }
   private dir(id: string): string { return path.join(this.base, id); }
-  private say(text: string) { return this.d.messenger.send(this.d.ownerChatId, text); }
+  // сообщения и подписи уходят с parse_mode=HTML: любой текст экранируется (иначе «<каталог>» даёт HTTP 400)
+  private say(text: string) { return this.d.messenger.send(this.d.ownerChatId, esc(text)); }
+  private model(id: string): string { return id.endsWith('-luna') ? 'Luna' : 'Astra'; }
+  private async sendPackage(id: string, file: string): Promise<void> {
+    await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendDocument', field: 'document', file, caption: esc(`CF-09 ${id}: ${path.basename(file)}. Рендер: sh scripts/cf09-render.sh ${path.basename(file)} — результат (cf09-frames-….tgz) пришлите сюда.`) });
+  }
   private sandbox() { return (this.d.sandbox ?? sandboxAvailable)(); }
   private materials(id: string): Materials | undefined {
     const f = path.join(this.dir(id), 'materials.json');
@@ -101,7 +106,7 @@ export class Cf09Desk {
         const pkg = path.join(out, `${id}-package.tgz`);
         await run('tar', ['-czf', pkg, '-C', out, 'materials.json', 'audio']);
         await this.say([...L, 'Изоляция на этом сервере недоступна — шлю пакет (сценарий + озвучка) для рендера вне Railway.'].join('\n'));
-        await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendDocument', field: 'document', file: pkg, caption: `CF-09 ${id}: пакет материалов (без секретов)` });
+        await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendDocument', field: 'document', file: pkg, caption: esc(`CF-09 ${id}: пакет материалов (без секретов)`) });
         return;
       }
       await this.say([...L, `Дальше: /cf09run ${id}`].join('\n'));
@@ -140,7 +145,7 @@ export class Cf09Desk {
     if (env.USD_RUB_RATE === undefined) return 'нет USD_RUB_RATE';
     if (env.QC_IMAGE_INPUT_TOKENS === undefined) return 'нет QC_IMAGE_INPUT_TOKENS';
     const plan = this.planFor(id, m);
-    if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) return 'Astra не укладывается в потолок или цена неизвестна. Переход на Luna режиссёром — только по вашему решению.';
+    if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) return (id.endsWith('-luna') ? 'Luna не укладывается в потолок или цена неизвестна.' : 'Astra не укладывается в потолок или цена неизвестна. Переход на Luna режиссёром — только по вашему решению (/cf09generate p34 luna).');
     return undefined;
   }
 
@@ -163,7 +168,23 @@ export class Cf09Desk {
     if (block) return void (await this.say(`⛔ Генерация не начата: ${block}`));
     const plan = this.planFor(id, m);
     await this.d.messenger.send(this.d.ownerChatId, [`💳 Смета ${id} (генерация на Railway, рендер снаружи)`, ...planLines(plan), `Единый бюджет на ВСЕ этапы: потолок ${capRub(this.d.env)} ₽, неприкосновенный резерв ${CF09_RESERVE_RUB} ₽ (планируется ≤ ${capRub(this.d.env) - CF09_RESERVE_RUB} ₽). Расходы суммируются между генерацией, проверками и исправлениями.`].join('\n'),
-      { inline_keyboard: [[{ text: `✅ Подтверждаю, вызвать Astra`, callback_data: `c9|gen|${id}|${Math.ceil(plan.worstTotalRub * 100)}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
+      { inline_keyboard: [[{ text: `✅ Подтверждаю, вызвать ${this.model(id)}`, callback_data: `c9|gen|${id}|${Math.ceil(plan.worstTotalRub * 100)}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
+  }
+
+  /** /cf09resend p34 [luna] — повторная отправка уже созданного пакета текущей версии. GPT не вызывается, состояние и расходы не меняются. */
+  async resend(base: string, luna = false): Promise<void> {
+    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09resend p34 [luna]'));
+    const id = luna ? `${base}-luna` : base;
+    const m = this.materials(id);
+    const flow = m ? this.flow(id, m) : undefined;
+    const st = flow?.load();
+    if (!m || !flow || !st) return void (await this.say(`⛔ ${id}: эксперимент не начат.`));
+    if (st.status !== 'awaiting_render') return void (await this.say(`⛔ ${id}: статус «${st.status}», ожидающего пакета нет.`));
+    try {
+      const file = path.join(this.dir(id), 'remote', `cf09-scenes-${id}-v${st.version}-${st.want}.tgz`);
+      await this.sendPackage(id, existsSync(file) ? file : await flow.buildPackage(st));
+      await this.say(`📦 ${id}: пакет v${st.version} (${st.want === 'final' ? 'итоговое видео' : 'контрольные кадры'}) отправлен повторно. Расходов нет: ${st.spentRub.toFixed(2)} ₽ из 100 ₽.`);
+    } catch (e) { await this.say(`⛔ ${id}: отправка не удалась: ${(e as Error).message.slice(0, 300)}`); }
   }
 
   /** /cf09compare p34 — метрики Astra и Luna на одинаковых материалах. */
@@ -180,7 +201,7 @@ export class Cf09Desk {
       const st = this.flow(id, m).load();
       await this.say(st && st.status !== 'awaiting_render' ? `${r.message}\n\n${summarize(st)}` : r.message);
       if (r.packagePath) {
-        await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendDocument', field: 'document', file: r.packagePath, caption: `CF-09 ${id}: пакет для внешнего рендера. Запуск: node dist/gptnative/executor.js ${path.basename(r.packagePath)} <каталог>; результат пришлите сюда файлом cf09-frames-….tgz` });
+        await this.sendPackage(id, r.packagePath);
       }
     } catch (e) { await this.say(`⛔ ${id}: ${(e as Error).message.slice(0, 300)}`); }
     finally { this.running = false; }
@@ -231,7 +252,7 @@ export class Cf09Desk {
       if (String(Math.ceil(this.planFor(id, mg).worstTotalRub * 100)) !== token) { await this.d.messenger.answerCallback(q.id, 'Смета изменилась'); return void (await this.say('⛔ Смета изменилась — повторите /cf09generate.')); }
       if (this.running) return void (await this.d.messenger.answerCallback(q.id, 'Уже выполняется'));
       await this.d.messenger.answerCallback(q.id, 'Запускаю');
-      await this.say(`▶️ ${id}: Astra создаёт сцены (код не исполняется на Railway).`);
+      await this.say(`▶️ ${id}: ${this.model(id)} создаёт сцены (код не исполняется на Railway).`);
       void this.step(id, (f) => f.generate(), mg);
       return;
     }
@@ -263,7 +284,7 @@ export class Cf09Desk {
       writeFileSync(path.join(this.dir(id), 'report.json'), JSON.stringify(result, null, 2));
       const best = result.best;
       await this.say([`🏁 ${id}: ${result.verdict === 'accepted' ? 'допущено QC' : result.verdict === 'not_accepted' ? 'НЕ допущено QC (версия только для сравнения)' : 'результата нет'}`, `Потрачено ${result.spentRub.toFixed(2)} ₽ из ${result.capRub} ₽`, ...(best ? [`Лучшая версия v${best.v}, оценка ${best.score}`] : []), ...(result.stoppedBecause ? [`Остановка: ${result.stoppedBecause}`] : [])].join('\n'));
-      if (best?.file && existsSync(best.file)) await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendVideo', field: 'video', file: best.file, caption: `CF-09 ${id}: v${best.v}, ${best.score}${result.accepted ? '' : ' — не допущено QC, только для сравнения'}` });
+      if (best?.file && existsSync(best.file)) await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendVideo', field: 'video', file: best.file, caption: esc(`CF-09 ${id}: v${best.v}, ${best.score}${result.accepted ? '' : ' — не допущено QC, только для сравнения'}`) });
     } catch (e) {
       await this.say(`⛔ ${id}: эксперимент прерван: ${(e as Error).message.slice(0, 300)}`);
     }
