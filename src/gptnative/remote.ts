@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { modelFor } from '../adapters/openaiModels.js';
 import type { Env } from '../config/env.js';
@@ -8,6 +8,7 @@ import { ExperimentBudget, MAX_FIX_ITERATIONS, TIERS, capRub, reserveFor, worstC
 import { planProblems } from './planlint.js';
 import { estimateFor } from './estimate.js';
 import { packTgz, safeUnpack } from './pack.js';
+import { CLASS_RU, classifyFailure, type FailClass } from './diagnose.js';
 import { MAX_REPAIRS, describeInspection, inspectScenes, isComplete, repairInput, type Inspection } from './repair.js';
 import { framesFor, normalizeScenes, type Llm, type LlmCall, type LlmResult } from './pipeline.js';
 import { criticInput, criticInstructions, directorInput, directorInstructions, editorInput, editorInstructions, planCheckInput, planCheckInstructions, plannerInput, plannerInstructions } from './prompts.js';
@@ -73,6 +74,11 @@ export interface RemoteState {
   /** Остановка из-за некорректного ответа GPT: владелец может продолжить командой /cf09resume (бюджет и история сохраняются). */
   resumable?: boolean;
   resumes?: number;
+  /** CF-09.8.1: последний отказ рендера у исполнителя (класс и причина); GPT при нём не вызывался. */
+  renderFailure?: { v: number; want: 'stills' | 'final'; cls: FailClass; text: string; at: string; count: number };
+  /** Диагностический повтор рендера: результат принимается без платного QC и без исправлений GPT. */
+  diagnostic?: boolean;
+  resends?: number;
 }
 
 /** Страж публикации: только допущенный QC ролик. Экспериментальные и недопущенные — никогда. */
@@ -286,6 +292,18 @@ export class RemoteFlow {
     return undefined;
   }
 
+  /** CF-09.8.1: подготовка безопасного повтора рендера (GPT не вызывается, бюджет и квота не меняются). diag — результат без платного QC. */
+  prepareResend(diag: boolean): RemoteState {
+    const s = this.load();
+    if (!s) throw new Error('эксперимент не начат');
+    if (s.status !== 'awaiting_render' && !(s.status === 'experimental' && s.want === 'final')) throw new Error(`статус «${s.status}»: ожидающего рендера нет`);
+    if ((s.resends ?? 0) >= 8) throw new Error('лимит повторов рендера исчерпан (8)');
+    s.resends = (s.resends ?? 0) + 1; s.diagnostic = diag; delete s.lastIngest; delete s.qc;
+    s.history.push({ v: s.version, want: s.want, note: `повтор рендера #${s.resends}${diag ? ' (диагностика без QC)' : ''}` });
+    this.save(s);
+    return s;
+  }
+
   /** Шаг 2: кадры от внешнего исполнителя → Luna-QC → принять / запросить итоговое видео / исправить сцены Astra. */
   async ingest(framesTgz: string): Promise<StepResult> {
     const key = createHash('sha256').update(readFileSync(framesTgz)).digest('hex');
@@ -310,6 +328,12 @@ export class RemoteFlow {
     // ошибка рендера у исполнителя → исправление кода (платная доработка, только сцена с ошибкой)
     if (man.ok === false || !existsSync(path.join(dest, 'frames'))) {
       const err = existsSync(path.join(dest, 'error.txt')) ? readFileSync(path.join(dest, 'error.txt'), 'utf8').slice(-600) : 'кадры не получены';
+      // CF-09.8.1: платное исправление кода только для ошибок TSX. Chromium, память, таймаут и инфраструктура кодом сцены не лечатся — GPT не вызывается.
+      const cls = classifyFailure(err);
+      if (cls !== 'tsx' || s.diagnostic) {
+        s.renderFailure = { v: s.version, want: s.want, cls, text: err.slice(-500), at: new Date().toISOString(), count: (s.renderFailure?.v === s.version && s.renderFailure.want === s.want ? s.renderFailure.count : 0) + 1 };
+        return this.finish(s, b, `⛔ Рендер ${s.id} v${s.version} («${s.want === 'final' ? 'итог' : 'кадры'}») не удался: ${CLASS_RU[cls]}.\n${err.slice(-400)}\nGPT не вызывался, расход не изменился (${b.spent.toFixed(2)} ₽ из ${b.cap} ₽). Повтор тем же пакетом: /cf09resend ${s.id.replace(/-luna$/, '')}; диагностика без QC: /cf09resend ${s.id.replace(/-luna$/, '')} diag.`);
+      }
       if (s.iterations >= MAX_FIX_ITERATIONS) return this.stop(s, b, `рендер не удался, доработки исчерпаны: ${err.slice(-200)}`);
       const why = await this.fix(s, b, [s.scenes[0]!.id], [], { [s.scenes[0]!.id]: [`рендер у исполнителя не удался: ${err}`] });
       if (why) return this.stop(s, b, why);
@@ -318,6 +342,14 @@ export class RemoteFlow {
     // прочие расходы попытки: минуты работы исполнителя (+ озвучка, если известна) — к потолку «прочее» тарифа
     if (typeof man.renderSec === 'number' && man.renderSec >= 0) { s.renderSec = (s.renderSec ?? 0) + man.renderSec; s.infraRub = (s.infraRub ?? 0) + (man.renderSec / 60) * env.CF09_EXEC_RUB_PER_MIN; }
     const otherCap = s.tier ? TIERS[s.tier].other : Infinity;
+    delete s.renderFailure;
+    // CF-09.8.1: диагностический рендер — результат проверен структурно, платный QC не вызывается
+    if (s.diagnostic) {
+      delete s.diagnostic;
+      const n = existsSync(path.join(dest, 'frames')) ? readdirSync(path.join(dest, 'frames')).length : 0;
+      s.history.push({ v: s.version, want: s.want, note: `диагностический рендер: кадров ${n}${man.renderSec !== undefined ? `, ${man.renderSec} с` : ''}${man.videoSha256 ? `, MP4 SHA ${man.videoSha256.slice(0, 12)}…` : ''}` });
+      return this.finish(s, b, `🔍 Диагностический рендер ${s.id} v${s.version} («${s.want === 'final' ? 'итог' : 'кадры'}») выполнен: кадров ${n}${man.renderSec !== undefined ? `, ${man.renderSec} с` : ''}. QC не вызывался, расход GPT не изменился (${b.spent.toFixed(2)} ₽). Для полноценного QC — /cf09resend ${s.id.replace(/-luna$/, '')}.`);
+    }
     // итоговое видео: сохраняем копию, сверяем контрольную сумму с манифестом
     let video: RemoteState['video'];
     if (s.want === 'final') {

@@ -76,7 +76,7 @@ export class Cf09Desk {
     const st = x.status();
     const u = this.quota().usage();
     await this.say([`🛰 Исполнитель: ${st.executorOnline ? 'на связи' : 'НЕ на связи'}; очередь: ждут ${st.queued}, в работе ${st.leased}, результатов к обработке ${st.awaitingProcessing}, выполнено ${st.done}, неудач ${st.failed}; диск обмена ${st.diskMb}/${st.maxMb} МБ.`,
-      `Месяц: попыток ${u.attempts}/40, готовых роликов ${u.ready}; GPT ${u.gptRub.toFixed(2)} ₽, прочее ${u.otherRub.toFixed(2)} ₽.`, ...st.alerts.map((a) => `⚠️ ${a}`)].join('\n'));
+      `Месяц: попыток ${u.attempts}/40, готовых роликов ${u.ready}; GPT ${u.gptRub.toFixed(2)} ₽, прочее ${u.otherRub.toFixed(2)} ₽.`, ...st.alerts.map((a) => `⚠️ ${a}`), ...x.failures().slice(-3).map((f) => `❌ ${f.jobId}: ${f.reason.slice(0, 400)}`)].join('\n'));
   }
 
   private get base(): string { return path.join(path.resolve(PROJECT_ROOT, this.d.env.CF_DATA_DIR), 'cf09'); }
@@ -84,9 +84,9 @@ export class Cf09Desk {
   // сообщения и подписи уходят с parse_mode=HTML: любой текст экранируется (иначе «<каталог>» даёт HTTP 400)
   private say(text: string) { return this.d.messenger.send(this.d.ownerChatId, esc(text)); }
   private model(id: string): string { return id.endsWith('-astra') ? 'Astra' : 'Luna'; }
-  private async sendPackage(id: string, file: string): Promise<void> {
+  private async sendPackage(id: string, file: string, retry = false): Promise<void> {
     if (this.d.exchange?.enabled) {
-      this.d.exchange.enqueue(file);
+      if (retry) this.d.exchange.retry(file); else this.d.exchange.enqueue(file);
       await this.say(`📦 ${id}: пакет ${path.basename(file)} поставлен в очередь исполнителя. Результат придёт автоматически; ручная передача не нужна.`);
       return;
     }
@@ -231,8 +231,8 @@ export class Cf09Desk {
   }
 
   /** /cf09resend p34 [luna] — повторная отправка уже созданного пакета текущей версии. GPT не вызывается, состояние и расходы не меняются. */
-  async resend(base: string, astra = false): Promise<void> {
-    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09resend p34 [astra]'));
+  async resend(base: string, astra = false, diag = false): Promise<void> {
+    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09resend p29 [diag] (повтор рендера тем же пакетом; diag — без платного QC)'));
     const id = astra ? `${base}-astra` : `${base}-luna`;
     const m = this.materials(id);
     const flow = m ? this.flow(id, m) : undefined;
@@ -240,9 +240,13 @@ export class Cf09Desk {
     if (!m || !flow || !st) return void (await this.say(`⛔ ${id}: эксперимент не начат.`));
     if (st.status !== 'awaiting_render') return void (await this.say(`⛔ ${id}: статус «${st.status}», ожидающего пакета нет.`));
     try {
+      const spent0 = st.spentRub; const calls0 = st.calls.length;
+      // CF-09.8.1: пакет сцен тот же (GPT не вызывается), бюджет и квота не меняются; неудачное задание возвращается в очередь исполнителя
+      flow.prepareResend(diag);
       const file = path.join(this.dir(id), 'remote', `cf09-scenes-${id}-v${st.version}-${st.want}.tgz`);
-      await this.sendPackage(id, existsSync(file) ? file : await flow.buildPackage(st));
-      await this.say(`📦 ${id}: пакет v${st.version} (${st.want === 'final' ? 'итоговое видео' : 'контрольные кадры'}) отправлен повторно. Расходов нет: ${st.spentRub.toFixed(2)} ₽ из 100 ₽.`);
+      await this.sendPackage(id, existsSync(file) ? file : await flow.buildPackage(flow.load()!), true);
+      const after = flow.load()!;
+      await this.say(`📦 ${id}: пакет v${st.version} (${st.want === 'final' ? 'итоговое видео' : 'контрольные кадры'}) отправлен ${diag ? 'на ДИАГНОСТИЧЕСКИЙ рендер (QC не вызывается)' : 'повторно'}. Повтор #${after.resends}. GPT не вызывался: ${after.spentRub.toFixed(2)} ₽ (было ${spent0.toFixed(2)} ₽, записей расхода ${calls0}→${after.calls.length}); квота попыток не менялась.`);
     } catch (e) { await this.say(`⛔ ${id}: отправка не удалась: ${(e as Error).message.slice(0, 300)}`); }
   }
 

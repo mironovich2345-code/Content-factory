@@ -186,4 +186,31 @@ describe('CF-09.3: команды владельца в Telegram', () => {
     const quota = JSON.parse(readFileSync(path.join(s.dataDir, 'cf09', 'quota', `owner-${new Date().toISOString().slice(0, 7)}.json`), 'utf8')) as { attempts: number };
     expect(quota.attempts).toBe(1);
   });
+
+  it('CF-09.8.1: /cf09resend p34 diag — неудачное задание возвращается в очередь, GPT не вызывается, бюджет и квота прежние, QC отключён', async () => {
+    const ex = new ExecExchange(path.join(tmpDir(), 'x'), undefined);
+    ex.issueToken();
+    const s = await setup(FULL, false, JSON.stringify(MOCK_PACKAGE), ex);
+    await s.app.handleUpdate(s.u.text('/cf09prepare p34'));
+    await s.app.handleUpdate(s.u.text('/cf09generate p34'));
+    const m = [...s.tg.calls].reverse().find((c) => (c.params.reply_markup as { inline_keyboard?: unknown[] } | undefined)?.inline_keyboard);
+    await s.app.handleUpdate(s.u.click((m!.params.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard[0]![0]!.callback_data, m!.messageId!));
+    await new Promise((r) => setTimeout(r, 400));
+    const job = ex.claim('vm')!;
+    ex.fail(job.jobId, job.sig, '[chromium] Target closed', true);
+    expect(ex.status().failed).toBe(1);
+    const calls = s.llmCalls.length;
+    const stFile = path.join(s.dataDir, 'cf09', 'p34-luna', 'remote', 'state.json');
+    const spent = (JSON.parse(readFileSync(stFile, 'utf8')) as { spentRub: number }).spentRub;
+    await s.app.handleUpdate(s.u.text('/cf09resend p34 diag'));
+    expect(texts(s.tg).at(-1)).toMatch(/ДИАГНОСТИЧЕСКИЙ рендер.*GPT не вызывался/s);
+    expect(s.llmCalls.length).toBe(calls);
+    expect(ex.status().queued).toBe(1); expect(ex.status().failed).toBe(0);
+    const st = JSON.parse(readFileSync(stFile, 'utf8')) as { spentRub: number; diagnostic: boolean; resends: number };
+    expect(st.spentRub).toBe(spent); expect(st.diagnostic).toBe(true); expect(st.resends).toBe(1);
+    const quota = JSON.parse(readFileSync(path.join(s.dataDir, 'cf09', 'quota', `owner-${new Date().toISOString().slice(0, 7)}.json`), 'utf8')) as { attempts: number };
+    expect(quota.attempts).toBe(1);
+    await s.app.handleUpdate(s.u.text('/cf09exec'));
+    expect(texts(s.tg).at(-1)).toMatch(/Target closed/);
+  }, 30_000);
 });

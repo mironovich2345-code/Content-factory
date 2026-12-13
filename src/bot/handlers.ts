@@ -179,7 +179,7 @@ export class BotApp {
       await this.sendLooks(chat);
       return;
     }
-    const c9 = /^\/cf09(check|prepare|run|generate|compare|resend|resume|final|exec)(?:@\w+)?(?:\s+(p\d+))?(?:\s+(again|luna|astra|pro|standard))?$/.exec(text);
+    const c9 = /^\/cf09(check|prepare|run|generate|compare|resend|resume|final|exec)(?:@\w+)?(?:\s+(p\d+))?(?:\s+(again|luna|astra|pro|standard|diag))?(?:\s+(diag))?$/.exec(text);
     if (c9) {
       const desk = this.d.cf09;
       if (!desk) await this.d.messenger.send(chat, 'CF-09 не подключён.');
@@ -190,7 +190,7 @@ export class BotApp {
       else if (c9[1] === 'generate') await desk.generateRequest(c9[2], c9[3] === 'astra', c9[3] === 'pro' ? 'pro' : undefined);
       else if (c9[1] === 'compare') await desk.compare(c9[2]);
       else if (c9[1] === 'resume') await desk.resumeRequest(c9[2], c9[3] === 'astra');
-      else if (c9[1] === 'resend') await desk.resend(c9[2], c9[3] === 'astra');
+      else if (c9[1] === 'resend') await desk.resend(c9[2], c9[3] === 'astra', c9[3] === 'diag' || c9[4] === 'diag');
       else if (c9[1] === 'final') await desk.final(c9[2], c9[3] === 'astra');
       else await desk.runRequest(c9[2], c9[3] === 'again');
       return;

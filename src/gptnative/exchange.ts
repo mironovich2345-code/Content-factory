@@ -18,6 +18,7 @@ export const MAX_RESULT = 40 * 1024 * 1024;
 export const LEASE_MS = 20 * 60_000;
 export const MAX_LEASES = 3;
 export const MAX_PROCESS_ATTEMPTS = 5;
+export const MAX_RETRIES = 5;
 const WORKER_STALE_MS = 5 * 60_000;
 const DONE_RETENTION_MS = 6 * 3600_000;
 const FAILED_RETENTION_MS = 48 * 3600_000;
@@ -29,6 +30,9 @@ export interface ExecJob {
   received?: { file: string; at: string; attempts: number; lastError?: string };
   done?: boolean; doneAt?: number;
   failed?: { at: number; reason: string };
+  /** CF-09.8.1: причины всех неудачных попыток (диагностика не затирается повтором) и число ручных повторов. */
+  failLog?: { at: number; reason: string }[];
+  retries?: number;
 }
 export type ResultListener = (r: { jobId: string; id: string; resultFile: string }) => void | Promise<void>;
 export type FailListener = (r: { jobId: string; id: string; reason: string }) => void | Promise<void>;
@@ -123,6 +127,27 @@ export class ExecExchange {
     return j;
   }
 
+  /**
+   * CF-09.8.1: безопасный повтор рендера (/cf09resend). Тот же пакет сцен, без GPT. Неудачное или завершённое задание сбрасывается в очередь
+   * (история отказов сохраняется); уже ожидающее/выполняемое не дублируется. Не более MAX_RETRIES повторов на версию.
+   */
+  retry(pkgFile: string): ExecJob {
+    const name = path.basename(pkgFile); const m = PKG_NAME.exec(name);
+    if (!m) throw new Error(`имя пакета «${name}» не соответствует cf09-scenes-pNN-vN-stills|final.tgz`);
+    const prev = this.read(`${m[1]}-v${m[2]}-${m[3]}`);
+    if (!prev) return this.enqueue(pkgFile);
+    if (!prev.failed && !prev.done) return prev;
+    if ((prev.retries ?? 0) >= MAX_RETRIES) throw new Error(`исчерпан лимит повторов (${MAX_RETRIES}) для ${prev.jobId}`);
+    copyFileSync(pkgFile, path.join(this.dir, 'jobs', name));
+    const fresh: ExecJob = { ...prev, sha256: sha(readFileSync(pkgFile)), retries: (prev.retries ?? 0) + 1, leases: 0, createdAt: new Date(this.now()).toISOString() };
+    for (const k of ['leasedUntil', 'received', 'done', 'doneAt', 'failed'] as const) delete fresh[k];
+    this.write(fresh);
+    return fresh;
+  }
+
+  /** Диагностика заданий для владельца: последние причины отказов. */
+  failures(): { jobId: string; reason: string; at: number }[] { return this.all().flatMap((j) => (j.failLog ?? []).slice(-3).map((f) => ({ jobId: j.jobId, ...f }))); }
+
   /** Агент забирает следующее задание (аренда 20 мин; упавший исполнитель не блокирует очередь; не более 3 аренд на задание). */
   claim(worker = 'agent', freeMb?: number): (ExecJob & { sig: string }) | undefined {
     const t = this.now();
@@ -144,12 +169,15 @@ export class ExecExchange {
   }
 
   /** Агент сообщает о сбое выполнения (контейнер упал и т.п.): аренда снимается, задание вернётся в очередь (до 3 раз). */
-  fail(jobId: string, sig: string, reason: string): { ok: boolean; error?: string } {
+  fail(jobId: string, sig: string, reason: string, final = false): { ok: boolean; error?: string } {
     const j = this.read(jobId);
     if (!j || j.done || j.failed) return { ok: false, error: 'задание не найдено или завершено' };
     if (!this.sigOk(jobId, sig)) return { ok: false, error: 'подпись задания неверна' };
     j.leasedUntil = 0;
-    if ((j.leases ?? 0) >= MAX_LEASES) this.markFailed(j, reason.slice(0, 300)); else this.write(j);
+    (j.failLog ??= []).push({ at: this.now(), reason: reason.slice(0, 1500) });
+    j.failLog = j.failLog.slice(-8);
+    // final: агент определил детерминированную ошибку (не инфраструктуру) — повтор тем же пакетом бессмыслен
+    if (final || (j.leases ?? 0) >= MAX_LEASES) this.markFailed(j, reason.slice(0, 1500)); else this.write(j);
     return { ok: true };
   }
   private sigOk(jobId: string, sig: string): boolean { const a = Buffer.from(sig), b = Buffer.from(this.sig(jobId)); return a.length === b.length && timingSafeEqual(a, b); }
@@ -253,7 +281,7 @@ export async function handleExec(x: ExecExchange, r: HttpReq): Promise<HttpRes |
     return c.ok ? { status: 200, json: { ok: true } } : { status: 400, json: c };
   }
   const fl = /^\/cf09\/exec\/fail\/([\w-]+)$/.exec(r.path);
-  if (r.method === 'POST' && fl) { const c = x.fail(fl[1]!, r.sig ?? '', (r.body ?? Buffer.alloc(0)).toString('utf8').slice(0, 300)); return c.ok ? { status: 200, json: { ok: true } } : { status: 400, json: c }; }
+  if (r.method === 'POST' && fl) { const c = x.fail(fl[1]!, r.sig ?? '', (r.body ?? Buffer.alloc(0)).toString('utf8').slice(0, 1500), r.query?.final === '1'); return c.ok ? { status: 200, json: { ok: true } } : { status: 400, json: c }; }
   return { status: 404, json: { error: 'NOT_FOUND' } };
 }
 

@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import { CLASS_RU, classifyFailure, describeRun, runContainer, type ContainerRun } from './diagnose.js';
+
 const run = promisify(execFile);
 
 /**
@@ -30,17 +32,27 @@ export async function cleanupWork(work: string, image: string, exec: (args: stri
  * Забирает пакет у Railway, запускает код сцен в одноразовом контейнере БЕЗ сети и БЕЗ секретов (токен в контейнер не передаётся),
  * возвращает архив кадров. Исходящие запросы — только к CF09_EXEC_URL; входящих портов нет.
  */
-export interface AgentCfg { baseUrl: string; token: string; image: string; worker?: string; minFreeMb?: number; fetchFn?: typeof fetch; container?: (pkg: string, outDir: string) => Promise<void>; cleanupExec?: (args: string[]) => Promise<unknown>; freeMb?: () => number }
+export interface AgentCfg { baseUrl: string; token: string; image: string; worker?: string; minFreeMb?: number; fetchFn?: typeof fetch; container?: (pkg: string, outDir: string) => Promise<ContainerRun | void>; diagDir?: string; log?: (s: string) => void; cleanupExec?: (args: string[]) => Promise<unknown>; freeMb?: () => number }
 
 const freeMbDefault = (): number => { try { const s = statfsSync(os.tmpdir()); return Math.floor((Number(s.bavail) * Number(s.bsize)) / 1048576); } catch { return Number.MAX_SAFE_INTEGER; } };
 
 /** Строгий список аргументов контейнера: сеть выключена, ФС только для чтения, без capabilities, лимиты ресурсов, окружение — только перечисленное. */
-export const dockerArgs = (image: string, pkg: string, outDir: string): string[] => [
-  'run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+export const dockerArgs = (image: string, pkg: string, outDir: string, name?: string): string[] => [
+  'run', '--rm', ...(name ? ['--name', name] : []), '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
   '--memory', '3g', '--cpus', '2', '--pids-limit', '512', '--tmpfs', '/tmp:rw,size=1g', '--user', '10001:10001',
   '-e', 'CF09_EXECUTOR_CONTAINER=1', '-e', 'HOME=/tmp', '-e', 'REMOTION_BROWSER_EXECUTABLE=/usr/bin/chromium',
   '-v', `${pkg}:/work/in.tgz:ro`, '-v', `${outDir}:/work/out`, '--entrypoint', 'node', image, '/app/dist/gptnative/executor.js', '/work/in.tgz', '/work/out',
 ];
+
+/** Подробности отказа остаются на хосте (0600, в /tmp вне рабочего каталога задания): журнал systemd хранит только первую строку. */
+function persistDiag(c: AgentCfg, jobId: string, text: string): void {
+  try {
+    const dir = c.diagDir ?? path.join(os.tmpdir(), 'cf09-diag');
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(path.join(dir, `${jobId}-${Date.now()}.log`), `${text}\n`, { mode: 0o600 });
+    for (const old of readdirSync(dir).sort().slice(0, -20)) rmSync(path.join(dir, old), { force: true });
+  } catch { /* диагностика не должна ломать цикл */ }
+}
 
 export async function runOnce(c: AgentCfg): Promise<'idle' | 'done' | 'no-disk'> {
   const f = c.fetchFn ?? fetch;
@@ -59,15 +71,28 @@ export async function runOnce(c: AgentCfg): Promise<'idle' | 'done' | 'no-disk'>
   const buf = Buffer.from(await pk.arrayBuffer());
   if (createHash('sha256').update(buf).digest('hex') !== job.sha256) throw new Error('обмен: контрольная сумма пакета не совпала');
   const work = mkdtempSync(path.join(os.tmpdir(), 'cf09-agent-'));
-  const fail = async (reason: string) => { try { await f(`${c.baseUrl}/cf09/exec/fail/${job.jobId}`, { method: 'POST', headers: { ...h, 'x-job-sig': job.sig }, body: reason.slice(0, 300) }); } catch { /* связь пропала — аренда истечёт сама */ } };
+  const fail = async (reason: string, final = false) => { try { await f(`${c.baseUrl}/cf09/exec/fail/${job.jobId}${final ? '?final=1' : ''}`, { method: 'POST', headers: { ...h, 'x-job-sig': job.sig }, body: reason.slice(0, 1500) }); } catch { /* связь пропала — аренда истечёт сама */ } };
   try {
     const pkg = path.join(work, job.pkgName); writeFileSync(pkg, buf);
     const out = path.join(work, 'out'); mkdirSync(out); prepareDirs(pkg, out);
+    // контейнер: полный захват stdout/stderr/кода/сигнала/длительности; ненулевой код — не повод терять диагностику
+    const cname = `cf09-run-${job.jobId.slice(0, 40)}-${Date.now().toString(36)}`;
+    let rr: ContainerRun;
     try {
-      await (c.container ?? (async (p, o) => { await run('docker', dockerArgs(c.image, p, o), { timeout: 25 * 60_000, maxBuffer: 8_000_000 }); }))(pkg, out);
-    } catch (e) { await fail(`контейнер завершился с ошибкой: ${(e as Error).message}`); throw e; }
+      rr = (c.container ? await c.container(pkg, out) : undefined) ?? (c.container ? { code: 0, signal: null, timedOut: false, durationMs: 0, stdout: '', stderr: '' } : await runContainer(dockerArgs(c.image, pkg, out, cname), { timeoutMs: 25 * 60_000, name: cname }));
+    } catch (e) { rr = { code: 1, signal: null, timedOut: false, durationMs: 0, stdout: '', stderr: (e as Error).message }; }
     const res = readdirSync(out).find((x) => /^cf09-frames-.*\.tgz$/.test(x));
-    if (!res) { await fail('исполнитель не вернул архив кадров'); throw new Error('исполнитель не вернул архив кадров'); }
+    if (rr.code !== 0 || !res) {
+      const cls = classifyFailure(`${rr.stderr}\n${rr.stdout}`, rr);
+      const text = describeRun(rr, cls);
+      persistDiag(c, job.jobId, text);
+      (c.log ?? ((m: string) => console.error(m)))(`cf09-agent: ${job.jobId}: ${text}`);
+      // архив с error.txt (исполнитель сам описал причину) передаётся системе управления — диагностика не теряется
+      if (!res) {
+        await fail(text, cls === 'tsx'); // ошибка кода сцены детерминирована — повтор бессмысленен; Chromium/память/таймаут/инфраструктура могут быть разовыми и повторяются (до 3 аренд)
+        throw new Error(`исполнитель не вернул архив: ${CLASS_RU[cls]}; ${text.replace(/\s+/g, ' ').slice(0, 400)}`);
+      }
+    }
     const up = await f(`${c.baseUrl}/cf09/exec/result/${job.jobId}`, { method: 'POST', headers: { ...h, 'x-job-sig': job.sig, 'x-filename': res, 'content-type': 'application/gzip' }, body: readFileSync(path.join(out, res)) });
     if (!up.ok) throw new Error(`обмен: результат → HTTP ${up.status}`);
   } finally { await cleanupWork(work, c.image, c.cleanupExec).catch(() => undefined); } // временные файлы убираются всегда, в том числе файлы subuid
