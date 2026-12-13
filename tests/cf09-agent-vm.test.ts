@@ -43,3 +43,43 @@ describe('CF-09.7.1 права и очистка под Rootless Docker', () => 
     expect(existsSync(d)).toBe(false);
   });
 });
+
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { ExecExchange } from '../src/gptnative/exchange.js';
+import { parseEnv } from '../src/config/env.js';
+
+describe('CF-09.7.4 токен по SHA-256 без передачи открытого токена', () => {
+  const tmp = () => mkdtempSync(join(tmpdir(), 'cf09t-'));
+  it('gen-token.sh: токен только в файле 0600, в stdout только SHA-256, повтор без --rotate не меняет', () => {
+    const d = tmp(); const f = join(d, 'env'); writeFileSync(f, 'CF09_EXEC_IMAGE=cf-exec\nCF09_EXEC_TOKEN=\n', { mode: 0o600 });
+    const run1 = () => execFileSync('bash', ['deploy/cf09-agent/gen-token.sh', 'https://x.example.com'], { env: { PATH: process.env.PATH!, CF09_ENV_FILE: f, CF09_OWNER: process.env.USER ?? 'root' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const out = run1();
+    const body = readFileSync(f, 'utf8');
+    const token = /^CF09_EXEC_TOKEN=(.+)$/m.exec(body)![1]!;
+    expect(out).toMatch(/^[0-9a-f]{64}$/); expect(out).toBe(createHash('sha256').update(token).digest('hex'));
+    expect(out).not.toContain(token); expect(token).toMatch(/^cf9\.[0-9a-f]{8}\.[A-Za-z0-9_-]{40,}$/);
+    expect(statSync(f).mode & 0o777).toBe(0o600); expect(body).toContain('CF09_EXEC_IMAGE=cf-exec'); expect(body).toContain('CF09_EXEC_URL=https://x.example.com');
+    expect(run1()).toBe(out);
+    rmSync(d, { recursive: true, force: true });
+  });
+  it('ExecExchange: токен с нужным хешем принят, неверный, пустой и чужой отклонены, без хеша обмен выключен', () => {
+    const token = 'cf9.aaaaaaaa.' + 'x'.repeat(43); const h = createHash('sha256').update(token).digest('hex');
+    const x = new ExecExchange(tmp(), undefined, Date.now, 1e6, h);
+    expect(x.enabled).toBe(true);
+    expect(x.authorize(`Bearer ${token}`)).toBe(true);
+    expect(x.authorize(`Bearer ${token}x`)).toBe(false);
+    expect(x.authorize('Bearer ')).toBe(false); expect(x.authorize(undefined)).toBe(false); expect(x.authorize(token)).toBe(false);
+    const none = new ExecExchange(tmp()); expect(none.enabled).toBe(false); expect(none.authorize(`Bearer ${token}`)).toBe(false);
+    const bad = new ExecExchange(tmp(), undefined, Date.now, 1e6, 'zz'); expect(bad.enabled).toBe(false); expect(bad.authorize(`Bearer ${token}`)).toBe(false);
+  });
+  it('env: формат хеша проверяется, обмен по умолчанию выключен, существующие токены работают', () => {
+    expect(() => parseEnv({ CF09_EXEC_TOKEN_SHA256: 'abc' })).toThrow(/SHA-256/);
+    expect(parseEnv({ CF09_EXEC_TOKEN_SHA256: 'A'.repeat(64) }).CF09_EXEC_TOKEN_SHA256).toBe('a'.repeat(64));
+    const e = parseEnv({}); expect(e.CF09_EXEC_TOKEN_SHA256).toBeUndefined(); expect(e.CF09_EXEC_ENABLED).toBe(false);
+    const d = tmp(); const a = new ExecExchange(d); const t = a.issueToken('t');
+    const b = new ExecExchange(d, undefined, Date.now, 1e6, 'f'.repeat(64));
+    expect(b.authorize(`Bearer ${t.token}`)).toBe(true);
+  });
+});

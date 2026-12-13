@@ -49,7 +49,7 @@ function dirSize(dir: string): number {
 export class ExecExchange {
   private resultL: ResultListener[] = [];
   private failL: FailListener[] = [];
-  constructor(private readonly dir: string, private readonly bootstrapToken?: string, private readonly now: () => number = Date.now, private readonly maxBytes = 1500 * 1024 * 1024) {
+  constructor(private readonly dir: string, private readonly bootstrapToken?: string, private readonly now: () => number = Date.now, private readonly maxBytes = 1500 * 1024 * 1024, private readonly pinnedSha256?: string) {
     for (const d of ['jobs', 'results']) mkdirSync(path.join(dir, d), { recursive: true });
   }
   onResult(l: ResultListener): void { this.resultL.push(l); }
@@ -69,7 +69,9 @@ export class ExecExchange {
   revokeToken(id: string): boolean { const t = this.tokens(); const r = t.find((x) => x.id === id); if (!r) return false; r.revoked = true; this.saveTokens(t); return true; }
   listTokens(): { id: string; note: string; createdAt: string; revoked: boolean }[] { return this.tokens().map((t) => ({ id: t.id, note: t.note, createdAt: t.createdAt, revoked: !!t.revoked })); }
   /** Обмен включён, только если есть хотя бы один действующий токен. */
-  get enabled(): boolean { return (!!this.bootstrapToken && this.bootstrapToken.length >= 24) || this.tokens().some((t) => !t.revoked); }
+  get enabled(): boolean { return this.pinnedOk() || (!!this.bootstrapToken && this.bootstrapToken.length >= 24) || this.tokens().some((t) => !t.revoked); }
+
+  private pinnedOk(): boolean { return !!this.pinnedSha256 && /^[0-9a-f]{64}$/.test(this.pinnedSha256); }
 
   authorize(header: string | undefined): boolean {
     const m = /^Bearer\s+(.+)$/.exec(header ?? '');
@@ -78,6 +80,7 @@ export class ExecExchange {
     let ok = false;
     for (const t of this.tokens()) if (!t.revoked && timingSafeEqual(given, Buffer.from(t.sha256, 'hex'))) ok = true;
     if (this.bootstrapToken && this.bootstrapToken.length >= 24 && timingSafeEqual(given, hash(this.bootstrapToken))) ok = true;
+    if (this.pinnedOk() && timingSafeEqual(given, Buffer.from(this.pinnedSha256!, 'hex'))) ok = true;
     return ok;
   }
 
@@ -256,8 +259,8 @@ export async function handleExec(x: ExecExchange, r: HttpReq): Promise<HttpRes |
 
 /** Общий экземпляр для сервера и бота (создаётся только при CF09_EXEC_ENABLED=true). */
 let shared: ExecExchange | undefined;
-export function sharedExchange(env: { CF09_EXEC_ENABLED: boolean; CF_DATA_DIR: string; CF09_EXCHANGE_MAX_MB: number }, root: string): ExecExchange | undefined {
+export function sharedExchange(env: { CF09_EXEC_ENABLED: boolean; CF_DATA_DIR: string; CF09_EXCHANGE_MAX_MB: number; CF09_EXEC_TOKEN_SHA256?: string | undefined }, root: string): ExecExchange | undefined {
   if (!env.CF09_EXEC_ENABLED) return undefined;
-  shared ??= new ExecExchange(path.join(path.resolve(root, env.CF_DATA_DIR), 'cf09', 'exchange'), undefined, Date.now, env.CF09_EXCHANGE_MAX_MB * 1024 * 1024);
+  shared ??= new ExecExchange(path.join(path.resolve(root, env.CF_DATA_DIR), 'cf09', 'exchange'), undefined, Date.now, env.CF09_EXCHANGE_MAX_MB * 1024 * 1024, env.CF09_EXEC_TOKEN_SHA256);
   return shared;
 }

@@ -161,6 +161,16 @@ export const EnvSchema = z.object({
   CF09_BUDGET_RUB: num(100),
   /** CF-09.7: обмен с внешним исполнителем (HTTP-маршруты /cf09/exec/*). По умолчанию ВЫКЛЮЧЕН. */
   CF09_EXEC_ENABLED: boolFlag,
+  /** CF-09.7.4: SHA-256 (64 hex) токена исполнителя; сам токен хранится только на VM. Пусто = не задан; неверный формат = ошибка запуска. */
+  CF09_EXEC_TOKEN_SHA256: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      const t = v?.trim().toLowerCase();
+      if (!t) return undefined;
+      if (!/^[0-9a-f]{64}$/.test(t)) { ctx.addIssue({ code: 'custom', message: 'CF09_EXEC_TOKEN_SHA256 должен быть SHA-256: 64 шестнадцатеричных символа' }); return z.NEVER; }
+      return t;
+    }),
   /** Оценка стоимости минуты работы исполнителя, ₽ (аренда VM / число минут); учитывается в «прочих расходах» попытки. */
   CF09_EXEC_RUB_PER_MIN: num(0.1),
   /** Предел дискового пространства очереди обмена, МБ. */
