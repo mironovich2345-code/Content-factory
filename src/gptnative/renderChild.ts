@@ -7,7 +7,7 @@ import { renderMedia, renderStill, selectComposition } from '@remotion/renderer'
  * CF-09: дочерний процесс рендера. Запускается ТОЛЬКО внутри песочницы (src/gptnative/sandbox.ts):
  * без сети, без секретов, под непривилегированным пользователем. Аргумент — job.json в рабочем каталоге.
  */
-interface Job { workDir: string; projectRoot: string; mode: 'stills' | 'video'; frames?: { frame: number; out: string }[]; out?: string; scale?: number; concurrency?: number }
+interface Job { kit?: string; workDir: string; projectRoot: string; mode: 'stills' | 'video'; frames?: { frame: number; out: string }[]; out?: string; scale?: number; concurrency?: number }
 const job = JSON.parse(readFileSync(process.argv[2]!, 'utf8')) as Job;
 const exe = process.env.REMOTION_BROWSER_EXECUTABLE || null;
 const serveUrl = await bundle({
@@ -19,7 +19,7 @@ const serveUrl = await bundle({
       ...c.resolve,
       modules: [path.join(job.projectRoot, 'node_modules'), ...(c.resolve?.modules ?? [])],
       extensionAlias: { '.js': ['.tsx', '.ts', '.js'] },
-      alias: { ...(c.resolve?.alias as Record<string, string> | undefined), '@cf/kit': path.join(job.projectRoot, 'src/gptnative/kit.tsx'), '@cf/runtime': path.join(job.projectRoot, 'src/gptnative/runtime.tsx') },
+      alias: { ...(c.resolve?.alias as Record<string, string> | undefined), '@cf/kit': path.join(job.projectRoot, /^src\/[\w/.-]+\.tsx$/.test(job.kit ?? '') && !(job.kit ?? '').includes('..') ? job.kit! : 'src/gptnative/kit.tsx'), '@cf/runtime': path.join(job.projectRoot, 'src/gptnative/runtime.tsx') },
     },
   }),
 });

@@ -44,6 +44,9 @@ export interface CostPlan {
   directorOutCap: number;
   editorOutCap: number;
   criticOutCap: number;
+  /** CF-09.5: лимиты выхода режиссёрского плана и проверки плана (экономичная модель). */
+  planOutCap: number;
+  checkOutCap: number;
   notes: string[];
 }
 
@@ -53,7 +56,7 @@ export const MIN_DIRECTOR_OUT = 8_000;
 /** Резерв CF-09.4: расчётный запас потолка (не планируется к расходу). */
 export const CF09_RESERVE_RUB = 10;
 
-export interface PlanInput { reserveRub?: number; criticCalls?: number; directorInTokens: number; editorInTokens: number; criticInTokens: number; imagesPerCritic: number; imageTokens: number; nScenes: number }
+export interface PlanInput { planIn?: number; checkIn?: number; reserveRub?: number; criticCalls?: number; directorInTokens: number; editorInTokens: number; criticInTokens: number; imagesPerCritic: number; imageTokens: number; nScenes: number }
 
 /**
  * Смета и лимиты вывода по бюджету. Подбирает лимиты выходных токенов так, чтобы СУММА ХУДШИХ стоимостей не превышала потолок
@@ -69,16 +72,21 @@ export function planCosts(env: Env, inp: PlanInput, forceConfig?: 'A' | 'B'): Co
   const pu = priceFor(e, aux);
   const notes: string[] = [];
   if (env.USD_RUB_RATE === undefined) notes.push('USD_RUB_RATE не задан — смета посчитана по 100 ₽/$ (предположение); запуск без курса заблокирован');
-  if (!pa || !pu) return { rate, cap, config: 'A: аниматор + экономичный критик', fits: false, rows: [], worstTotalRub: Number.NaN, expectedTotalRub: Number.NaN, directorOutCap: 0, editorOutCap: 0, criticOutCap: 0, notes: [...notes, 'тариф модели неизвестен — смета невозможна'] };
+  if (!pa || !pu) return { rate, cap, config: 'A: аниматор + экономичный критик', fits: false, rows: [], worstTotalRub: Number.NaN, expectedTotalRub: Number.NaN, directorOutCap: 0, editorOutCap: 0, criticOutCap: 0, planOutCap: 0, checkOutCap: 0, notes: [...notes, 'тариф модели неизвестен — смета невозможна'] };
   const criticOut = 1800;
   const usd = (m: { inputUsdPer1M: number; outputUsdPer1M: number }, i: number, o: number) => ((i * m.inputUsdPer1M + o * m.outputUsdPer1M) / 1_000_000) * rate;
   const criticCalls = inp.criticCalls ?? 3;
+  const planOut = 3500;
+  const checkOut = 1500;
+  const planIn = inp.planIn ?? 0;
+  const checkIn = inp.checkIn ?? 0;
+  const planWorst = planIn ? usd(pu, planIn, planOut) + usd(pu, checkIn, checkOut) : 0;
   const criticWorst = usd(pu, inp.criticInTokens + inp.imagesPerCritic * inp.imageTokens, criticOut) * criticCalls;
   const build = (cfg: 'A' | 'B'): CostPlan => {
     const m = cfg === 'A' ? pa : pu;
     const modelName = cfg === 'A' ? anim : aux;
     const fixedIn = usd(m, inp.directorInTokens, 0) + 2 * usd(m, inp.editorInTokens, 0);
-    const room = cap - criticWorst - fixedIn;
+    const room = cap - criticWorst - fixedIn - planWorst;
     const outTokBudget = Math.max(0, room / (usd(m, 0, 1)));
     // 60 % выхода — режиссёр, по 20 % — каждая доработка
     const directorOutCap = Math.min(24_000, Math.floor(outTokBudget * 0.6));
@@ -86,6 +94,10 @@ export function planCosts(env: Env, inp: PlanInput, forceConfig?: 'A' | 'B'): Co
     const dExp = Math.min(directorOutCap, 600 * inp.nScenes + 3000);
     const eExp = Math.min(editorOutCap, 2500);
     const rows: CostRow[] = [
+      ...(planIn ? [
+        { step: 'Режиссёрский план (реплика → действие, объекты, пример)', model: aux, inTok: planIn, outTokCap: planOut, outTokExpected: 1500, worstRub: usd(pu, planIn, planOut), expectedRub: usd(pu, planIn, 1500) },
+        { step: 'Проверка плана и сцен по тексту (до рендера)', model: aux, inTok: checkIn, outTokCap: checkOut, outTokExpected: 500, worstRub: usd(pu, checkIn, checkOut), expectedRub: usd(pu, checkIn, 500) },
+      ] : []),
       { step: 'Режиссёр: сцены и код анимации', model: modelName, inTok: inp.directorInTokens, outTokCap: directorOutCap, outTokExpected: dExp, worstRub: usd(m, inp.directorInTokens, directorOutCap), expectedRub: usd(m, inp.directorInTokens, dExp) },
       { step: 'Доработка 1 (только проблемные сцены)', model: modelName, inTok: inp.editorInTokens, outTokCap: editorOutCap, outTokExpected: eExp, worstRub: usd(m, inp.editorInTokens, editorOutCap), expectedRub: usd(m, inp.editorInTokens, eExp) },
       { step: 'Доработка 2 (только проблемные сцены)', model: modelName, inTok: inp.editorInTokens, outTokCap: editorOutCap, outTokExpected: eExp, worstRub: usd(m, inp.editorInTokens, editorOutCap), expectedRub: usd(m, inp.editorInTokens, eExp) },
@@ -94,7 +106,7 @@ export function planCosts(env: Env, inp: PlanInput, forceConfig?: 'A' | 'B'): Co
     return {
       rate, cap, fits: cfg === 'B' || directorOutCap >= MIN_DIRECTOR_OUT, config: cfg === 'A' ? 'A: аниматор + экономичный критик' : 'B: всё на экономичной модели', rows,
       worstTotalRub: rows.reduce((a, r) => a + r.worstRub, 0), expectedTotalRub: rows.reduce((a, r) => a + r.expectedRub, 0),
-      directorOutCap, editorOutCap, criticOutCap: criticOut, notes,
+      directorOutCap, editorOutCap, criticOutCap: criticOut, planOutCap: planOut, checkOutCap: checkOut, notes,
     };
   };
   // Автопереключения на экономичную модель в роли режиссёра НЕТ: B — только по явному forceConfig (решение владельца).

@@ -1,6 +1,6 @@
 import type { Env } from '../config/env.js';
 import { CF09_RESERVE_RUB, planCosts, type CostPlan } from './budget.js';
-import { CRITIC_INSTRUCTIONS, DIRECTOR_INSTRUCTIONS, EDITOR_INSTRUCTIONS, criticInput, directorInput } from './prompts.js';
+import { CRITIC_INSTRUCTIONS, DIRECTOR_INSTRUCTIONS, EDITOR_INSTRUCTIONS, PLANNER_INSTRUCTIONS, PLAN_CHECK_INSTRUCTIONS, criticInput, directorInput, plannerInput } from './prompts.js';
 import { SCENE_PACKAGE_JSON_SCHEMA, type Materials } from './types.js';
 import { safeZoneBrief } from '../video/engine/safeZones.js';
 
@@ -9,6 +9,8 @@ export function estimateFor(env: Env, materials: Materials, forceConfig?: 'A' | 
   const transcript = materials.lines.map((l) => l.text).join(' ');
   return planCosts(env, {
     reserveRub: CF09_RESERVE_RUB, criticCalls: 5,
+    planIn: Math.ceil((PLANNER_INSTRUCTIONS.length + plannerInput(materials).length) / 2) + 200,
+    checkIn: Math.ceil((PLAN_CHECK_INSTRUCTIONS.length + plannerInput(materials).length * 3) / 2) + 800,
     directorInTokens: Math.ceil((DIRECTOR_INSTRUCTIONS.length + directorInput(materials).length + JSON.stringify(SCENE_PACKAGE_JSON_SCHEMA).length) / 2) + 200,
     editorInTokens: Math.ceil(EDITOR_INSTRUCTIONS.length / 2) + 4000,
     criticInTokens: Math.ceil((CRITIC_INSTRUCTIONS.length + criticInput(materials, [], transcript, safeZoneBrief()).length) / 2) + 400,

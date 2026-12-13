@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { PROJECT_ROOT } from '../config/env.js';
 import { prepareWorkDir, runDirect, runSandboxed } from './sandbox.js';
+import { universeFor } from './universe.js';
 import { writeWorkspace } from './workspace.js';
 import type { Materials, SceneDef } from './types.js';
 
@@ -24,9 +25,9 @@ const childArgv = (job: string): string[] => {
   return existsSync(js) ? ['node', js, job] : ['node', '--import', 'tsx', path.join(PROJECT_ROOT, 'src/gptnative/renderChild.ts'), job];
 };
 
-const sandboxBase = (e: RenderEnv, job: object) => {
+const sandboxBase = (e: RenderEnv, job: object, kit: string) => {
   if (!e.direct) prepareWorkDir(e.workDir); else mkdirSync(e.workDir, { recursive: true });
-  writeFileSync(path.join(e.workDir, 'job.json'), JSON.stringify({ workDir: e.workDir, projectRoot: PROJECT_ROOT, ...job }));
+  writeFileSync(path.join(e.workDir, 'job.json'), JSON.stringify({ workDir: e.workDir, projectRoot: PROJECT_ROOT, kit, ...job }));
   if (!e.direct) prepareWorkDir(e.workDir);
   return {
     workDir: e.workDir, projectRoot: PROJECT_ROOT, hideDirs: e.hideDirs, hideFiles: e.hideFiles, cpuSec: (e.wallSec ?? 1500) * 4, wallSec: e.wallSec ?? 1500, fileMb: 600,
@@ -42,7 +43,7 @@ export async function renderStills(e: RenderEnv, m: Materials, scenes: SceneDef[
   const dir = path.join(e.workDir, 'stills');
   mkdirSync(dir, { recursive: true });
   const list = frames.map((f) => ({ frame: f.frame, out: path.join(dir, `${f.name}.png`) }));
-  const r = await (e.direct ? runDirect : runSandboxed)({ ...sandboxBase(e, { mode: 'stills', frames: list, scale }) });
+  const r = await (e.direct ? runDirect : runSandboxed)({ ...sandboxBase(e, { mode: 'stills', frames: list, scale }, universeFor(m.universe).kitModule) });
   const files = list.map((f) => f.out).filter((f) => existsSync(f));
   return { ok: r.code === 0 && files.length === list.length, files, ms: r.ms, ...(r.code === 0 ? {} : { error: r.output.slice(-1800) }) };
 }
@@ -53,7 +54,7 @@ export async function renderVideoFile(e: RenderEnv, m: Materials, scenes: SceneD
   const inner = path.join(e.workDir, 'out', 'video.mp4');
   mkdirSync(path.dirname(inner), { recursive: true });
   rmSync(inner, { force: true });
-  const r = await (e.direct ? runDirect : runSandboxed)({ ...sandboxBase(e, { mode: 'video', out: inner }) });
+  const r = await (e.direct ? runDirect : runSandboxed)({ ...sandboxBase(e, { mode: 'video', out: inner }, universeFor(m.universe).kitModule) });
   if (r.code === 0 && existsSync(inner)) {
     mkdirSync(path.dirname(out), { recursive: true });
     copyFileSync(inner, out);

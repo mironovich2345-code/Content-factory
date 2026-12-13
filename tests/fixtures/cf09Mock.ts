@@ -60,3 +60,7 @@ export const MOCK_PACKAGE: ScenePackage = {
     { id: 'parts', startSec: 3, durationSec: 3, text: MOCK_MATERIALS.lines[1]!.text, subtitlePos: 'top', component: SCENE_B, assets: ['gennady'], actions: [{ t: 0.4, what: 'карточки появляются по очереди' }] },
   ],
 };
+
+/** Управляемые «ответы» планировщика и проверки плана (не модель): по реальным репликам материалов. */
+export const mockPlanFor = (m: Materials) => ({ items: m.lines.map((l) => ({ lineId: l.id, action: 'показывает на предмет', objects: ['gennady', 'laptop'], example: 'наглядный пример по содержанию реплики', composition: 'герой слева, предмет справа', startSec: l.startSec, endSec: l.startSec + l.durSec })) });
+export const MOCK_PLAN_CHECK_OK = { score: 92, mismatches: [] as unknown[] };

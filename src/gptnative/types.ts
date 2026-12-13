@@ -3,6 +3,8 @@ import { z } from 'zod';
 /** CF-09: материалы эксперимента — утверждённый сценарий, реальные тайминги озвучки. Никаких секретов. */
 export const MaterialsSchema = z.object({
   title: z.string().min(1),
+  /** Мультвселенная (CF-09.5): id из реестра universe.ts; по умолчанию первая демонстрационная — gennady. */
+  universe: z.string().regex(/^[a-z][\w-]{0,30}$/).optional(),
   fps: z.literal(30).default(30),
   look: z.enum(['classic', 'chibi', 'expressive', 'caricature']).default('chibi'),
   totalSec: z.number().positive().max(90),
@@ -90,4 +92,37 @@ export const CRITIQUE_JSON_SCHEMA: Record<string, unknown> = {
     defects: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['sceneId', 'at', 'severity', 'problem', 'fix'], properties: { sceneId: { type: 'string' }, at: { type: 'number' }, severity: { type: 'string', enum: ['critical', 'major', 'minor'] }, problem: { type: 'string' }, fix: { type: 'string' } } } },
     summary: { type: 'string' },
   },
+};
+
+/** CF-09.5: предварительный режиссёрский план — для каждой реплики действие, объекты, наглядный пример, композиция и тайминги. */
+export const PlanSchema = z.object({
+  items: z.array(z.object({
+    lineId: z.string(),
+    action: z.string().max(300),
+    objects: z.array(z.string().max(60)).max(10),
+    example: z.string().max(300),
+    composition: z.string().max(300),
+    startSec: z.number().min(0),
+    endSec: z.number().min(0),
+  })).min(1).max(40),
+});
+export type Plan = z.infer<typeof PlanSchema>;
+export const PLAN_JSON_SCHEMA: Record<string, unknown> = {
+  type: 'object', additionalProperties: false, required: ['items'],
+  properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['lineId', 'action', 'objects', 'example', 'composition', 'startSec', 'endSec'], properties: {
+    lineId: { type: 'string' }, action: { type: 'string' }, objects: { type: 'array', items: { type: 'string' } }, example: { type: 'string' }, composition: { type: 'string' }, startSec: { type: 'number' }, endSec: { type: 'number' },
+  } } } },
+};
+
+/** CF-09.5: текстовая проверка «план/сцены ↔ содержание речи» до дорогого рендера. */
+export const PlanCheckSchema = z.object({
+  score: z.number().min(0).max(100),
+  mismatches: z.array(z.object({ lineId: z.string(), sceneId: z.string(), severity: z.enum(['critical', 'major', 'minor']), problem: z.string(), fix: z.string() })).max(12),
+});
+export type PlanCheck = z.infer<typeof PlanCheckSchema>;
+export const PLAN_CHECK_JSON_SCHEMA: Record<string, unknown> = {
+  type: 'object', additionalProperties: false, required: ['score', 'mismatches'],
+  properties: { score: { type: 'number' }, mismatches: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['lineId', 'sceneId', 'severity', 'problem', 'fix'], properties: {
+    lineId: { type: 'string' }, sceneId: { type: 'string' }, severity: { type: 'string', enum: ['critical', 'major', 'minor'] }, problem: { type: 'string' }, fix: { type: 'string' },
+  } } } },
 };

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Llm } from '../src/gptnative/pipeline.js';
 import { RemoteFlow, summarize } from '../src/gptnative/remote.js';
-import { MOCK_MATERIALS, MOCK_PACKAGE } from './fixtures/cf09Mock.js';
+import { MOCK_MATERIALS, MOCK_PACKAGE, MOCK_PLAN_CHECK_OK, mockPlanFor } from './fixtures/cf09Mock.js';
 import { testEnv } from './helpers.js';
 
 const env = testEnv({ USD_RUB_RATE: '100', QC_IMAGE_INPUT_TOKENS: '300' });
@@ -20,7 +20,7 @@ describe('CF-09.4: расходы не теряются при сбоях и п�
     void mk(hang, dir).generate();
     await inFlight;
     const raw = JSON.parse(readFileSync(path.join(dir, 'remote', 'state.json'), 'utf8')) as { inflight?: { worstRub: number } };
-    expect(raw.inflight?.worstRub).toBeGreaterThan(5); // намерение записано на диск ДО отправки
+    expect(raw.inflight?.worstRub).toBeGreaterThan(0.01); // намерение записано на диск ДО отправки
     const calls: string[] = [];
     const after: Llm = { generate: async (c) => { calls.push(c.operation); return { text: JSON.stringify(MOCK_PACKAGE), costRub: 1 }; } };
     const f2 = mk(after, dir); // «новый процесс»
@@ -38,21 +38,21 @@ describe('CF-09.4: расходы не теряются при сбоях и п�
     const boom: Llm = { generate: async () => { throw new Error('обрыв сети'); } };
     const r = await mk(boom, dir).generate();
     expect(r.state.status).toBe('stopped');
-    expect(r.state.spentRub).toBeGreaterThan(5);
+    expect(r.state.spentRub).toBeGreaterThan(0.01);
     const again = mk(boom, dir);
     expect(again.load()!.spentRub).toBeCloseTo(r.state.spentRub, 5);
     await expect(again.generate()).rejects.toThrow(/уже начат/);
   });
 
-  it('сравнительный эксперимент: Luna-режиссёр только по явному параметру; по умолчанию Astra; метрики этапов', async () => {
+  it('Luna — режиссёр по умолчанию; Astra только по явному параметру; метрики этапов', async () => {
     const seen: string[] = [];
-    const llm: Llm = { generate: async (c) => { seen.push(c.task); return { text: JSON.stringify(MOCK_PACKAGE), costRub: 0.5 }; } };
+    const llm: Llm = { generate: async (c) => { seen.push(`${c.operation}:${c.task}`); return { text: JSON.stringify(c.operation === 'cf09.plan' ? mockPlanFor(MOCK_MATERIALS) : c.operation === 'cf09.plancheck' ? MOCK_PLAN_CHECK_OK : MOCK_PACKAGE), costRub: 0.5 }; } };
     const a = await mk(llm, tmp()).generate();
-    const l = await mk(llm, tmp(), 'native_aux').generate();
-    expect(seen).toEqual(['native', 'native_aux']);
-    expect(a.state.director).toBe('native');
-    expect(l.state.director).toBe('native_aux');
-    expect(summarize(l.state)).toMatch(/Luna \(сравнительный эксперимент\)/);
-    expect(summarize(a.state)).toMatch(/cf09\.director \[gpt-6\.2-astra\]: 0\.50 ₽/);
+    const x = await mk(llm, tmp(), 'native').generate();
+    expect(seen.filter((v) => v.startsWith('cf09.director'))).toEqual(['cf09.director:native_aux', 'cf09.director:native']);
+    expect(a.state.director).toBe('native_aux');
+    expect(x.state.director).toBe('native');
+    expect(summarize(x.state)).toMatch(/Astra \(явный выбор владельца\)/);
+    expect(summarize(a.state)).toMatch(/cf09\.director \[gpt-6-luna\]: 0\.50 ₽/);
   });
 });

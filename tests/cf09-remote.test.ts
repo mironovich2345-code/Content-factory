@@ -7,7 +7,7 @@ import { executePackage } from '../src/gptnative/executor.js';
 import { safeUnpack } from '../src/gptnative/pack.js';
 import type { Llm, LlmCall } from '../src/gptnative/pipeline.js';
 import { RemoteFlow } from '../src/gptnative/remote.js';
-import { MOCK_MATERIALS, MOCK_PACKAGE } from './fixtures/cf09Mock.js';
+import { MOCK_MATERIALS, MOCK_PACKAGE, mockPlanFor } from './fixtures/cf09Mock.js';
 import { testEnv } from './helpers.js';
 
 const BROWSER = process.env.REMOTION_BROWSER_EXECUTABLE ?? '/opt/pw-browsers/chromium';
@@ -28,6 +28,8 @@ describe('CF-09.4: генерация на Railway и внешний ренде�
     const llm: Llm = {
       async generate(c) {
         seen.push(c);
+        if (c.operation === 'cf09.plan') return { text: JSON.stringify(mockPlanFor(materials)), costRub: 0.2 };
+        if (c.operation === 'cf09.plancheck') return { text: JSON.stringify({ score: 90, mismatches: [] }), costRub: 0.1 };
         if (c.operation === 'cf09.director') return { text: JSON.stringify(MOCK_PACKAGE), costRub: 12 };
         if (c.operation.startsWith('cf09.fix')) return { text: JSON.stringify({ scenes: [{ ...MOCK_PACKAGE.scenes[0]!, component: GOOD }] }), costRub: 8 };
         critics++;
@@ -37,7 +39,7 @@ describe('CF-09.4: генерация на Railway и внешний ренде�
     const mk = () => new RemoteFlow({ env, llm, dir, materials, materialsDir: dir });
     const g = await mk().generate();
     expect(g.state.version).toBe(1);
-    expect(seen.map((c) => c.task)).toEqual(['native']);
+    expect(seen.map((c) => c.operation)).toEqual(['cf09.plan', 'cf09.director', 'cf09.plancheck']);
     expect(g.packagePath && existsSync(g.packagePath)).toBe(true);
     // пакет: сценарий, сцены, без аудио на этапе кадров, без секретов
     const inspect = path.join(root, 'inspect');
@@ -52,10 +54,10 @@ describe('CF-09.4: генерация на Railway и внешний ренде�
     expect(r1.ok, r1.error).toBe(true);
     const i1 = await mk().ingest(r1.resultTgz); // новый экземпляр: состояние и бюджет читаются из state.json
     expect(i1.state.version).toBe(2);
-    expect(i1.state.spentRub).toBeCloseTo(12 + 0.3 + 8, 5);
-    expect(seen.map((c) => c.task)).toEqual(['native', 'native_aux', 'native']);
-    expect(JSON.stringify(seen[2]!.input)).toContain(bad); // редактору — только проблемная сцена
-    expect(JSON.stringify(seen[2]!.input)).not.toContain(MOCK_PACKAGE.scenes[1]!.component.slice(60, 120));
+    expect(i1.state.spentRub).toBeCloseTo(0.2 + 12 + 0.1 + 0.3 + 8, 5);
+    expect(seen.map((c) => c.operation)).toEqual(['cf09.plan', 'cf09.director', 'cf09.plancheck', 'cf09.critic.stills', 'cf09.fix1']);
+    expect(JSON.stringify(seen[4]!.input)).toContain(bad); // редактору — только проблемная сцена
+    expect(JSON.stringify(seen[4]!.input)).not.toContain(MOCK_PACKAGE.scenes[1]!.component.slice(60, 120));
     await expect(mk().ingest(r1.resultTgz)).rejects.toThrow(/не от этой версии/); // архив старой версии
 
     const ex2 = path.join(root, 'ex2');
@@ -77,7 +79,7 @@ describe('CF-09.4: генерация на Railway и внешний ренде�
     expect(probe.streams.some((s) => s.codec_type === 'audio')).toBe(true);
     const i3 = await mk().ingest(r3.resultTgz);
     expect(i3.state.status).toBe('accepted');
-    expect(i3.state.spentRub).toBeCloseTo(12 + 0.3 + 8 + 0.3 + 0.3, 5);
+    expect(i3.state.spentRub).toBeCloseTo(0.2 + 12 + 0.1 + 0.3 + 8 + 0.3 + 0.3, 5);
     expect(i3.state.spentRub).toBeLessThan(90);
     rmSync(root, { recursive: true, force: true });
   }, 280_000);
@@ -87,15 +89,15 @@ describe('CF-09.4: генерация на Railway и внешний ренде�
     const dir = path.join(root, 'p34');
     mkdirSync(dir, { recursive: true });
     const calls: string[] = [];
-    const llm: Llm = { async generate(c) { calls.push(c.operation); return { text: JSON.stringify(MOCK_PACKAGE), costRub: 85 }; } };
+    const llm: Llm = { async generate(c) { calls.push(c.operation); return c.operation === 'cf09.plan' ? { text: JSON.stringify(mockPlanFor(MOCK_MATERIALS)), costRub: 0.1 } : { text: JSON.stringify(MOCK_PACKAGE), costRub: 89.9 }; } };
     const f = new RemoteFlow({ env, llm, dir, materials: MOCK_MATERIALS, materialsDir: dir });
     const g = await f.generate();
-    expect(g.state.spentRub).toBe(85);
-    // осталось 5 ₽ до резерва: платных вызовов больше быть не должно
+    expect(g.state.spentRub).toBeCloseTo(90, 5);
+    // до резерва 10 ₽ ничего не осталось: платных вызовов больше быть не должно
     writeFileSync(path.join(root, 'evil.sh'), 'x');
     execFileSync('tar', ['-czf', path.join(root, 'evil.tgz'), '-C', root, '--transform', 's#evil.sh#../evil.sh#', 'evil.sh']);
     await expect(f.ingest(path.join(root, 'evil.tgz'))).rejects.toThrow(/недопустимое имя/);
-    expect(calls).toEqual(['cf09.director']);
+    expect(calls).toEqual(['cf09.plan', 'cf09.director']); // проверка плана не отправлена: резерв 10 ₽ неприкосновенен
     rmSync(root, { recursive: true, force: true });
   }, 60_000);
 

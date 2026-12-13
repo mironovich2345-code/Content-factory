@@ -22,7 +22,7 @@ import { sandboxAvailable } from './sandbox.js';
 import { MaterialsSchema, type Materials } from './types.js';
 
 const run = promisify(execFile);
-const ID = /^p\d+(?:-luna)?$/;
+const ID = /^p\d+(?:-luna|-astra)?$/;
 
 export interface Cf09Deps {
   env: Env;
@@ -52,7 +52,7 @@ export class Cf09Desk {
   private dir(id: string): string { return path.join(this.base, id); }
   // сообщения и подписи уходят с parse_mode=HTML: любой текст экранируется (иначе «<каталог>» даёт HTTP 400)
   private say(text: string) { return this.d.messenger.send(this.d.ownerChatId, esc(text)); }
-  private model(id: string): string { return id.endsWith('-luna') ? 'Luna' : 'Astra'; }
+  private model(id: string): string { return id.endsWith('-astra') ? 'Astra' : 'Luna'; }
   private async sendPackage(id: string, file: string): Promise<void> {
     await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendDocument', field: 'document', file, caption: esc(`CF-09 ${id}: ${path.basename(file)}. Рендер: sh scripts/cf09-render.sh ${path.basename(file)} — результат (cf09-frames-….tgz) пришлите сюда.`) });
   }
@@ -134,10 +134,10 @@ export class Cf09Desk {
   // ------------------------------------------------------------------ CF-09.4: генерация на Railway, рендер снаружи
   private flow(id: string, m: Materials): RemoteFlow {
     const llm: Llm = this.d.llm ?? { generate: (c) => this.adapter(id, true, capRub(this.d.env)).generate({ instructions: c.instructions, input: c.input, images: c.images, jsonSchema: c.jsonSchema, maxOutputTokens: c.maxOutputTokens, operation: c.operation, task: c.task, allowPaid: true, videoId: `cf09-${id}` }) };
-    return new RemoteFlow({ env: this.d.env, llm, dir: this.dir(id), materials: m, materialsDir: this.dir(id), director: id.endsWith('-luna') ? 'native_aux' : 'native', log: this.d.log });
+    return new RemoteFlow({ env: this.d.env, llm, dir: this.dir(id), materials: m, materialsDir: this.dir(id), director: id.endsWith('-astra') ? 'native' : 'native_aux', log: this.d.log });
   }
 
-  private planFor(id: string, m: Materials) { return estimateFor(this.d.env, m, id.endsWith('-luna') ? 'B' : undefined); }
+  private planFor(id: string, m: Materials) { return estimateFor(this.d.env, m, id.endsWith('-astra') ? undefined : 'B'); }
 
   private keyBlockers(m: Materials, id = 'p0'): string | undefined {
     const env = this.d.env;
@@ -145,16 +145,16 @@ export class Cf09Desk {
     if (env.USD_RUB_RATE === undefined) return 'нет USD_RUB_RATE';
     if (env.QC_IMAGE_INPUT_TOKENS === undefined) return 'нет QC_IMAGE_INPUT_TOKENS';
     const plan = this.planFor(id, m);
-    if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) return (id.endsWith('-luna') ? 'Luna не укладывается в потолок или цена неизвестна.' : 'Astra не укладывается в потолок или цена неизвестна. Переход на Luna режиссёром — только по вашему решению (/cf09generate p34 luna).');
+    if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) return (id.endsWith('-astra') ? 'Astra не укладывается в потолок или цена неизвестна.' : 'Luna не укладывается в потолок или цена неизвестна.');
     return undefined;
   }
 
   /** /cf09generate p34 — смета и кнопка. Код GPT на Railway не исполняется. */
-  async generateRequest(base: string, luna = false): Promise<void> {
-    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09generate p34 [luna]'));
-    const id = luna ? `${base}-luna` : base;
+  async generateRequest(base: string, astra = false): Promise<void> {
+    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09generate p34 [astra] (по умолчанию Luna; Astra — только по явной команде)'));
+    const id = astra ? `${base}-astra` : `${base}-luna`;
     // сравнительный эксперимент: те же материалы (сценарий и озвучка из кеша), отдельный каталог и отдельный бюджет 100 ₽; Luna-режиссёр — только по этой явной команде
-    if (luna && !this.materials(id) && this.materials(base)) {
+    if (!this.materials(id) && this.materials(base)) {
       mkdirSync(this.dir(id), { recursive: true });
       cpSync(path.join(this.dir(base), 'audio'), path.join(this.dir(id), 'audio'), { recursive: true });
       copyFileSync(path.join(this.dir(base), 'materials.json'), path.join(this.dir(id), 'materials.json'));
@@ -172,9 +172,9 @@ export class Cf09Desk {
   }
 
   /** /cf09resend p34 [luna] — повторная отправка уже созданного пакета текущей версии. GPT не вызывается, состояние и расходы не меняются. */
-  async resend(base: string, luna = false): Promise<void> {
-    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09resend p34 [luna]'));
-    const id = luna ? `${base}-luna` : base;
+  async resend(base: string, astra = false): Promise<void> {
+    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09resend p34 [astra]'));
+    const id = astra ? `${base}-astra` : `${base}-luna`;
     const m = this.materials(id);
     const flow = m ? this.flow(id, m) : undefined;
     const st = flow?.load();
@@ -187,10 +187,20 @@ export class Cf09Desk {
     } catch (e) { await this.say(`⛔ ${id}: отправка не удалась: ${(e as Error).message.slice(0, 300)}`); }
   }
 
+  /** /cf09final p34 [astra] — экспериментальный итоговый рендер лучшей версии без QC (бесплатно, публикация запрещена). */
+  async final(base: string, astra = false): Promise<void> {
+    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09final p34 [astra]'));
+    const id = astra ? `${base}-astra` : `${base}-luna`;
+    const m = this.materials(id);
+    if (!m) return void (await this.say(`⛔ ${id}: эксперимент не начат.`));
+    if (this.running) return void (await this.say('⛔ Платный этап уже выполняется.'));
+    await this.step(id, (f) => f.requestFinal(), m);
+  }
+
   /** /cf09compare p34 — метрики Astra и Luna на одинаковых материалах. */
   async compare(base: string): Promise<void> {
     if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09compare p34'));
-    const parts = [base, `${base}-luna`].map((id) => { const m = this.materials(id); const st = m ? this.flow(id, m).load() : undefined; return st ? summarize(st) : `${id}: не запускался`; });
+    const parts = [`${base}-luna`, `${base}-astra`].map((id) => { const m = this.materials(id); const st = m ? this.flow(id, m).load() : undefined; return st ? summarize(st) : `${id}: не запускался`; });
     await this.say(parts.join('\n\n'));
   }
 
@@ -209,7 +219,7 @@ export class Cf09Desk {
 
   /** Архив кадров от внешнего исполнителя (документ cf09-frames-*.tgz) → QC → исправления. */
   async ingestDocument(doc: { file_id: string; file_name?: string; file_size?: number }): Promise<void> {
-    const mm = /^cf09-frames-(p\d+(?:-luna)?)-v\d+-(?:stills|final)\.tgz$/.exec(doc.file_name ?? '');
+    const mm = /^cf09-frames-(p\d+(?:-luna|-astra)?)-v\d+-(?:stills|final)\.tgz$/.exec(doc.file_name ?? '');
     if (!mm) return void (await this.say('⛔ Имя файла должно быть cf09-frames-p34-v1-stills.tgz (как выдал исполнитель).'));
     const id = mm[1]!;
     const m = this.materials(id);

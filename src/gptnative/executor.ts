@@ -28,7 +28,7 @@ export async function executePackage(pkgTgz: string, outDir: string, opts: { log
   rmSync(work, { recursive: true, force: true });
   const pkg = path.join(work, 'pkg');
   await safeUnpack(pkgTgz, pkg, SCENES_ALLOWED);
-  const man = JSON.parse(readFileSync(path.join(pkg, 'manifest.json'), 'utf8')) as { id: string; version: number; want: 'stills' | 'final'; frames: { name: string; frame: number; t: number; sceneId: string }[] };
+  const man = JSON.parse(readFileSync(path.join(pkg, 'manifest.json'), 'utf8')) as { experimental?: boolean; universe?: string; id: string; version: number; want: 'stills' | 'final'; frames: { name: string; frame: number; t: number; sceneId: string }[] };
   const m = MaterialsSchema.parse(JSON.parse(readFileSync(path.join(pkg, 'materials.json'), 'utf8')));
   const scenes = ScenePackageSchema.shape.scenes.parse(JSON.parse(readFileSync(path.join(pkg, 'scenes.json'), 'utf8')));
   const tag = `${man.id}-v${man.version}-${man.want}`;
@@ -58,7 +58,8 @@ export async function executePackage(pkgTgz: string, outDir: string, opts: { log
     const raw = path.join(work, 'silent.mp4');
     const r = await renderVideoFile(renderEnv, m, scenes, raw);
     if (!r.ok) return finishFail(`рендер видео не удался: ${r.error ?? '?'}`);
-    mp4 = path.join(outDir, `${man.id}-v${man.version}.mp4`);
+    mp4 = path.join(outDir, `${man.id}-v${man.version}${man.experimental ? '-EXPERIMENTAL' : ''}.mp4`);
+    if (man.experimental) writeFileSync(path.join(outDir, `${man.id}-v${man.version}-EXPERIMENTAL.txt`), 'ЭКСПЕРИМЕНТАЛЬНЫЙ ролик: QC не пройден. Только для ручной оценки. Автоматическая публикация запрещена.\n');
     const voices = m.lines.filter((l) => l.audio && existsSync(path.join(pkg, l.audio))).map((l) => ({ file: path.join(pkg, l.audio!), atSec: l.startSec }));
     if (voices.length) {
       const track = await buildVoiceTrack(voices, m.totalSec, path.join(work, 'voice'));
