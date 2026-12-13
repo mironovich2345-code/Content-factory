@@ -30,6 +30,13 @@ export interface RemoteState {
   history: HistoryItem[];
   status: 'awaiting_render' | 'accepted' | 'stopped';
   stoppedBecause?: string;
+  /** Метрики производства (CF-09.4): время и стоимость по этапам. */
+  startedAt?: string;
+  updatedAt?: string;
+  /** Запрос, начатый, но не завершённый (сбой/перезапуск): при загрузке засчитывается в расход по худшему случаю — оплату нельзя «потерять». */
+  inflight?: { op: string; worstRub: number; at: string };
+  /** Какая модель играет режиссёра: по умолчанию Astra; Luna — только по явной команде владельца (сравнительный эксперимент). */
+  director?: 'native' | 'native_aux';
 }
 
 export interface StepResult { message: string; packagePath?: string; state: RemoteState }
@@ -38,26 +45,46 @@ export const FRAMES_ALLOWED = /^(manifest\.json|error\.txt|frames\/?|frames\/[\w
 const MAX_JPG = 400_000;
 
 export class RemoteFlow {
-  constructor(private readonly o: { env: Env; llm: Llm; dir: string; materials: Materials; materialsDir: string; log?: (s: string) => void }) {}
+  constructor(private readonly o: { env: Env; llm: Llm; dir: string; materials: Materials; materialsDir: string; director?: 'native' | 'native_aux'; log?: (s: string) => void }) {}
+  private cur?: RemoteState;
 
   private get stateFile() { return path.join(this.o.dir, 'remote', 'state.json'); }
-  load(): RemoteState | undefined { return existsSync(this.stateFile) ? (JSON.parse(readFileSync(this.stateFile, 'utf8')) as RemoteState) : undefined; }
+  load(): RemoteState | undefined {
+    if (!existsSync(this.stateFile)) return undefined;
+    const s = JSON.parse(readFileSync(this.stateFile, 'utf8')) as RemoteState;
+    if (s.inflight) {
+      // процесс прервался во время платного запроса: фактическая стоимость неизвестна — засчитываем худший случай и больше не повторяем оплату
+      s.spentRub += s.inflight.worstRub;
+      s.calls.push({ op: `${s.inflight.op} (прерван; засчитан худший случай)`, rub: s.inflight.worstRub });
+      delete s.inflight;
+      if (!s.scenes.length) { s.status = 'stopped'; s.stoppedBecause = 'генерация прервана во время запроса; повторная оплата запрещена (худший случай засчитан в расход)'; }
+      this.save(s);
+    }
+    return s;
+  }
   private save(s: RemoteState) { mkdirSync(path.dirname(this.stateFile), { recursive: true }); writeFileSync(this.stateFile, JSON.stringify(s, null, 2)); }
 
-  private budget(s?: RemoteState): ExperimentBudget { return new ExperimentBudget(capRub(this.o.env), CF09_RESERVE_RUB, s?.spentRub ?? 0, s?.calls ?? []); }
+  private budget(s?: RemoteState): ExperimentBudget {
+    this.cur = s; return new ExperimentBudget(capRub(this.o.env), CF09_RESERVE_RUB, s?.spentRub ?? 0, s?.calls ?? []); }
 
   private async call(b: ExperimentBudget, c: LlmCall, worstChars: number, imageTokens: number, reserveAfter: number): Promise<LlmResult | string> {
     const model = modelFor(this.o.env, c.task);
     const worst = worstCaseRub(this.o.env, model, worstChars, c.maxOutputTokens, imageTokens);
     if (!b.canAfford(worst, reserveAfter)) return `бюджет: «${c.operation}» (${model}) в худшем случае ${Number.isFinite(worst) ? worst.toFixed(2) + ' ₽' : 'цена неизвестна'}, потрачено ${b.spent.toFixed(2)} ₽ из ${b.cap} ₽ (резерв ${b.reserve} ₽ не трогаем)`;
+    // до отправки: фиксируем намерение на диске (spent + inflight) — при падении процесса расход не потеряется
+    if (this.cur) { this.cur.inflight = { op: c.operation, worstRub: worst, at: new Date().toISOString() }; this.cur.spentRub = b.spent; this.cur.calls = b.log; this.save(this.cur); }
+    const t0 = Date.now();
     try {
       const r = await this.o.llm.generate(c);
-      b.add(c.operation, r.costRub, { model, inTok: r.inputTokens, outTok: r.outputTokens, reasoningTok: r.reasoningTokens });
+      b.add(c.operation, r.costRub, { model, inTok: r.inputTokens, outTok: r.outputTokens, reasoningTok: r.reasoningTokens, ms: Date.now() - t0 });
       return r;
     } catch (e) {
       const cost = (e as { costRub?: number }).costRub;
-      if (typeof cost === 'number') b.add(`${c.operation} (ошибка)`, cost, { model });
+      // стоимость неудачного запроса неизвестна → засчитываем известную, иначе худший случай (нельзя «получить» бесплатный повтор)
+      b.add(`${c.operation} (ошибка)`, typeof cost === 'number' ? cost : worst, { model, ms: Date.now() - t0 });
       return `запрос «${c.operation}» не удался: ${(e as Error).message.slice(0, 200)}`;
+    } finally {
+      if (this.cur) { delete this.cur.inflight; this.cur.spentRub = b.spent; this.cur.calls = b.log; this.save(this.cur); }
     }
   }
 
@@ -67,7 +94,7 @@ export class RemoteFlow {
   }
 
   private async finish(s: RemoteState, b: ExperimentBudget, message: string, pkg = false): Promise<StepResult> {
-    s.spentRub = b.spent; s.calls = b.log;
+    s.spentRub = b.spent; s.calls = b.log; s.updatedAt = new Date().toISOString();
     this.save(s);
     return { message, state: s, ...(pkg ? { packagePath: await this.buildPackage(s) } : {}) };
   }
@@ -80,12 +107,13 @@ export class RemoteFlow {
   async generate(): Promise<StepResult> {
     const { env, materials: m } = this.o;
     if (this.load()) throw new Error('эксперимент уже начат (state.json есть); бюджет не сбрасывается');
-    const plan = estimateFor(env, m);
+    const plan = estimateFor(env, m, this.o.director === 'native_aux' ? 'B' : undefined);
     if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) throw new Error('смета не укладывается в потолок или цена неизвестна');
     const b = this.budget();
-    const s: RemoteState = { id: path.basename(this.o.dir), version: 0, want: 'stills', scenes: [], frames: [], iterations: 0, spentRub: 0, calls: [], history: [], status: 'awaiting_render' };
+    const s: RemoteState = { director: this.o.director ?? 'native', startedAt: new Date().toISOString(), id: path.basename(this.o.dir), version: 0, want: 'stills', scenes: [], frames: [], iterations: 0, spentRub: 0, calls: [], history: [], status: 'awaiting_render' };
     const input = directorInput(m);
-    const r = await this.call(b, { task: 'native', instructions: DIRECTOR_INSTRUCTIONS, input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.directorOutCap, operation: 'cf09.director' }, DIRECTOR_INSTRUCTIONS.length + input.length + 6000, 0, this.criticReserve());
+    this.cur = s;
+    const r = await this.call(b, { task: this.o.director ?? 'native', instructions: DIRECTOR_INSTRUCTIONS, input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.directorOutCap, operation: 'cf09.director' }, DIRECTOR_INSTRUCTIONS.length + input.length + 6000, 0, this.criticReserve());
     if (typeof r === 'string') return this.stop(s, b, r);
     let scenes: SceneDef[];
     try { scenes = normalizeScenes(m, ScenePackageSchema.parse(JSON.parse(r.text)).scenes).scenes; } catch (e) { return this.stop(s, b, `ответ режиссёра не разобран (оплачено ${r.costRub.toFixed(2)} ₽): ${(e as Error).message.slice(0, 150)}`); }
@@ -112,9 +140,9 @@ export class RemoteFlow {
     const { env, materials: m } = this.o;
     const problem = s.scenes.filter((x) => ids.includes(x.id));
     if (!problem.length) return 'нет сцен для исправления';
-    const plan = estimateFor(env, m);
+    const plan = estimateFor(env, m, s.director === 'native_aux' ? 'B' : undefined);
     const input = editorInput(m, problem, defects, extra);
-    const r = await this.call(b, { task: 'native', instructions: EDITOR_INSTRUCTIONS, input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.editorOutCap, operation: `cf09.fix${s.iterations + 1}` }, EDITOR_INSTRUCTIONS.length + input.length, 0, this.criticReserve());
+    const r = await this.call(b, { task: s.director ?? 'native', instructions: EDITOR_INSTRUCTIONS, input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.editorOutCap, operation: `cf09.fix${s.iterations + 1}` }, EDITOR_INSTRUCTIONS.length + input.length, 0, this.criticReserve());
     if (typeof r === 'string') return r;
     s.iterations++;
     try {
@@ -190,4 +218,18 @@ export class RemoteFlow {
     await packTgz(stage, out, entries);
     return out;
   }
+}
+
+/** Метрики производства: стоимость каждого этапа, время, число исправлений, оценка. Стоимость инфраструктуры здесь НЕ измеряется — только API. */
+export function summarize(s: RemoteState): string {
+  const rows = s.calls.map((c) => `  ${c.op}${c.model ? ` [${c.model}]` : ''}: ${c.rub.toFixed(2)} ₽${c.ms ? `, ${(c.ms / 1000).toFixed(0)} с` : ''}`);
+  const wall = s.startedAt && s.updatedAt ? Math.round((Date.parse(s.updatedAt) - Date.parse(s.startedAt)) / 60000) : undefined;
+  const last = [...s.history].reverse().find((h) => h.score !== undefined);
+  return [
+    `Метрики ${s.id}: статус ${s.status}, режиссёр ${s.director === 'native_aux' ? 'Luna (сравнительный эксперимент)' : 'Astra'}`,
+    ...rows,
+    `Итого API: ${s.spentRub.toFixed(2)} ₽ из 100 ₽ (цель после оптимизации 20–30 ₽); исправлений: ${s.iterations}; версий: ${s.version}`,
+    `Оценка QC: ${last ? `${last.score} (v${last.v}, ${last.want})` : 'нет'}; время от старта до последнего шага: ${wall !== undefined ? `${wall} мин (включая ожидание рендера у владельца)` : 'н/д'}`,
+    'Инфраструктура (Railway, исполнитель): не измеряется — добавьте вручную к итогу.',
+  ].join('\n');
 }

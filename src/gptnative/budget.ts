@@ -10,7 +10,7 @@ export const capRub = (env: Env): number => Math.min(CF09_HARD_CAP_RUB, env.CF09
 
 export class ExperimentBudget {
   spent = 0;
-  readonly log: { op: string; rub: number; model?: string; inTok?: number; outTok?: number; reasoningTok?: number }[] = [];
+  readonly log: { op: string; rub: number; model?: string; inTok?: number; outTok?: number; reasoningTok?: number; ms?: number }[] = [];
   /** reserve — неприкосновенный резерв (CF-09.4): плановые запросы не должны залезать в последние `reserve` ₽ потолка. */
   constructor(readonly cap: number, readonly reserve = 0, spent0 = 0, log0: ExperimentBudget['log'] = []) { this.spent = spent0; this.log.push(...log0); }
   remaining(): number { return Math.max(0, this.cap - this.spent); }

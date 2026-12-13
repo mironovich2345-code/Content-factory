@@ -5,7 +5,7 @@ import { SCENE_PACKAGE_JSON_SCHEMA, type Materials } from './types.js';
 import { safeZoneBrief } from '../video/engine/safeZones.js';
 
 /** Смета эксперимента по реальным материалам — общая для CLI и Telegram-команд. Платных запросов не делает. */
-export function estimateFor(env: Env, materials: Materials): CostPlan {
+export function estimateFor(env: Env, materials: Materials, forceConfig?: 'A' | 'B'): CostPlan {
   const transcript = materials.lines.map((l) => l.text).join(' ');
   return planCosts(env, {
     reserveRub: CF09_RESERVE_RUB, criticCalls: 5,
@@ -13,7 +13,7 @@ export function estimateFor(env: Env, materials: Materials): CostPlan {
     editorInTokens: Math.ceil(EDITOR_INSTRUCTIONS.length / 2) + 4000,
     criticInTokens: Math.ceil((CRITIC_INSTRUCTIONS.length + criticInput(materials, [], transcript, safeZoneBrief()).length) / 2) + 400,
     imagesPerCritic: 14, imageTokens: env.QC_IMAGE_INPUT_TOKENS ?? 300, nScenes: Math.max(6, Math.round(materials.totalSec / 5)),
-  });
+  }, forceConfig);
 }
 
 export const planLines = (plan: CostPlan): string[] => [

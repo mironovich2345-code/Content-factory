@@ -1,3 +1,4 @@
+import { copyFileSync, cpSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -14,14 +15,14 @@ import { Ledger } from '../core/ledger.js';
 import { CF09_RESERVE_RUB, ExperimentBudget, capRub } from './budget.js';
 import { estimateFor, planLines } from './estimate.js';
 import { exportMaterials } from './export.js';
-import { RemoteFlow } from './remote.js';
+import { RemoteFlow, summarize } from './remote.js';
 import { runExperiment, type Llm, type RenderPort } from './pipeline.js';
 import { renderStills, renderVideoFile } from './render.js';
 import { sandboxAvailable } from './sandbox.js';
 import { MaterialsSchema, type Materials } from './types.js';
 
 const run = promisify(execFile);
-const ID = /^p\d+$/;
+const ID = /^p\d+(?:-luna)?$/;
 
 export interface Cf09Deps {
   env: Env;
@@ -128,39 +129,56 @@ export class Cf09Desk {
   // ------------------------------------------------------------------ CF-09.4: генерация на Railway, рендер снаружи
   private flow(id: string, m: Materials): RemoteFlow {
     const llm: Llm = this.d.llm ?? { generate: (c) => this.adapter(id, true, capRub(this.d.env)).generate({ instructions: c.instructions, input: c.input, images: c.images, jsonSchema: c.jsonSchema, maxOutputTokens: c.maxOutputTokens, operation: c.operation, task: c.task, allowPaid: true, videoId: `cf09-${id}` }) };
-    return new RemoteFlow({ env: this.d.env, llm, dir: this.dir(id), materials: m, materialsDir: this.dir(id), log: this.d.log });
+    return new RemoteFlow({ env: this.d.env, llm, dir: this.dir(id), materials: m, materialsDir: this.dir(id), director: id.endsWith('-luna') ? 'native_aux' : 'native', log: this.d.log });
   }
 
-  private keyBlockers(m: Materials): string | undefined {
+  private planFor(id: string, m: Materials) { return estimateFor(this.d.env, m, id.endsWith('-luna') ? 'B' : undefined); }
+
+  private keyBlockers(m: Materials, id = 'p0'): string | undefined {
     const env = this.d.env;
     if (!env.OPENAI_API_KEY) return 'нет OPENAI_API_KEY';
     if (env.USD_RUB_RATE === undefined) return 'нет USD_RUB_RATE';
     if (env.QC_IMAGE_INPUT_TOKENS === undefined) return 'нет QC_IMAGE_INPUT_TOKENS';
-    const plan = estimateFor(env, m);
+    const plan = this.planFor(id, m);
     if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) return 'Astra не укладывается в потолок или цена неизвестна. Переход на Luna режиссёром — только по вашему решению.';
     return undefined;
   }
 
   /** /cf09generate p34 — смета и кнопка. Код GPT на Railway не исполняется. */
-  async generateRequest(id: string): Promise<void> {
-    if (!ID.test(id)) return void (await this.say('Формат: /cf09generate p34'));
+  async generateRequest(base: string, luna = false): Promise<void> {
+    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09generate p34 [luna]'));
+    const id = luna ? `${base}-luna` : base;
+    // сравнительный эксперимент: те же материалы (сценарий и озвучка из кеша), отдельный каталог и отдельный бюджет 100 ₽; Luna-режиссёр — только по этой явной команде
+    if (luna && !this.materials(id) && this.materials(base)) {
+      mkdirSync(this.dir(id), { recursive: true });
+      cpSync(path.join(this.dir(base), 'audio'), path.join(this.dir(id), 'audio'), { recursive: true });
+      copyFileSync(path.join(this.dir(base), 'materials.json'), path.join(this.dir(id), 'materials.json'));
+    }
     const m = this.materials(id);
     if (!m) return void (await this.say(`⛔ Сначала /cf09prepare ${id}.`));
     if (this.running) return void (await this.say('⛔ Платный этап уже выполняется.'));
     const st = this.flow(id, m).load();
     if (st) return void (await this.say(`⛔ Эксперимент ${id} уже начат (v${st.version}, ${st.status}, потрачено ${st.spentRub.toFixed(2)} ₽). Бюджет общий и не сбрасывается. Дальше — пришлите архив кадров cf09-frames-….tgz.`));
-    const block = this.keyBlockers(m);
+    const block = this.keyBlockers(m, id);
     if (block) return void (await this.say(`⛔ Генерация не начата: ${block}`));
-    const plan = estimateFor(this.d.env, m);
+    const plan = this.planFor(id, m);
     await this.d.messenger.send(this.d.ownerChatId, [`💳 Смета ${id} (генерация на Railway, рендер снаружи)`, ...planLines(plan), `Единый бюджет на ВСЕ этапы: потолок ${capRub(this.d.env)} ₽, неприкосновенный резерв ${CF09_RESERVE_RUB} ₽ (планируется ≤ ${capRub(this.d.env) - CF09_RESERVE_RUB} ₽). Расходы суммируются между генерацией, проверками и исправлениями.`].join('\n'),
       { inline_keyboard: [[{ text: `✅ Подтверждаю, вызвать Astra`, callback_data: `c9|gen|${id}|${Math.ceil(plan.worstTotalRub * 100)}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
+  }
+
+  /** /cf09compare p34 — метрики Astra и Luna на одинаковых материалах. */
+  async compare(base: string): Promise<void> {
+    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09compare p34'));
+    const parts = [base, `${base}-luna`].map((id) => { const m = this.materials(id); const st = m ? this.flow(id, m).load() : undefined; return st ? summarize(st) : `${id}: не запускался`; });
+    await this.say(parts.join('\n\n'));
   }
 
   private async step(id: string, work: (f: RemoteFlow) => Promise<{ message: string; packagePath?: string }>, m: Materials): Promise<void> {
     this.running = true;
     try {
       const r = await work(this.flow(id, m));
-      await this.say(r.message);
+      const st = this.flow(id, m).load();
+      await this.say(st && st.status !== 'awaiting_render' ? `${r.message}\n\n${summarize(st)}` : r.message);
       if (r.packagePath) {
         await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendDocument', field: 'document', file: r.packagePath, caption: `CF-09 ${id}: пакет для внешнего рендера. Запуск: node dist/gptnative/executor.js ${path.basename(r.packagePath)} <каталог>; результат пришлите сюда файлом cf09-frames-….tgz` });
       }
@@ -170,13 +188,13 @@ export class Cf09Desk {
 
   /** Архив кадров от внешнего исполнителя (документ cf09-frames-*.tgz) → QC → исправления. */
   async ingestDocument(doc: { file_id: string; file_name?: string; file_size?: number }): Promise<void> {
-    const mm = /^cf09-frames-(p\d+)-v\d+-(?:stills|final)\.tgz$/.exec(doc.file_name ?? '');
+    const mm = /^cf09-frames-(p\d+(?:-luna)?)-v\d+-(?:stills|final)\.tgz$/.exec(doc.file_name ?? '');
     if (!mm) return void (await this.say('⛔ Имя файла должно быть cf09-frames-p34-v1-stills.tgz (как выдал исполнитель).'));
     const id = mm[1]!;
     const m = this.materials(id);
     if (!m) return void (await this.say(`⛔ Материалы ${id} не подготовлены.`));
     if (this.running) return void (await this.say('⛔ Платный этап уже выполняется.'));
-    const block = this.keyBlockers(m);
+    const block = this.keyBlockers(m, id);
     if (block) return void (await this.say(`⛔ ${block}`));
     const tr = this.d.messenger.transport;
     if (!tr.download) return void (await this.say('⛔ Приём файлов недоступен.'));
@@ -208,9 +226,9 @@ export class Cf09Desk {
       if (q.message) await this.d.messenger.clearButtons(q.message.chat.id, q.message.message_id);
       const mg = this.materials(id);
       if (!mg || !ID.test(id)) return void (await this.d.messenger.answerCallback(q.id, 'Материалы не найдены'));
-      const block = this.keyBlockers(mg);
+      const block = this.keyBlockers(mg, id);
       if (block) { await this.d.messenger.answerCallback(q.id, 'Заблокировано'); return void (await this.say(`⛔ ${block}`)); }
-      if (String(Math.ceil(estimateFor(this.d.env, mg).worstTotalRub * 100)) !== token) { await this.d.messenger.answerCallback(q.id, 'Смета изменилась'); return void (await this.say('⛔ Смета изменилась — повторите /cf09generate.')); }
+      if (String(Math.ceil(this.planFor(id, mg).worstTotalRub * 100)) !== token) { await this.d.messenger.answerCallback(q.id, 'Смета изменилась'); return void (await this.say('⛔ Смета изменилась — повторите /cf09generate.')); }
       if (this.running) return void (await this.d.messenger.answerCallback(q.id, 'Уже выполняется'));
       await this.d.messenger.answerCallback(q.id, 'Запускаю');
       await this.say(`▶️ ${id}: Astra создаёт сцены (код не исполняется на Railway).`);

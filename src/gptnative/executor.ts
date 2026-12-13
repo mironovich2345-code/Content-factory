@@ -78,5 +78,5 @@ if (process.argv[1] && /executor\.(js|ts)$/.test(process.argv[1])) {
   const [pkg, out] = process.argv.slice(2);
   if (!pkg || !out) { console.error('Использование: executor <cf09-scenes-….tgz> <каталог вывода>'); process.exit(2); }
   mkdirSync(path.resolve(out), { recursive: true });
-  executePackage(path.resolve(pkg), path.resolve(out), { log: console.log }).then((r) => { console.log(r.ok ? `ГОТОВО: отправьте владельцу боту файл ${r.resultTgz}` : `ОШИБКА РЕНДЕРА (архив с описанием ошибки тоже можно отправить боту): ${r.resultTgz}\n${r.error}`); process.exit(r.ok ? 0 : 1); }).catch((e) => { console.error((e as Error).message); process.exit(3); });
+  executePackage(path.resolve(pkg), path.resolve(out), { log: console.log }).then((r) => { console.log(r.ok ? `ГОТОВО: архив кадров ${path.basename(r.resultTgz)} (отправьте его боту)` : `ОШИБКА РЕНДЕРА (архив с описанием ошибки тоже можно отправить боту): ${r.resultTgz}\n${r.error}`); process.exit(r.ok ? 0 : 1); }).catch((e) => { console.error((e as Error).message); process.exit(3); });
 }
