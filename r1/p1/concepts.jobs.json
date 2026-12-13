@@ -1,0 +1,32 @@
+{
+ "out": "r1/p1/concepts",
+ "jobs": [
+  {
+   "id": "concept-a-red-panda",
+   "stage": "stage1",
+   "model": "gpt-image-2.6-flare",
+   "prompt": "Original character design sheet for a modern 2D animated explainer series (vertical short videos). Professional flat vector cartoon illustration: clean bold dark-brown outlines of consistent width, a thin white sticker-style outer rim, flat colors with one soft cel-shade tone, warm harmonious palette, appealing chunky proportions (head about 1/3 of body height), large expressive eyes with highlights, readable silhouette, tasteful level of detail. Not emoji, not 3D, not voxel, not geometric clip-art. Original design, not resembling any existing franchise character. Layout on a plain light warm-grey background, no text, no logos: LEFT — full body front view standing in a relaxed A-pose, arms held slightly away from the torso with a clear gap, legs slightly apart, both hands open, facing the viewer; CENTER — the same character full body in three-quarter view mid-gesture, explaining something with one hand raised; RIGHT — three head close-ups of the same character: happy, surprised, thinking. Identical design, colors and outfit in every view. CHARACTER: A red panda presenter: russet fur with cream face markings and a ringed bushy tail, mustard-yellow oversized hoodie with a small round enamel pin, dark teal joggers, white sneakers with orange laces, over-ear headphones resting around the neck. Personality: curious, upbeat, quick-witted teacher.",
+   "size": "1536x1024",
+   "quality": "high",
+   "background": "opaque"
+  },
+  {
+   "id": "concept-b-raccoon",
+   "stage": "stage1",
+   "model": "gpt-image-2.6-flare",
+   "prompt": "Original character design sheet for a modern 2D animated explainer series (vertical short videos). Professional flat vector cartoon illustration: clean bold dark-brown outlines of consistent width, a thin white sticker-style outer rim, flat colors with one soft cel-shade tone, warm harmonious palette, appealing chunky proportions (head about 1/3 of body height), large expressive eyes with highlights, readable silhouette, tasteful level of detail. Not emoji, not 3D, not voxel, not geometric clip-art. Original design, not resembling any existing franchise character. Layout on a plain light warm-grey background, no text, no logos: LEFT — full body front view standing in a relaxed A-pose, arms held slightly away from the torso with a clear gap, legs slightly apart, both hands open, facing the viewer; CENTER — the same character full body in three-quarter view mid-gesture, explaining something with one hand raised; RIGHT — three head close-ups of the same character: happy, surprised, thinking. Identical design, colors and outfit in every view. CHARACTER: A raccoon inventor: grey fur with a dark eye mask and striped tail, brass workshop goggles pushed up on the forehead, rolled-up denim work shirt, rust-orange apron with tool pockets and a pencil behind the ear, brown boots. Personality: clever, slightly chaotic tinkerer who builds things to explain ideas.",
+   "size": "1536x1024",
+   "quality": "high",
+   "background": "opaque"
+  },
+  {
+   "id": "concept-c-otter",
+   "stage": "stage1",
+   "model": "gpt-image-2.6-flare",
+   "prompt": "Original character design sheet for a modern 2D animated explainer series (vertical short videos). Professional flat vector cartoon illustration: clean bold dark-brown outlines of consistent width, a thin white sticker-style outer rim, flat colors with one soft cel-shade tone, warm harmonious palette, appealing chunky proportions (head about 1/3 of body height), large expressive eyes with highlights, readable silhouette, tasteful level of detail. Not emoji, not 3D, not voxel, not geometric clip-art. Original design, not resembling any existing franchise character. Layout on a plain light warm-grey background, no text, no logos: LEFT — full body front view standing in a relaxed A-pose, arms held slightly away from the torso with a clear gap, legs slightly apart, both hands open, facing the viewer; CENTER — the same character full body in three-quarter view mid-gesture, explaining something with one hand raised; RIGHT — three head close-ups of the same character: happy, surprised, thinking. Identical design, colors and outfit in every view. CHARACTER: An otter storyteller: glossy chocolate-brown fur with a lighter muzzle, small round ears, wearing a cosy cream knitted turtleneck sweater, a burgundy corduroy jacket, a crossbody satchel with a notebook peeking out, dark green trousers. Personality: calm, warm, witty narrator.",
+   "size": "1536x1024",
+   "quality": "high",
+   "background": "opaque"
+  }
+ ]
+}
