@@ -146,7 +146,7 @@ motion{stride, bounce, tailSway, armSwing}                    // манера д
 ## 8. SHA и проверки
 
 - CF-09.8.2: `9aecdba` (`experiment/cf09-gpt-native`) — см. раздел 1.
-- R1: коммит в `experiment/r1-character-engine` от базы `1d15fad`.
+- R1: `84d5f4d` в `experiment/r1-character-engine` от базы `1d15fad`.
 - `tsc -p r1/tsconfig.json` и `eslint r1 tests/r1-engine.test.ts` чистые; `vitest tests/r1-engine.test.ts` 10/10.
 - Видео: 6 роликов, 3 791 кадр суммарно, ошибок рендера 0. Звук на всю длину видео проверен через ffprobe.
 - Полная регрессия (`npm run verify`) не запускалась (по условию).
