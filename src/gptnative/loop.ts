@@ -52,7 +52,7 @@ export async function afterStep(d: LoopDeps, id: string, flow: RemoteFlow, r: St
 export class AttemptQuota {
   constructor(private readonly dir: string, private readonly client: string, private readonly now: () => Date = () => new Date()) {}
   private get file() { return path.join(this.dir, `${this.client}-${this.now().toISOString().slice(0, 7)}.json`); }
-  private read(): { attempts: number; ids: string[]; gptRub: number; otherRub: number; ready: number } {
+  private read(): { attempts: number; ids: string[]; gptRub: number; otherRub: number; ready: number; rec?: Record<string, { g: number; o: number; r: boolean }> } {
     return existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : { attempts: 0, ids: [], gptRub: 0, otherRub: 0, ready: 0 };
   }
   private save(x: ReturnType<AttemptQuota['read']>) { mkdirSync(this.dir, { recursive: true }); writeFileSync(this.file, JSON.stringify(x)); }
@@ -62,13 +62,18 @@ export class AttemptQuota {
     return u.attempts >= MAX_ATTEMPTS_PER_MONTH ? { ok: false, reason: `исчерпан лимит ${MAX_ATTEMPTS_PER_MONTH} попыток в месяц (готовых роликов ${u.ready})` } : { ok: true };
   }
   recordStart(id: string): void { const u = this.read(); if (!u.ids.includes(id)) { u.ids.push(id); u.attempts++; this.save(u); } }
-  /** Фиксирует итог попытки один раз (повтор той же попытки не удваивает расход). */
+  /** Фиксирует итог попытки; повторный вызов (например, после /cf09resume) добавляет только прирост расходов, попытку второй раз не считает. */
   recordSpent(id: string, gptRub: number, otherRub: number, ready: boolean): void {
     const u = this.read();
     const key = `done:${id}`;
-    if (u.ids.includes(key)) return;
+    const rec = (u.rec ??= {});
+    const prev = rec[id];
+    if (u.ids.includes(key) && !prev) return; // запись прежнего формата без разбивки — не дублируем
     if (!u.ids.includes(id)) { u.ids.push(id); u.attempts++; }
-    u.ids.push(key); u.gptRub += gptRub; u.otherRub += otherRub; if (ready) u.ready++;
+    if (!u.ids.includes(key)) u.ids.push(key);
+    u.gptRub += gptRub - (prev?.g ?? 0); u.otherRub += otherRub - (prev?.o ?? 0);
+    if (ready && !prev?.r) u.ready++;
+    rec[id] = { g: gptRub, o: otherRub, r: ready || !!prev?.r };
     this.save(u);
   }
 }

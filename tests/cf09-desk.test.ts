@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SpeechKitAdapter } from '../src/adapters/speechkit/speechkit.js';
@@ -155,5 +155,35 @@ describe('CF-09.3: команды владельца в Telegram', () => {
     expect(s.tg.calls.filter((x) => x.method === 'sendDocument')).toHaveLength(docs + 1);
     expect(texts(s.tg).at(-1)).toMatch(/отправлен повторно.*0\.66 ₽/);
     for (const c of s.tg.calls.filter((x) => x.method === 'sendDocument')) expect(String(c.params.caption)).not.toMatch(/<[^&]/);
+  });
+
+  it('CF-09.8: /cf09resume — только после кнопки; прежний расход и тариф сохраняются, новой попыткой не считается; несвязанный эксперимент не продолжается', async () => {
+    const s = await setup(FULL, true, 'не json');
+    await s.app.handleUpdate(s.u.text('/cf09resume p34'));
+    expect(texts(s.tg).at(-1)).toMatch(/эксперимент не начат/);
+    await s.app.handleUpdate(s.u.text('/cf09prepare p34'));
+    await s.app.handleUpdate(s.u.text('/cf09generate p34'));
+    const m = [...s.tg.calls].reverse().find((c) => (c.params.reply_markup as { inline_keyboard?: unknown[] } | undefined)?.inline_keyboard);
+    const kb = (m!.params.reply_markup as { inline_keyboard: { text: string; callback_data: string }[][] }).inline_keyboard[0]![0]!;
+    await s.app.handleUpdate(s.u.click(kb.callback_data, m!.messageId!));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(s.llmCalls).toEqual(['cf09.plan', 'cf09.director', 'cf09.repair1', 'cf09.repair2']);
+    const stFile = path.join(s.dataDir, 'cf09', 'p34-luna', 'remote', 'state.json');
+    const st0 = JSON.parse(readFileSync(stFile, 'utf8')) as { spentRub: number; status: string; tier: string };
+    expect(st0.status).toBe('stopped');
+    const before = s.llmCalls.length;
+    await s.app.handleUpdate(s.u.text('/cf09resume p34'));
+    expect(s.llmCalls).toHaveLength(before); // без подтверждения GPT не вызывается
+    const q = [...s.tg.calls].reverse().find((c) => (c.params.reply_markup as { inline_keyboard?: unknown[] } | undefined)?.inline_keyboard);
+    const rk = (q!.params.reply_markup as { inline_keyboard: { text: string; callback_data: string }[][] }).inline_keyboard[0]![0]!;
+    expect(rk.callback_data).toMatch(/^c9\|res\|p34-luna\|/);
+    expect(texts(s.tg).at(-1)).toMatch(/НЕ сбрасывается/);
+    await s.app.handleUpdate(s.u.click(rk.callback_data, q!.messageId!));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(s.llmCalls.slice(before)).toEqual(['cf09.resume1.repair1', 'cf09.resume1.repair2']);
+    const st1 = JSON.parse(readFileSync(stFile, 'utf8')) as { spentRub: number; tier: string };
+    expect(st1.spentRub).toBeGreaterThan(st0.spentRub); expect(st1.tier).toBe(st0.tier);
+    const quota = JSON.parse(readFileSync(path.join(s.dataDir, 'cf09', 'quota', `owner-${new Date().toISOString().slice(0, 7)}.json`), 'utf8')) as { attempts: number };
+    expect(quota.attempts).toBe(1);
   });
 });

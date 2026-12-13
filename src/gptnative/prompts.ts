@@ -4,7 +4,7 @@ import { PROP_TYPES, PROP_LABEL_RU } from '../video/props/Props.js';
 import { LOCATIONS, LOCATION_LABEL_RU } from '../video/locations/Locations.js';
 import { CHARACTER_IDS } from '../video/characters/specs.js';
 import { safeZoneBrief } from '../video/engine/safeZones.js';
-import type { Critique, Materials, Plan, PlanCheck, SceneDef } from './types.js';
+import { SCENE_COMPONENT_MAX, SCENE_COMPONENT_MIN, SCENE_COUNT_MAX, type Critique, type Materials, type Plan, type PlanCheck, type SceneDef } from './types.js';
 import type { Universe } from './universe.js';
 
 /** Параметры первой демонстрационной вселенной (Геннадий) — используются по умолчанию. */
@@ -58,6 +58,7 @@ export const directorInstructions = (u: UniverseParts): string => `Ты — ре
 ${safeZoneBrief()}
    Весь важный текст и лицо главного героя — внутри безопасной зоны. Текст в карточках — не мельче 44 px, строки внутри карточек не выходят за рамки.
 7. Код компактный (до ~2500 символов на сцену), без комментариев, чистый и исполнимый: ошибка в одной сцене ломает рендер.
+7а. Поле component каждой сцены — ПОЛНЫЙ код TSX (один \`export default function Scene()\`), от ${SCENE_COMPONENT_MIN} до ${SCENE_COMPONENT_MAX} символов: пустой, короткий («заглушка») или обрезанный компонент недопустим. id сцены — латиницей, строчная первая буква, до 31 символа; сцен от 1 до ${SCENE_COUNT_MAX}; ответ — один валидный JSON без пояснений вне него.
 8. assets — список используемых ресурсов набора (персонажи, prop-типы, location-id); actions — 2–6 ключевых действий с временем t (с, от начала сцены).
 
 Если дан режиссёрский план, строй сцены СТРОГО по нему: каждая реплика раскрывается указанным действием, объектами и наглядным примером, в указанных таймингах.

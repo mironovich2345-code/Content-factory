@@ -8,10 +8,11 @@ import { ExperimentBudget, MAX_FIX_ITERATIONS, TIERS, capRub, reserveFor, worstC
 import { planProblems } from './planlint.js';
 import { estimateFor } from './estimate.js';
 import { packTgz, safeUnpack } from './pack.js';
+import { MAX_REPAIRS, describeInspection, inspectScenes, isComplete, repairInput, type Inspection } from './repair.js';
 import { framesFor, normalizeScenes, type Llm, type LlmCall, type LlmResult } from './pipeline.js';
 import { criticInput, criticInstructions, directorInput, directorInstructions, editorInput, editorInstructions, planCheckInput, planCheckInstructions, plannerInput, plannerInstructions } from './prompts.js';
 import { universeOf } from './universe.js';
-import { CRITIQUE_JSON_SCHEMA, CritiqueSchema, PLAN_CHECK_JSON_SCHEMA, PLAN_JSON_SCHEMA, PlanCheckSchema, PlanSchema, SCENE_PACKAGE_JSON_SCHEMA, ScenePackageSchema, type Critique, type Materials, type Plan, type SceneDef } from './types.js';
+import { CRITIQUE_JSON_SCHEMA, CritiqueSchema, PLAN_CHECK_JSON_SCHEMA, PLAN_JSON_SCHEMA, PlanCheckSchema, PlanSchema, SCENE_COMPONENT_MAX, SCENE_COMPONENT_MIN, SCENE_PACKAGE_JSON_SCHEMA, type Critique, type Materials, type Plan, type SceneDef } from './types.js';
 import { validateComponent } from './validate.js';
 
 /**
@@ -65,11 +66,26 @@ export interface RemoteState {
   /** Ключ последнего полностью обработанного результата исполнителя (дедупликация). */
   lastIngest?: string;
   delivered?: boolean;
+  /** CF-09.8: принятые сцены неполного ответа режиссёра и найденные ошибки; сохраняются на случай остановки/перезапуска. */
+  draft?: { valid: SceneDef[]; problems: string };
+  /** Сколько исправляющих запросов уже потрачено на текущий некорректный ответ (максимум 2; при /cf09resume счётчик начинается заново). */
+  repairs?: number;
+  /** Остановка из-за некорректного ответа GPT: владелец может продолжить командой /cf09resume (бюджет и история сохраняются). */
+  resumable?: boolean;
+  resumes?: number;
 }
 
 /** Страж публикации: только допущенный QC ролик. Экспериментальные и недопущенные — никогда. */
 export function assertPublishable(s: Pick<RemoteState, 'status' | 'experimental' | 'publishable'>): void {
   if (s.status !== 'accepted' || s.experimental || s.publishable !== true) throw new Error('публикация запрещена: ролик не допущен QC или помечен как экспериментальный');
+}
+/** CF-09.8: можно ли продолжить остановленный эксперимент (undefined — можно). */
+export function resumeBlocker(s: RemoteState): string | undefined {
+  if (s.status !== 'stopped') return `статус «${s.status}»`;
+  if (s.scenes.length) return 'сцены уже созданы';
+  if (!s.plan) return 'нет режиссёрского плана';
+  if (!(s.resumable || /не разобран|не прошёл проверку структуры|прерван\S* во время запроса/.test(s.stoppedBecause ?? ''))) return 'остановка не связана с некорректным ответом GPT';
+  return undefined;
 }
 const modelName = (d?: 'native' | 'native_aux') => (d === 'native' ? 'Astra' : 'Luna');
 
@@ -158,10 +174,46 @@ export class RemoteFlow {
     const input = directorInput(m, undefined, s.plan);
     const r = await this.call(b, { task: s.director ?? 'native_aux', instructions: directorInstructions(this.u), input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.directorOutCap, operation: 'cf09.director' }, directorInstructions(this.u).length + input.length + 6000, 0, this.criticReserve());
     if (typeof r === 'string') return this.stop(s, b, r);
-    let scenes: SceneDef[];
-    try { scenes = normalizeScenes(m, ScenePackageSchema.parse(JSON.parse(r.text)).scenes).scenes; } catch (e) { return this.stop(s, b, `ответ режиссёра не разобран (оплачено ${r.costRub.toFixed(2)} ₽): ${(e as Error).message.slice(0, 150)}`); }
-    s.scenes = scenes; s.version = 1;
+    const why = await this.settleDirector(s, b, inspectScenes(m, r.text));
+    if (why) return this.stop(s, b, why);
     return this.afterScenes(s, b, `План и сцены созданы (${modelName(s.director)}).`);
+  }
+
+  /** CF-09.8: разбор ответа режиссёра; при ошибках структуры — до двух исправляющих запросов (только недостающие/неверные сцены). Принятые сцены и план сохраняются. */
+  private async settleDirector(s: RemoteState, b: ExperimentBudget, first: Inspection, op = 'cf09.repair'): Promise<string | undefined> {
+    const { env, materials: m } = this.o;
+    const plan = estimateFor(env, m, s.director === 'native' ? undefined : 'B', s.tier);
+    let insp = first;
+    while (!isComplete(insp)) {
+      s.draft = { valid: insp.valid, problems: describeInspection(insp) }; this.save(s);
+      if ((s.repairs ?? 0) >= MAX_REPAIRS) { s.resumable = true; return `ответ режиссёра не прошёл проверку структуры после ${MAX_REPAIRS} исправлений: ${describeInspection(insp)} (принятые сцены и план сохранены; продолжение — /cf09resume)`; }
+      s.repairs = (s.repairs ?? 0) + 1;
+      const input = repairInput(m, s.plan, insp);
+      const r = await this.call(b, { task: s.director ?? 'native_aux', instructions: directorInstructions(this.u), input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.directorOutCap, operation: `${op}${s.repairs}` }, directorInstructions(this.u).length + input.length + 6000, 0, this.criticReserve());
+      if (typeof r === 'string') { s.resumable = !r.startsWith('бюджет:'); return `${r}${s.resumable ? '; продолжение — /cf09resume' : ''}`; }
+      insp = inspectScenes(m, r.text, insp.valid);
+    }
+    s.scenes = normalizeScenes(m, insp.valid).scenes; s.version = 1;
+    delete s.draft; delete s.resumable; s.repairs = 0;
+    return undefined;
+  }
+
+  /** CF-09.8: продолжение остановленного эксперимента после явного подтверждения владельца. Бюджет, история, тариф и план сохраняются; новой попыткой не считается. */
+  async resume(): Promise<StepResult> {
+    const s = this.load();
+    if (!s) throw new Error('эксперимент не начат');
+    const why = s.stoppedBecause ?? '';
+    const no = resumeBlocker(s);
+    if (no) throw new Error(`продолжение невозможно: ${no}`);
+    const b = this.budget(s);
+    s.status = 'awaiting_render'; delete s.stoppedBecause; s.repairs = 0; s.resumes = (s.resumes ?? 0) + 1;
+    s.history.push({ v: 0, want: 'stills', note: `продолжение #${s.resumes} после остановки: ${why.slice(0, 160)}` });
+    const known: Inspection = s.draft?.valid.length
+      ? { valid: s.draft.valid, problems: [s.draft.problems], badIds: [] }
+      : { valid: [], problems: [], fatal: s.draft?.problems || why.slice(0, 600) || 'предыдущий ответ не прошёл проверку', badIds: [] };
+    const fail = await this.settleDirector(s, b, known, `cf09.resume${s.resumes}.repair`);
+    if (fail) return this.stop(s, b, fail);
+    return this.afterScenes(s, b, `Продолжение после некорректного ответа: сцены получены (${modelName(s.director)}).`);
   }
 
   /** Статическая проверка (бесплатно); при ошибках — платное исправление только этих сцен (считается доработкой). */
@@ -208,16 +260,29 @@ export class RemoteFlow {
     const problem = s.scenes.filter((x) => ids.includes(x.id));
     if (!problem.length) return 'нет сцен для исправления';
     const plan = estimateFor(env, m, s.director === 'native' ? undefined : 'B', s.tier);
-    const input = editorInput(m, problem, defects, extra);
-    const r = await this.call(b, { task: s.director ?? 'native_aux', instructions: editorInstructions(this.u), input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.editorOutCap, operation: `cf09.fix${s.iterations + 1}` }, editorInstructions(this.u).length + input.length, 0, this.criticReserve());
-    if (typeof r === 'string') return r;
-    s.iterations++;
-    try {
-      const back = ScenePackageSchema.parse(JSON.parse(r.text));
-      s.scenes = s.scenes.map((x) => { const n = back.scenes.find((y) => y.id === x.id); return n && ids.includes(x.id) ? { ...n, startSec: x.startSec, durationSec: x.durationSec, text: x.text } : x; });
-      s.version++; s.want = 'stills';
-      s.history.push({ v: s.version, want: 'stills', note: `исправлены сцены: ${ids.join(', ')}` });
-    } catch (e) { return `ответ редактора не разобран (оплачено ${r.costRub.toFixed(2)} ₽): ${(e as Error).message.slice(0, 120)}`; }
+    let pending = ids.filter((id) => problem.some((x) => x.id === id));
+    let extraNow = extra; let issues = '';
+    for (let k = 0; k <= MAX_REPAIRS; k++) {
+      const cur = s.scenes.filter((x) => pending.includes(x.id));
+      const input = editorInput(m, cur, defects.filter((d) => pending.includes(d.sceneId) || !ids.includes(d.sceneId)), extraNow);
+      const op = k === 0 ? `cf09.fix${s.iterations + 1}` : `cf09.fix${s.iterations}.repair${k}`;
+      const r = await this.call(b, { task: s.director ?? 'native_aux', instructions: editorInstructions(this.u), input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.editorOutCap, operation: op }, editorInstructions(this.u).length + input.length, 0, this.criticReserve());
+      if (typeof r === 'string') return r;
+      if (k === 0) s.iterations++;
+      // CF-09.8: ответ разбирается по сценам; валидные заменяют старые, невалидные запрашиваются заново (до двух раз) вместе с конкретными ошибками
+      const insp = inspectScenes(m, r.text, [], { coverage: false });
+      const got = insp.valid.filter((n) => pending.includes(n.id));
+      if (got.length) {
+        s.scenes = s.scenes.map((x) => { const n = got.find((y) => y.id === x.id); return n ? { ...n, startSec: x.startSec, durationSec: x.durationSec, text: x.text } : x; });
+        if (k === 0 || !s.history.length || !/исправлены сцены/.test(s.history[s.history.length - 1]!.note ?? '')) { s.version++; s.want = 'stills'; s.history.push({ v: s.version, want: 'stills', note: `исправлены сцены: ${got.map((x) => x.id).join(', ')}` }); }
+        else s.history[s.history.length - 1]!.note += `, ${got.map((x) => x.id).join(', ')}`;
+        pending = pending.filter((id) => !got.some((g) => g.id === id));
+      }
+      issues = describeInspection(insp) || (got.length ? '' : 'в ответе нет нужных сцен');
+      if (!pending.length) return undefined;
+      if (k >= MAX_REPAIRS) return `ответ редактора не разобран после ${MAX_REPAIRS} исправлений (оплачено ${s.spentRub.toFixed(2)} ₽): ${issues.slice(0, 150)}`;
+      extraNow = Object.fromEntries(pending.map((id) => [id, [`предыдущий ответ не прошёл проверку структуры: ${issues.slice(0, 300) || 'сцена не возвращена'}; верни полную сцену ${id}: component от ${SCENE_COMPONENT_MIN} до ${SCENE_COMPONENT_MAX} символов`]]));
+    }
     return undefined;
   }
 

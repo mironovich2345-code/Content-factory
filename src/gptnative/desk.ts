@@ -17,7 +17,7 @@ import { estimateFor, planLines } from './estimate.js';
 import { exportMaterials } from './export.js';
 import type { ExecExchange } from './exchange.js';
 import { AttemptQuota, afterStep } from './loop.js';
-import { RemoteFlow, summarize, type StepResult } from './remote.js';
+import { RemoteFlow, resumeBlocker, summarize, type StepResult } from './remote.js';
 import { runExperiment, type Llm, type RenderPort } from './pipeline.js';
 import { renderStills, renderVideoFile } from './render.js';
 import { sandboxAvailable } from './sandbox.js';
@@ -210,6 +210,26 @@ export class Cf09Desk {
       { inline_keyboard: [[{ text: `✅ Подтверждаю, вызвать ${this.model(id)}`, callback_data: `c9|gen|${id}|${Math.ceil(plan.worstTotalRub * 100)}${tier ? `|${tier === 'pro' ? 'p' : 's'}` : ''}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
   }
 
+  /** /cf09resume p29 [astra] — продолжить остановленный из-за некорректного ответа GPT эксперимент. Платно, поэтому только после кнопки. Бюджет, история и тариф сохраняются; новой попыткой не считается. */
+  async resumeRequest(base: string, astra = false): Promise<void> {
+    if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09resume p29 [astra]'));
+    const id = astra ? `${base}-astra` : `${base}-luna`;
+    const m = this.materials(id);
+    const st = m ? this.flow(id, m).load() : undefined;
+    if (!m || !st) return void (await this.say(`⛔ ${id}: эксперимент не начат.`));
+    const no = resumeBlocker(st);
+    if (no) return void (await this.say(`⛔ ${id}: продолжение невозможно — ${no}.`));
+    if (this.running) return void (await this.say('⛔ Платный этап уже выполняется.'));
+    const cap = capRub(this.d.env, st.tier);
+    await this.d.messenger.send(this.d.ownerChatId, [
+      `♻️ Продолжение ${id} (${this.model(id)})`,
+      `Причина остановки: ${(st.stoppedBecause ?? '').slice(0, 300)}`,
+      `Сохранено: режиссёрский план${st.draft?.valid.length ? `, принятых сцен ${st.draft.valid.length}` : ''}, история и тариф${st.tier ? ` (${st.tier === 'pro' ? 'Pro' : 'Standard'})` : ''}.`,
+      `Уже потрачено ${st.spentRub.toFixed(2)} ₽ из ${cap} ₽ — этот расход НЕ сбрасывается; резерв ${reserveFor(st.tier)} ₽ неприкосновенен. Продолжение не считается новой попыткой месяца.`,
+      'Будет не более двух исправляющих запросов, только в пределах остатка бюджета; запрос, который не помещается в бюджет, не отправляется.',
+    ].join('\n'), { inline_keyboard: [[{ text: '✅ Подтверждаю продолжение', callback_data: `c9|res|${id}|${Math.round(st.spentRub * 100)}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
+  }
+
   /** /cf09resend p34 [luna] — повторная отправка уже созданного пакета текущей версии. GPT не вызывается, состояние и расходы не меняются. */
   async resend(base: string, astra = false): Promise<void> {
     if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09resend p34 [astra]'));
@@ -319,6 +339,20 @@ export class Cf09Desk {
       await this.d.messenger.answerCallback(q.id, 'Запускаю');
       await this.say(`▶️ ${id}: ${this.model(id)} создаёт сцены (код не исполняется на Railway).`);
       void this.step(id, (f) => f.generate(), mg, tier);
+      return;
+    }
+    if (act === 'res') {
+      if (q.message) await this.d.messenger.clearButtons(q.message.chat.id, q.message.message_id);
+      const mr = this.materials(id);
+      const st = mr && ID.test(id) ? this.flow(id, mr).load() : undefined;
+      if (!mr || !st) return void (await this.d.messenger.answerCallback(q.id, 'Эксперимент не найден'));
+      if (String(Math.round(st.spentRub * 100)) !== token) { await this.d.messenger.answerCallback(q.id, 'Состояние изменилось'); return void (await this.say('⛔ Состояние изменилось — повторите /cf09resume.')); }
+      const no = resumeBlocker(st);
+      if (no) { await this.d.messenger.answerCallback(q.id, 'Недоступно'); return void (await this.say(`⛔ ${id}: продолжение невозможно — ${no}.`)); }
+      if (this.running) return void (await this.d.messenger.answerCallback(q.id, 'Уже выполняется'));
+      await this.d.messenger.answerCallback(q.id, 'Продолжаю');
+      await this.say(`▶️ ${id}: продолжение после некорректного ответа GPT (новой попыткой не считается).`);
+      void this.step(id, (f) => f.resume(), mr, st.tier);
       return;
     }
     if (act !== 'go') { await this.d.messenger.answerCallback(q.id, 'Отменено'); if (q.message) await this.d.messenger.clearButtons(q.message.chat.id, q.message.message_id); return; }

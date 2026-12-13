@@ -26,20 +26,24 @@ export const MaterialsSchema = z.object({
 export type Materials = z.infer<typeof MaterialsSchema>;
 
 /** Ответ GPT: пакет сцен с исполняемыми компонентами. */
-export const ScenePackageSchema = z.object({
-  scenes: z.array(z.object({
-    id: z.string().regex(/^[a-z][\w-]{0,30}$/),
+/** Единые ограничения: Zod, JSON Schema для GPT и инструкции режиссёра берут числа отсюда. */
+export const SCENE_COMPONENT_MIN = 40;
+export const SCENE_COMPONENT_MAX = 24_000;
+export const SCENE_COUNT_MAX = 24;
+export const SCENE_ID_PATTERN = '^[a-z][\\w-]{0,30}$';
+export const SceneItemSchema = z.object({
+    id: z.string().regex(new RegExp(SCENE_ID_PATTERN)),
     startSec: z.number().min(0),
     durationSec: z.number().positive(),
     /** Реплика(и) сцены дословно из материалов. */
     text: z.string(),
     subtitlePos: z.enum(['bottom', 'top', 'middle']),
     /** Исходный код TSX: один `export default function Scene()`. */
-    component: z.string().min(40).max(24_000),
+    component: z.string().min(SCENE_COMPONENT_MIN).max(SCENE_COMPONENT_MAX),
     assets: z.array(z.string()).max(40),
     actions: z.array(z.object({ t: z.number().min(0), what: z.string().max(200) })).max(40),
-  })).min(1).max(24),
 });
+export const ScenePackageSchema = z.object({ scenes: z.array(SceneItemSchema).min(1).max(SCENE_COUNT_MAX) });
 export type ScenePackage = z.infer<typeof ScenePackageSchema>;
 export type SceneDef = ScenePackage['scenes'][number];
 
@@ -51,17 +55,18 @@ export const SCENE_PACKAGE_JSON_SCHEMA: Record<string, unknown> = {
   properties: {
     scenes: {
       type: 'array',
+      description: `от 1 до ${SCENE_COUNT_MAX} сцен, подряд без разрывов от 0 до конца ролика`,
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['id', 'startSec', 'durationSec', 'text', 'subtitlePos', 'component', 'assets', 'actions'],
         properties: {
-          id: { type: 'string' },
+          id: { type: 'string', description: `латиницей, строчная первая буква, до 31 символа (шаблон ${SCENE_ID_PATTERN})` },
           startSec: { type: 'number' },
           durationSec: { type: 'number' },
           text: { type: 'string' },
           subtitlePos: { type: 'string', enum: ['bottom', 'top', 'middle'] },
-          component: { type: 'string' },
+          component: { type: 'string', description: `полный исходный код TSX сцены: один export default function Scene(); от ${SCENE_COMPONENT_MIN} до ${SCENE_COMPONENT_MAX} символов, пустой или короткий компонент недопустим` },
           assets: { type: 'array', items: { type: 'string' } },
           actions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['t', 'what'], properties: { t: { type: 'number' }, what: { type: 'string' } } } },
         },
