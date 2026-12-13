@@ -190,3 +190,6 @@ __pycache__/
 
 # Remotion
 .remotion/
+
+# CF-09.7.3: тестовый архив самопроверки исполнителя должен быть в Git
+!deploy/cf09-agent/selftest/cf09-scenes-p0-luna-v1-stills.tgz
