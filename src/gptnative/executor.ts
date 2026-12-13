@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { muxNormalized } from './audio.js';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -63,7 +64,7 @@ export async function executePackage(pkgTgz: string, outDir: string, opts: { log
     const voices = m.lines.filter((l) => l.audio && existsSync(path.join(pkg, l.audio))).map((l) => ({ file: path.join(pkg, l.audio!), atSec: l.startSec }));
     if (voices.length) {
       const track = await buildVoiceTrack(voices, m.totalSec, path.join(work, 'voice'));
-      await run('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-i', track, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', mp4], { timeout: 180_000 });
+      await muxNormalized(raw, track, mp4);
     } else copyFileSync(raw, mp4);
     const fs = await extractFrames(mp4, man.frames.map((f) => ({ t: f.t, reason: f.name })), path.join(work, 'vframes'));
     fs.forEach((f, i) => copyFileSync(f.jpg, path.join(res, 'frames', `${man.frames[i]!.name}.jpg`)));

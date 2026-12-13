@@ -12,9 +12,10 @@ import type { TgCallbackQuery } from '../bot/telegram.js';
 import { PROJECT_ROOT, type Env } from '../config/env.js';
 import { BudgetGuard } from '../core/budget.js';
 import { Ledger } from '../core/ledger.js';
-import { CF09_RESERVE_RUB, ExperimentBudget, capRub } from './budget.js';
+import { ExperimentBudget, capRub, reserveFor, type Tier } from './budget.js';
 import { estimateFor, planLines } from './estimate.js';
 import { exportMaterials } from './export.js';
+import type { ExecExchange } from './exchange.js';
 import { RemoteFlow, summarize } from './remote.js';
 import { runExperiment, type Llm, type RenderPort } from './pipeline.js';
 import { renderStills, renderVideoFile } from './render.js';
@@ -35,6 +36,8 @@ export interface Cf09Deps {
   render?: RenderPort;
   sandbox?: () => Promise<{ ok: boolean; reason?: string }>;
   listModels?: () => Promise<string[]>;
+  /** CF-09.6: автоматический обмен с исполнителем. Не задан или выключен — прежний ручной обмен через Telegram. */
+  exchange?: ExecExchange;
   log?: (l: string) => void;
 }
 
@@ -46,7 +49,10 @@ export interface Cf09Deps {
  */
 export class Cf09Desk {
   private running = false;
-  constructor(private readonly d: Cf09Deps) {}
+  constructor(private readonly d: Cf09Deps) {
+    // результат исполнителя приходит без участия человека: тот же приём, что и у присланного архива
+    d.exchange?.onResult(async ({ id, resultFile }) => { await this.ingestFile(id, resultFile, 'автоматически от исполнителя'); });
+  }
 
   private get base(): string { return path.join(path.resolve(PROJECT_ROOT, this.d.env.CF_DATA_DIR), 'cf09'); }
   private dir(id: string): string { return path.join(this.base, id); }
@@ -54,6 +60,11 @@ export class Cf09Desk {
   private say(text: string) { return this.d.messenger.send(this.d.ownerChatId, esc(text)); }
   private model(id: string): string { return id.endsWith('-astra') ? 'Astra' : 'Luna'; }
   private async sendPackage(id: string, file: string): Promise<void> {
+    if (this.d.exchange?.enabled) {
+      this.d.exchange.enqueue(file);
+      await this.say(`📦 ${id}: пакет ${path.basename(file)} поставлен в очередь исполнителя. Результат придёт автоматически; ручная передача не нужна.`);
+      return;
+    }
     await this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendDocument', field: 'document', file, caption: esc(`CF-09 ${id}: ${path.basename(file)}. Рендер: sh scripts/cf09-render.sh ${path.basename(file)} — результат (cf09-frames-….tgz) пришлите сюда.`) });
   }
   private sandbox() { return (this.d.sandbox ?? sandboxAvailable)(); }
@@ -132,25 +143,28 @@ export class Cf09Desk {
   }
 
   // ------------------------------------------------------------------ CF-09.4: генерация на Railway, рендер снаружи
-  private flow(id: string, m: Materials): RemoteFlow {
+  private tierOf(id: string, m: Materials): Tier | undefined { return this.flow(id, m).load()?.tier; }
+  private flow(id: string, m: Materials, tier?: Tier): RemoteFlow {
     const llm: Llm = this.d.llm ?? { generate: (c) => this.adapter(id, true, capRub(this.d.env)).generate({ instructions: c.instructions, input: c.input, images: c.images, jsonSchema: c.jsonSchema, maxOutputTokens: c.maxOutputTokens, operation: c.operation, task: c.task, allowPaid: true, videoId: `cf09-${id}` }) };
-    return new RemoteFlow({ env: this.d.env, llm, dir: this.dir(id), materials: m, materialsDir: this.dir(id), director: id.endsWith('-astra') ? 'native' : 'native_aux', log: this.d.log });
+    return new RemoteFlow({ env: this.d.env, llm, dir: this.dir(id), materials: m, materialsDir: this.dir(id), director: id.endsWith('-astra') ? 'native' : 'native_aux', ...(tier ? { tier } : {}), log: this.d.log });
   }
 
-  private planFor(id: string, m: Materials) { return estimateFor(this.d.env, m, id.endsWith('-astra') ? undefined : 'B'); }
+  private planFor(id: string, m: Materials, tier?: Tier) { return estimateFor(this.d.env, m, id.endsWith('-astra') ? undefined : 'B', tier); }
 
-  private keyBlockers(m: Materials, id = 'p0'): string | undefined {
+  private keyBlockers(m: Materials, id = 'p0', tier?: Tier): string | undefined {
     const env = this.d.env;
     if (!env.OPENAI_API_KEY) return 'нет OPENAI_API_KEY';
     if (env.USD_RUB_RATE === undefined) return 'нет USD_RUB_RATE';
     if (env.QC_IMAGE_INPUT_TOKENS === undefined) return 'нет QC_IMAGE_INPUT_TOKENS';
-    const plan = this.planFor(id, m);
+    const plan = this.planFor(id, m, tier);
     if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) return (id.endsWith('-astra') ? 'Astra не укладывается в потолок или цена неизвестна.' : 'Luna не укладывается в потолок или цена неизвестна.');
     return undefined;
   }
 
   /** /cf09generate p34 — смета и кнопка. Код GPT на Railway не исполняется. */
-  async generateRequest(base: string, astra = false): Promise<void> {
+  async generateRequest(base: string, astra = false, tierArg?: Tier): Promise<void> {
+    // CF-09.6: Luna по умолчанию работает в коммерческом потолке попытки (Standard 15 ₽ / Pro 25 ₽ с инфраструктурой); Astra — прежний потолок, только по явной команде
+    const tier: Tier | undefined = astra ? undefined : (tierArg ?? 'standard');
     if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09generate p34 [astra] (по умолчанию Luna; Astra — только по явной команде)'));
     const id = astra ? `${base}-astra` : `${base}-luna`;
     // сравнительный эксперимент: те же материалы (сценарий и озвучка из кеша), отдельный каталог и отдельный бюджет 100 ₽; Luna-режиссёр — только по этой явной команде
@@ -164,11 +178,11 @@ export class Cf09Desk {
     if (this.running) return void (await this.say('⛔ Платный этап уже выполняется.'));
     const st = this.flow(id, m).load();
     if (st) return void (await this.say(`⛔ Эксперимент ${id} уже начат (v${st.version}, ${st.status}, потрачено ${st.spentRub.toFixed(2)} ₽). Бюджет общий и не сбрасывается. Дальше — пришлите архив кадров cf09-frames-….tgz.`));
-    const block = this.keyBlockers(m, id);
+    const block = this.keyBlockers(m, id, tier);
     if (block) return void (await this.say(`⛔ Генерация не начата: ${block}`));
-    const plan = this.planFor(id, m);
-    await this.d.messenger.send(this.d.ownerChatId, [`💳 Смета ${id} (генерация на Railway, рендер снаружи)`, ...planLines(plan), `Единый бюджет на ВСЕ этапы: потолок ${capRub(this.d.env)} ₽, неприкосновенный резерв ${CF09_RESERVE_RUB} ₽ (планируется ≤ ${capRub(this.d.env) - CF09_RESERVE_RUB} ₽). Расходы суммируются между генерацией, проверками и исправлениями.`].join('\n'),
-      { inline_keyboard: [[{ text: `✅ Подтверждаю, вызвать ${this.model(id)}`, callback_data: `c9|gen|${id}|${Math.ceil(plan.worstTotalRub * 100)}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
+    const plan = this.planFor(id, m, tier);
+    await this.d.messenger.send(this.d.ownerChatId, [`💳 Смета ${id} (генерация на Railway, рендер снаружи)`, ...planLines(plan), `Единый бюджет на ВСЕ этапы: ${tier ? `тариф ${tier === 'pro' ? 'Pro 25' : 'Standard 15'} ₽ на попытку с инфраструктурой → GPT-потолок ${capRub(this.d.env, tier)} ₽` : `потолок ${capRub(this.d.env)} ₽`}, неприкосновенный резерв ${reserveFor(tier)} ₽ (планируется ≤ ${capRub(this.d.env, tier) - reserveFor(tier)} ₽). Расходы суммируются между генерацией, проверками и исправлениями.`].join('\n'),
+      { inline_keyboard: [[{ text: `✅ Подтверждаю, вызвать ${this.model(id)}`, callback_data: `c9|gen|${id}|${Math.ceil(plan.worstTotalRub * 100)}${tier ? `|${tier === 'pro' ? 'p' : 's'}` : ''}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
   }
 
   /** /cf09resend p34 [luna] — повторная отправка уже созданного пакета текущей версии. GPT не вызывается, состояние и расходы не меняются. */
@@ -204,10 +218,10 @@ export class Cf09Desk {
     await this.say(parts.join('\n\n'));
   }
 
-  private async step(id: string, work: (f: RemoteFlow) => Promise<{ message: string; packagePath?: string }>, m: Materials): Promise<void> {
+  private async step(id: string, work: (f: RemoteFlow) => Promise<{ message: string; packagePath?: string }>, m: Materials, tier?: Tier): Promise<void> {
     this.running = true;
     try {
-      const r = await work(this.flow(id, m));
+      const r = await work(this.flow(id, m, tier));
       const st = this.flow(id, m).load();
       await this.say(st && st.status !== 'awaiting_render' ? `${r.message}\n\n${summarize(st)}` : r.message);
       if (r.packagePath) {
@@ -225,7 +239,7 @@ export class Cf09Desk {
     const m = this.materials(id);
     if (!m) return void (await this.say(`⛔ Материалы ${id} не подготовлены.`));
     if (this.running) return void (await this.say('⛔ Платный этап уже выполняется.'));
-    const block = this.keyBlockers(m, id);
+    const block = this.keyBlockers(m, id, this.tierOf(id, m));
     if (block) return void (await this.say(`⛔ ${block}`));
     const tr = this.d.messenger.transport;
     if (!tr.download) return void (await this.say('⛔ Приём файлов недоступен.'));
@@ -234,7 +248,14 @@ export class Cf09Desk {
     const file = path.join(this.dir(id), 'remote', `upload-${Date.now()}.tgz`);
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, buf);
-    await this.say(`📥 Кадры ${id} получены (${(buf.length / 1024).toFixed(0)} КБ). QC выполняется — платный вызов Luna в пределах общего бюджета.`);
+    await this.ingestFile(id, file, `получены (${(buf.length / 1024).toFixed(0)} КБ)`);
+  }
+
+  private async ingestFile(id: string, file: string, how: string): Promise<void> {
+    const m = this.materials(id);
+    if (!m) return void (await this.say(`⛔ Материалы ${id} не подготовлены.`));
+    if (this.running) return void (await this.say('⛔ Платный этап уже выполняется; результат сохранён, повторите приём.'));
+    await this.say(`📥 Кадры ${id} ${how}. QC выполняется — платный вызов Luna в пределах общего бюджета.`);
     await this.step(id, (f) => f.ingest(file), m);
   }
 
@@ -253,17 +274,18 @@ export class Cf09Desk {
   /** Кнопка подтверждения сметы. Токен привязан к сумме худшего случая: изменилась смета — нужно подтвердить заново. */
   async onCallback(q: TgCallbackQuery, args: string[]): Promise<void> {
     const [act, id = '', token = '', again] = args;
+    const tier: Tier | undefined = act === 'gen' ? (again === 'p' ? 'pro' : again === 's' ? 'standard' : undefined) : undefined;
     if (act === 'gen') {
       if (q.message) await this.d.messenger.clearButtons(q.message.chat.id, q.message.message_id);
       const mg = this.materials(id);
       if (!mg || !ID.test(id)) return void (await this.d.messenger.answerCallback(q.id, 'Материалы не найдены'));
-      const block = this.keyBlockers(mg, id);
+      const block = this.keyBlockers(mg, id, tier);
       if (block) { await this.d.messenger.answerCallback(q.id, 'Заблокировано'); return void (await this.say(`⛔ ${block}`)); }
-      if (String(Math.ceil(this.planFor(id, mg).worstTotalRub * 100)) !== token) { await this.d.messenger.answerCallback(q.id, 'Смета изменилась'); return void (await this.say('⛔ Смета изменилась — повторите /cf09generate.')); }
+      if (String(Math.ceil(this.planFor(id, mg, tier).worstTotalRub * 100)) !== token) { await this.d.messenger.answerCallback(q.id, 'Смета изменилась'); return void (await this.say('⛔ Смета изменилась — повторите /cf09generate.')); }
       if (this.running) return void (await this.d.messenger.answerCallback(q.id, 'Уже выполняется'));
       await this.d.messenger.answerCallback(q.id, 'Запускаю');
       await this.say(`▶️ ${id}: ${this.model(id)} создаёт сцены (код не исполняется на Railway).`);
-      void this.step(id, (f) => f.generate(), mg);
+      void this.step(id, (f) => f.generate(), mg, tier);
       return;
     }
     if (act !== 'go') { await this.d.messenger.answerCallback(q.id, 'Отменено'); if (q.message) await this.d.messenger.clearButtons(q.message.chat.id, q.message.message_id); return; }

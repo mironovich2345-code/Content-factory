@@ -3,12 +3,13 @@ import path from 'node:path';
 import { modelFor } from '../adapters/openaiModels.js';
 import type { Env } from '../config/env.js';
 import { safeZoneBrief } from '../video/engine/safeZones.js';
-import { CF09_RESERVE_RUB, ExperimentBudget, MAX_FIX_ITERATIONS, capRub, worstCaseRub } from './budget.js';
+import { ExperimentBudget, MAX_FIX_ITERATIONS, TIERS, capRub, reserveFor, worstCaseRub, type Tier } from './budget.js';
+import { planProblems } from './planlint.js';
 import { estimateFor } from './estimate.js';
 import { packTgz, safeUnpack } from './pack.js';
 import { framesFor, normalizeScenes, type Llm, type LlmCall, type LlmResult } from './pipeline.js';
 import { criticInput, criticInstructions, directorInput, directorInstructions, editorInput, editorInstructions, planCheckInput, planCheckInstructions, plannerInput, plannerInstructions } from './prompts.js';
-import { universeFor } from './universe.js';
+import { universeOf } from './universe.js';
 import { CRITIQUE_JSON_SCHEMA, CritiqueSchema, PLAN_CHECK_JSON_SCHEMA, PLAN_JSON_SCHEMA, PlanCheckSchema, PlanSchema, SCENE_PACKAGE_JSON_SCHEMA, ScenePackageSchema, type Critique, type Materials, type Plan, type SceneDef } from './types.js';
 import { validateComponent } from './validate.js';
 
@@ -18,7 +19,13 @@ import { validateComponent } from './validate.js';
  * Состояние (в т.ч. израсходованный бюджет) хранится в state.json и не сбрасывается между этапами.
  */
 export interface FrameReq { name: string; frame: number; t: number; sceneId: string }
-export interface HistoryItem { v: number; want: 'stills' | 'final'; score?: number; verdict?: string; defects?: number; note?: string; defectList?: Critique['defects'] }
+export interface HistoryItem {
+  v: number; want: 'stills' | 'final'; score?: number; verdict?: string; defects?: number; note?: string; defectList?: Critique['defects'];
+  /** CF-09.6: версия, чьи сцены фактически оценены/собраны в этой записи. Оценка принадлежит ТОЛЬКО этой версии сцен. */
+  sceneOf?: number;
+  /** Откат: сцены этой записи — копия лучшей версии `restoredFrom` (оценка не присваивается новой записи, она у исходной). */
+  restoredFrom?: number;
+}
 export interface RemoteState {
   id: string;
   version: number;
@@ -38,6 +45,8 @@ export interface RemoteState {
   inflight?: { op: string; worstRub: number; at: string };
   /** Какая модель играет режиссёра: по умолчанию Astra; Luna — только по явной команде владельца (сравнительный эксперимент). */
   director?: 'native' | 'native_aux';
+  /** CF-09.6: коммерческий тариф попытки (потолок 15 ₽ Standard / 25 ₽ Pro с учётом инфраструктуры). Не задан — прежний потолок 100 ₽. */
+  tier?: Tier;
   /** CF-09.5: режиссёрский план, лучшая версия, предрасчётная проверка, экспериментальный ролик. */
   plan?: Plan;
   best?: { v: number; score: number; want: 'stills' | 'final'; scenes: SceneDef[] };
@@ -59,9 +68,10 @@ export const FRAMES_ALLOWED = /^(manifest\.json|error\.txt|frames\/?|frames\/[\w
 const MAX_JPG = 400_000;
 
 export class RemoteFlow {
-  constructor(private readonly o: { env: Env; llm: Llm; dir: string; materials: Materials; materialsDir: string; director?: 'native' | 'native_aux'; log?: (s: string) => void }) {}
+  constructor(private readonly o: { env: Env; llm: Llm; dir: string; materials: Materials; materialsDir: string; director?: 'native' | 'native_aux'; tier?: Tier; log?: (s: string) => void }) {}
+  private tier(s?: RemoteState): Tier | undefined { return s?.tier ?? this.o.tier; }
   private cur?: RemoteState;
-  private get u() { return universeFor(this.o.materials.universe); }
+  private get u() { return universeOf(this.o.materials); }
 
   private get stateFile() { return path.join(this.o.dir, 'remote', 'state.json'); }
   load(): RemoteState | undefined {
@@ -80,7 +90,7 @@ export class RemoteFlow {
   private save(s: RemoteState) { mkdirSync(path.dirname(this.stateFile), { recursive: true }); writeFileSync(this.stateFile, JSON.stringify(s, null, 2)); }
 
   private budget(s?: RemoteState): ExperimentBudget {
-    this.cur = s; return new ExperimentBudget(capRub(this.o.env), CF09_RESERVE_RUB, s?.spentRub ?? 0, s?.calls ?? []); }
+    this.cur = s; return new ExperimentBudget(capRub(this.o.env, this.tier(s)), reserveFor(this.tier(s)), s?.spentRub ?? 0, s?.calls ?? []); }
 
   private async call(b: ExperimentBudget, c: LlmCall, worstChars: number, imageTokens: number, reserveAfter: number): Promise<LlmResult | string> {
     const model = modelFor(this.o.env, c.task);
@@ -122,10 +132,10 @@ export class RemoteFlow {
   async generate(): Promise<StepResult> {
     const { env, materials: m } = this.o;
     if (this.load()) throw new Error('эксперимент уже начат (state.json есть); бюджет не сбрасывается');
-    const plan = estimateFor(env, m, this.o.director === 'native' ? undefined : 'B');
+    const plan = estimateFor(env, m, this.o.director === 'native' ? undefined : 'B', this.o.tier);
     if (!plan.fits || !Number.isFinite(plan.worstTotalRub)) throw new Error('смета не укладывается в потолок или цена неизвестна');
     const b = this.budget();
-    const s: RemoteState = { director: this.o.director ?? 'native_aux', startedAt: new Date().toISOString(), id: path.basename(this.o.dir), version: 0, want: 'stills', scenes: [], frames: [], iterations: 0, spentRub: 0, calls: [], history: [], status: 'awaiting_render' };
+    const s: RemoteState = { director: this.o.director ?? 'native_aux', startedAt: new Date().toISOString(), id: path.basename(this.o.dir), version: 0, ...(this.o.tier ? { tier: this.o.tier } : {}), want: 'stills', scenes: [], frames: [], iterations: 0, spentRub: 0, calls: [], history: [], status: 'awaiting_render' };
     this.cur = s;
     // 1) режиссёрский план (экономичная модель) — до написания кода
     const pin = plannerInput(m);
@@ -168,13 +178,16 @@ export class RemoteFlow {
   }
 
   private async preflight(s: RemoteState, b: ExperimentBudget): Promise<Critique['defects'] | string> {
-    const plan = estimateFor(this.o.env, this.o.materials, s.director === 'native' ? undefined : 'B');
+    const plan = estimateFor(this.o.env, this.o.materials, s.director === 'native' ? undefined : 'B', s.tier);
     const input = planCheckInput(this.o.materials, s.plan!, s.scenes);
     const r = await this.call(b, { task: 'native_aux', instructions: planCheckInstructions(), input, jsonSchema: { name: 'plan_check', schema: PLAN_CHECK_JSON_SCHEMA }, maxOutputTokens: plan.checkOutCap, operation: 'cf09.plancheck' }, planCheckInstructions().length + input.length, 0, this.criticReserve());
     if (typeof r === 'string') return r;
+    // CF-09.6: бесплатные локальные проверки плана (крупность, камера, взаимодействие, субтитры) добавляются к замечаниям GPT
+    const sceneAt = (lineId: string) => { const l = this.o.materials.lines.find((x) => x.id === lineId); return s.scenes.find((y) => l && l.startSec >= y.startSec - 1e-6 && l.startSec < y.startSec + y.durationSec - 1e-6) ?? s.scenes[0]!; };
+    const lint = planProblems(s.plan!).map((x) => ({ lineId: x.lineId, sceneId: sceneAt(x.lineId).id, severity: 'major' as const, problem: x.problem, fix: x.fix }));
     try {
       const pc = PlanCheckSchema.parse(JSON.parse(r.text));
-      return pc.mismatches.filter((x) => x.severity !== 'minor').map((x) => ({ sceneId: x.sceneId, at: s.scenes.find((y) => y.id === x.sceneId)?.startSec ?? 0, severity: x.severity, problem: `реплика ${x.lineId}: ${x.problem}`, fix: x.fix }));
+      return [...lint, ...pc.mismatches.filter((x) => x.severity !== 'minor')].map((x) => ({ sceneId: x.sceneId, at: s.scenes.find((y) => y.id === x.sceneId)?.startSec ?? 0, severity: x.severity, problem: `реплика ${x.lineId}: ${x.problem}`, fix: x.fix }));
     } catch (e) { return `проверка плана не разобрана: ${(e as Error).message.slice(0, 100)}`; }
   }
 
@@ -182,7 +195,7 @@ export class RemoteFlow {
     const { env, materials: m } = this.o;
     const problem = s.scenes.filter((x) => ids.includes(x.id));
     if (!problem.length) return 'нет сцен для исправления';
-    const plan = estimateFor(env, m, s.director === 'native' ? undefined : 'B');
+    const plan = estimateFor(env, m, s.director === 'native' ? undefined : 'B', s.tier);
     const input = editorInput(m, problem, defects, extra);
     const r = await this.call(b, { task: s.director ?? 'native_aux', instructions: editorInstructions(this.u), input, jsonSchema: { name: 'scene_package', schema: SCENE_PACKAGE_JSON_SCHEMA }, maxOutputTokens: plan.editorOutCap, operation: `cf09.fix${s.iterations + 1}` }, editorInstructions(this.u).length + input.length, 0, this.criticReserve());
     if (typeof r === 'string') return r;
@@ -223,25 +236,36 @@ export class RemoteFlow {
       if (buf.length > MAX_JPG || buf[0] !== 0xff || buf[1] !== 0xd8) throw new Error(`кадр ${f.name}.jpg не JPEG или слишком большой`);
       images.push(`data:image/jpeg;base64,${buf.toString('base64')}`);
     }
-    const prev = [...s.history].reverse().find((h) => h.score !== undefined);
+    // сравнение — с ЛУЧШЕЙ версией (после отката текущие сцены происходят от неё), а не с последней худшей
+    const prev = (s.best && s.history.find((h) => h.v === s.best!.v && h.score !== undefined && !h.restoredFrom)) || [...s.history].reverse().find((h) => h.score !== undefined && !h.restoredFrom);
     const input = criticInput(m, s.frames, m.lines.map((l) => l.text).join(' '), safeZoneBrief(), prev ? { v: prev.v, score: prev.score!, defects: prev.defectList ?? [] } : undefined);
-    const plan = estimateFor(env, m);
+    const plan = estimateFor(env, m, undefined, s.tier);
     const r = await this.call(b, { task: 'native_aux', instructions: criticInstructions(this.u), input, images, jsonSchema: { name: 'critique', schema: CRITIQUE_JSON_SCHEMA }, maxOutputTokens: plan.criticOutCap, operation: `cf09.critic.${s.want}` }, criticInstructions(this.u).length + input.length, images.length * (env.QC_IMAGE_INPUT_TOKENS ?? 300), 0);
     if (typeof r === 'string') return this.stop(s, b, r);
     let c: Critique;
     try { c = CritiqueSchema.parse(JSON.parse(r.text)); } catch (e) { return this.stop(s, b, `ответ критика не разобран: ${(e as Error).message.slice(0, 120)}`); }
     const defects = c.defects.filter(blocking);
     const ok = c.verdict === 'accept' && c.score >= 88 && !defects.length;
-    s.history.push({ v: s.version, want: s.want, score: c.score, verdict: c.verdict, defects: defects.length, defectList: defects });
+    s.history.push({ v: s.version, want: s.want, score: c.score, verdict: c.verdict, defects: defects.length, defectList: defects, sceneOf: s.version });
     // лучшая версия сохраняется; при регрессии следующая правка идёт от лучшей версии, а не от худшей
     let regress = '';
+    let fixDefects = defects;
     if (!s.best || c.score > s.best.score) s.best = { v: s.version, score: c.score, want: s.want, scenes: s.scenes };
-    else if (c.score < s.best.score) { regress = ` Регрессия: v${s.version} (${c.score}) хуже лучшей v${s.best.v} (${s.best.score}) — правка продолжится от лучшей.`; s.scenes = s.best.scenes; }
+    else if (c.score < s.best.score) {
+      regress = ` Регрессия: v${s.version} (${c.score}) хуже лучшей v${s.best.v} (${s.best.score}) — правка продолжится от лучшей.`;
+      s.scenes = s.best.scenes;
+      // дефекты принадлежат худшей версии и к сценам лучшей не относятся: правим лучшую по ЕЁ собственным дефектам
+      const bh = s.history.find((h) => h.v === s.best!.v && h.defectList);
+      fixDefects = bh?.defectList?.filter(blocking) ?? [];
+      s.history.push({ v: s.version, want: s.want, note: `откат к лучшей v${s.best.v}: оценка ${s.best.score} принадлежит v${s.best.v}, не этой записи`, restoredFrom: s.best.v, sceneOf: s.best.v });
+    }
     const sum = `QC (Luna), v${s.version} «${s.want === 'final' ? 'итоговое видео' : 'кадры'}»: оценка ${c.score}, дефектов ${defects.length}.${regress}`;
     if (ok && s.want === 'stills') { s.want = 'final'; return this.afterScenes(s, b, `${sum} Кадры допущены — нужен итоговый рендер с озвучкой.`); }
     if (ok) { s.status = 'accepted'; s.publishable = true; return this.finish(s, b, `✅ ${sum} ДОПУЩЕНО. MP4 лежит у исполнителя (${s.id}-v${s.version}.mp4). Потрачено ${b.spent.toFixed(2)} ₽ из ${b.cap} ₽.`); }
     if (s.iterations >= MAX_FIX_ITERATIONS) return this.stop(s, b, `${sum} Две доработки исчерпаны. Дефекты: ${defects.map((d) => `${d.sceneId}@${d.at.toFixed(1)}: ${d.problem}`).join('; ').slice(0, 400)}`);
-    const why = await this.fix(s, b, [...new Set(defects.map((d) => d.sceneId))], defects, {});
+    const fixIds = [...new Set(fixDefects.map((d) => d.sceneId))];
+    if (!fixIds.length) return this.stop(s, b, `${sum} Править нечего: у лучшей версии нет блокирующих дефектов.`);
+    const why = await this.fix(s, b, fixIds, fixDefects, {});
     if (why) return this.stop(s, b, `${sum} ${why}`);
     return this.afterScenes(s, b, `${sum} ${modelName(s.director)} исправила только проблемные сцены.`);
   }
@@ -258,7 +282,7 @@ export class RemoteFlow {
     const base = s.best?.scenes ?? s.scenes;
     s.scenes = base; s.version++; s.want = 'final'; s.experimental = true; s.publishable = false; s.status = 'experimental';
     s.frames = framesFor(this.o.materials, s.scenes).map((f) => ({ name: f.name, frame: f.frame, t: f.t, sceneId: f.sceneId }));
-    s.history.push({ v: s.version, want: 'final', note: `экспериментальный итог лучшей версии${s.best ? ` v${s.best.v} (${s.best.score})` : ''}` });
+    s.history.push({ v: s.version, want: 'final', note: `экспериментальный итог лучшей версии${s.best ? ` v${s.best.v} (${s.best.score})` : ''}`, ...(s.best ? { restoredFrom: s.best.v, sceneOf: s.best.v } : {}) });
     s.updatedAt = new Date().toISOString();
     this.save(s);
     return { message: `🧪 ${s.id}: экспериментальный итоговый рендер ${s.best ? `лучшей версии v${s.best.v} (оценка ${s.best.score})` : 'текущей версии'}. QC не пройден — ролик только для ручной оценки, публикация запрещена. GPT не вызывался, расходов нет.`, state: s, packagePath: await this.buildPackage(s) };
@@ -286,15 +310,16 @@ export class RemoteFlow {
 }
 
 /** Метрики производства: стоимость каждого этапа, время, число исправлений, оценка. Стоимость инфраструктуры здесь НЕ измеряется — только API. */
+const capRubOf = (s: RemoteState): number => (s.tier ? TIERS[s.tier].total - TIERS[s.tier].infra : 100);
 export function summarize(s: RemoteState): string {
   const rows = s.calls.map((c) => `  ${c.op}${c.model ? ` [${c.model}]` : ''}: ${c.rub.toFixed(2)} ₽${c.ms ? `, ${(c.ms / 1000).toFixed(0)} с` : ''}`);
   const wall = s.startedAt && s.updatedAt ? Math.round((Date.parse(s.updatedAt) - Date.parse(s.startedAt)) / 60000) : undefined;
-  const last = [...s.history].reverse().find((h) => h.score !== undefined);
+  const last = s.best ? { score: s.best.score, v: s.best.v, want: s.best.want } : [...s.history].reverse().find((h) => h.score !== undefined);
   return [
     `Метрики ${s.id}: статус ${s.status}, режиссёр ${modelName(s.director)}${s.director === 'native' ? ' (явный выбор владельца)' : ''}${s.experimental ? ', ЭКСПЕРИМЕНТАЛЬНЫЙ ролик (публикация запрещена)' : ''}`,
     ...rows,
-    `Итого API: ${s.spentRub.toFixed(2)} ₽ из 100 ₽ (цель после оптимизации 20–30 ₽); исправлений: ${s.iterations}; версий: ${s.version}`,
-    `Оценка QC: ${last ? `${last.score} (v${last.v}, ${last.want})` : 'нет'}; время от старта до последнего шага: ${wall !== undefined ? `${wall} мин (включая ожидание рендера у владельца)` : 'н/д'}`,
+    `Итого API: ${s.spentRub.toFixed(2)} ₽ из ${capRubOf(s)} ₽ (потолок ${s.tier ? `попытки ${s.tier === 'pro' ? 'Pro 25' : 'Standard 15'} ₽ с инфраструктурой` : 'прежний'}); исправлений: ${s.iterations}; версий: ${s.version}`,
+    `Оценка QC ЛУЧШЕЙ версии сцен: ${last ? `${last.score} (сцены v${last.v}, ${last.want})` : 'нет'}; оценки привязаны к версии сцен, откат оценку не переносит; время от старта до последнего шага: ${wall !== undefined ? `${wall} мин (включая ожидание рендера у владельца)` : 'н/д'}`,
     'Инфраструктура (Railway, исполнитель): не измеряется — добавьте вручную к итогу.',
   ].join('\n');
 }

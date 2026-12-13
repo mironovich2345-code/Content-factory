@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { PROJECT_ROOT } from '../config/env.js';
 import { prepareWorkDir, runDirect, runSandboxed } from './sandbox.js';
-import { universeFor } from './universe.js';
+import { universeOf } from './universe.js';
 import { writeWorkspace } from './workspace.js';
 import type { Materials, SceneDef } from './types.js';
 
@@ -43,7 +43,7 @@ export async function renderStills(e: RenderEnv, m: Materials, scenes: SceneDef[
   const dir = path.join(e.workDir, 'stills');
   mkdirSync(dir, { recursive: true });
   const list = frames.map((f) => ({ frame: f.frame, out: path.join(dir, `${f.name}.png`) }));
-  const r = await (e.direct ? runDirect : runSandboxed)({ ...sandboxBase(e, { mode: 'stills', frames: list, scale }, universeFor(m.universe).kitModule) });
+  const r = await (e.direct ? runDirect : runSandboxed)({ ...sandboxBase(e, { mode: 'stills', frames: list, scale }, universeOf(m).kitModule) });
   const files = list.map((f) => f.out).filter((f) => existsSync(f));
   return { ok: r.code === 0 && files.length === list.length, files, ms: r.ms, ...(r.code === 0 ? {} : { error: r.output.slice(-1800) }) };
 }
@@ -54,7 +54,7 @@ export async function renderVideoFile(e: RenderEnv, m: Materials, scenes: SceneD
   const inner = path.join(e.workDir, 'out', 'video.mp4');
   mkdirSync(path.dirname(inner), { recursive: true });
   rmSync(inner, { force: true });
-  const r = await (e.direct ? runDirect : runSandboxed)({ ...sandboxBase(e, { mode: 'video', out: inner }, universeFor(m.universe).kitModule) });
+  const r = await (e.direct ? runDirect : runSandboxed)({ ...sandboxBase(e, { mode: 'video', out: inner }, universeOf(m).kitModule) });
   if (r.code === 0 && existsSync(inner)) {
     mkdirSync(path.dirname(out), { recursive: true });
     copyFileSync(inner, out);

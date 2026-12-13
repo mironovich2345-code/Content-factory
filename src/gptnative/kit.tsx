@@ -24,6 +24,8 @@ export interface SceneInfo {
   /** Реплики сцены; t — секунды от начала сцены. */
   lines: SceneLine[];
   look: LookId;
+  /** CF-09.6: SVG-ресурсы вселенной клиента (прошли фильтр при загрузке библиотеки). */
+  assets?: Record<string, { svg: string; width: number; height: number }>;
 }
 const Ctx = createContext<SceneInfo | null>(null);
 export const SceneProvider = Ctx.Provider;
@@ -94,6 +96,28 @@ export function Prop({ type, x, y, scale = 1, rotate = 0, opacity = 1, ...params
 export function Location({ id }: { id: LocationId }): React.ReactElement {
   const sc = useScene();
   return <LocationBase id={id} t={sc.t} />;
+}
+
+/**
+ * CF-09.6: виртуальная камера. Оборачивает содержимое сцены (персонажей, предметы, локацию) и плавно меняет масштаб и точку фокуса
+ * от (zoom0, x0, y0) к (zoom1, x1, y1) за время сцены (или между t0 и t1). Масштаб 1…1.6; границы кадра не обнажаются.
+ * Субтитры рисует система поверх — камера их не затрагивает.
+ */
+export function Camera({ zoom0 = 1, zoom1 = 1, x0 = 540, y0 = 960, x1, y1, t0 = 0, t1, children }: { zoom0?: number; zoom1?: number; x0?: number; y0?: number; x1?: number; y1?: number; t0?: number; t1?: number; children?: React.ReactNode }): React.ReactElement {
+  const sc = useScene();
+  const k = easeInOut((sc.t - t0) / Math.max(0.1, (t1 ?? sc.duration) - t0));
+  const z = Math.max(1, Math.min(1.6, lerp(zoom0, zoom1, k)));
+  const hw = FRAME.width / 2 / z, hh = FRAME.height / 2 / z;
+  const fx = Math.max(hw, Math.min(FRAME.width - hw, lerp(x0, x1 ?? x0, k)));
+  const fy = Math.max(hh, Math.min(FRAME.height - hh, lerp(y0, y1 ?? y0, k)));
+  return <g transform={`translate(${FRAME.width / 2} ${FRAME.height / 2}) scale(${z}) translate(${-fx} ${-fy})`}>{children}</g>;
+}
+
+/** CF-09.6: собственная графика вселенной (предмет/локация из библиотеки клиента). Разметку берёт из доверенных данных сцены, не из кода GPT. */
+export function Asset({ id, x = 0, y = 0, scale = 1, rotate = 0, opacity = 1 }: { id: string; x?: number; y?: number; scale?: number; rotate?: number; opacity?: number }): React.ReactElement | null {
+  const a = useScene().assets?.[id];
+  if (!a) return null;
+  return <g transform={`translate(${x} ${y}) rotate(${rotate}) scale(${scale})`} opacity={opacity} dangerouslySetInnerHTML={{ __html: a.svg }} />;
 }
 
 /** Холст сцены 1080×1920: SVG на весь кадр; внутри — svg-элементы, Gennady, Prop, Location. */

@@ -5,6 +5,8 @@ export const MaterialsSchema = z.object({
   title: z.string().min(1),
   /** Мультвселенная (CF-09.5): id из реестра universe.ts; по умолчанию первая демонстрационная — gennady. */
   universe: z.string().regex(/^[a-z][\w-]{0,30}$/).optional(),
+  /** CF-09.6: библиотека вселенной клиента (формат cf-universe/1) — данные вместо правок кода. */
+  library: z.unknown().optional(),
   fps: z.literal(30).default(30),
   look: z.enum(['classic', 'chibi', 'expressive', 'caricature']).default('chibi'),
   totalSec: z.number().positive().max(90),
@@ -104,12 +106,19 @@ export const PlanSchema = z.object({
     composition: z.string().max(300),
     startSec: z.number().min(0),
     endSec: z.number().min(0),
+    /** CF-09.6: крупность, камера, взаимодействие с предметом, ключевая точка и позиция субтитров (необязательны для старых планов). */
+    shot: z.enum(['wide', 'medium', 'close']).optional(),
+    camera: z.enum(['static', 'push', 'pull', 'pan']).optional(),
+    interaction: z.string().max(200).optional(),
+    focusY: z.number().min(0).max(1920).optional(),
+    subtitlePos: z.enum(['top', 'middle', 'bottom']).optional(),
   })).min(1).max(40),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 export const PLAN_JSON_SCHEMA: Record<string, unknown> = {
   type: 'object', additionalProperties: false, required: ['items'],
-  properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['lineId', 'action', 'objects', 'example', 'composition', 'startSec', 'endSec'], properties: {
+  properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['lineId', 'action', 'objects', 'example', 'composition', 'startSec', 'endSec', 'shot', 'camera', 'interaction', 'focusY', 'subtitlePos'], properties: {
+    shot: { type: 'string', enum: ['wide', 'medium', 'close'] }, camera: { type: 'string', enum: ['static', 'push', 'pull', 'pan'] }, interaction: { type: 'string' }, focusY: { type: 'number' }, subtitlePos: { type: 'string', enum: ['top', 'middle', 'bottom'] },
     lineId: { type: 'string' }, action: { type: 'string' }, objects: { type: 'array', items: { type: 'string' } }, example: { type: 'string' }, composition: { type: 'string' }, startSec: { type: 'number' }, endSec: { type: 'number' },
   } } } },
 };

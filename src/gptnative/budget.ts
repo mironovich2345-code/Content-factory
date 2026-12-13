@@ -6,7 +6,19 @@ import { estimateTokens, usdToRub } from '../adapters/pricing.js';
 export const CF09_HARD_CAP_RUB = 100;
 export const MAX_FIX_ITERATIONS = 2;
 
-export const capRub = (env: Env): number => Math.min(CF09_HARD_CAP_RUB, env.CF09_BUDGET_RUB);
+export const capRub = (env: Env, tier?: Tier): number => Math.min(tier ? TIERS[tier].total - TIERS[tier].infra : CF09_HARD_CAP_RUB, env.CF09_BUDGET_RUB);
+
+/**
+ * CF-09.6: коммерческие потолки НА ПОПЫТКУ с учётом всех производственных расходов: Standard 15 ₽, Pro 25 ₽.
+ * total — весь потолок попытки; infra — заложенная доля инфраструктуры (рендер, хранение, озвучка из кеша), вычитается из GPT-бюджета;
+ * reserve — неприкосновенный остаток GPT-бюджета (плановые запросы в него не заходят).
+ */
+export type Tier = 'standard' | 'pro';
+export const TIERS: Record<Tier, { total: number; infra: number; reserve: number }> = {
+  standard: { total: 15, infra: 2, reserve: 1.5 },
+  pro: { total: 25, infra: 3, reserve: 2.5 },
+};
+export const reserveFor = (tier?: Tier): number => (tier ? TIERS[tier].reserve : CF09_RESERVE_RUB);
 
 export class ExperimentBudget {
   spent = 0;
@@ -56,7 +68,7 @@ export const MIN_DIRECTOR_OUT = 8_000;
 /** Резерв CF-09.4: расчётный запас потолка (не планируется к расходу). */
 export const CF09_RESERVE_RUB = 10;
 
-export interface PlanInput { planIn?: number; checkIn?: number; reserveRub?: number; criticCalls?: number; directorInTokens: number; editorInTokens: number; criticInTokens: number; imagesPerCritic: number; imageTokens: number; nScenes: number }
+export interface PlanInput { tier?: Tier; planIn?: number; checkIn?: number; reserveRub?: number; criticCalls?: number; directorInTokens: number; editorInTokens: number; criticInTokens: number; imagesPerCritic: number; imageTokens: number; nScenes: number }
 
 /**
  * Смета и лимиты вывода по бюджету. Подбирает лимиты выходных токенов так, чтобы СУММА ХУДШИХ стоимостей не превышала потолок
@@ -65,7 +77,7 @@ export interface PlanInput { planIn?: number; checkIn?: number; reserveRub?: num
 export function planCosts(env: Env, inp: PlanInput, forceConfig?: 'A' | 'B'): CostPlan {
   const rate = env.USD_RUB_RATE ?? 100;
   const e = env.USD_RUB_RATE === undefined ? ({ ...env, USD_RUB_RATE: 100 } as Env) : env;
-  const cap = capRub(env) - (inp.reserveRub ?? 0);
+  const cap = capRub(env, inp.tier) - (inp.reserveRub ?? 0);
   const anim = modelFor(env, 'native');
   const aux = modelFor(env, 'native_aux');
   const pa = priceFor(e, anim);

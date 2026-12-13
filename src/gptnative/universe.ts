@@ -1,4 +1,6 @@
 import { GENNADY_PARTS, KIT_DOCS } from './prompts.js';
+import { UniversePackSchema, universeFromPack } from './library.js';
+import type { Materials } from './types.js';
 
 /**
  * CF-09.5: описание мультвселенной клиента. Движок не привязан к Геннадию: роли, аудитория и документация набора
@@ -33,4 +35,10 @@ export function universeFor(id: string | undefined): Universe {
   const u = UNIVERSES[id ?? 'gennady'];
   if (!u) throw new Error(`неизвестная мультвселенная «${id}» (не зарегистрирована)`);
   return u;
+}
+
+/** CF-09.6: вселенная материалов: если в материалах есть библиотека клиента (cf-universe/1) — она; иначе реестр. */
+export function universeOf(m: Pick<Materials, 'universe' | 'library'>): Universe {
+  if (m.library !== undefined) return universeFromPack(UniversePackSchema.parse(m.library));
+  return universeFor(m.universe);
 }

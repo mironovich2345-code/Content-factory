@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { muxNormalized } from './audio.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -222,7 +223,7 @@ export async function runExperiment(o: RunOptions): Promise<ExperimentResult> {
     const voices = m.lines.filter((l) => l.audio && o.materialsDir && existsSync(path.join(o.materialsDir, l.audio))).map((l) => ({ file: path.join(o.materialsDir!, l.audio!), atSec: l.startSec }));
     if (voices.length) {
       const track = await buildVoiceTrack(voices, m.totalSec, path.join(o.outDir, `voice-v${v}`));
-      await execFileP('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-i', track, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', final], { timeout: 120_000 });
+      await muxNormalized(raw, track, final);
     } else {
       await execFileP('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-c', 'copy', final], { timeout: 60_000 });
       notes.push('озвучка не подмешана (нет аудиофайлов в материалах): MP4 без звука');

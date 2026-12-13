@@ -106,10 +106,10 @@ describe('CF-09.3: команды владельца в Telegram', () => {
     await s.app.handleUpdate(s.u.text('/cf09prepare p34'));
     await s.app.handleUpdate(s.u.text('/cf09generate p34'));
     expect(s.llmCalls).toHaveLength(0);
-    expect(texts(s.tg).at(-1)).toMatch(/резерв 10 ₽/);
+    expect(texts(s.tg).at(-1)).toMatch(/Standard 15 ₽ на попытку.*резерв 1.5 ₽/);
     const m = [...s.tg.calls].reverse().find((c) => (c.params.reply_markup as { inline_keyboard?: unknown[] } | undefined)?.inline_keyboard);
     const data = (m!.params.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard[0]![0]!.callback_data;
-    expect(data).toMatch(/^c9\|gen\|p34-luna\|\d+$/);
+    expect(data).toMatch(/^c9\|gen\|p34-luna\|\d+\|s$/);
     await s.app.handleUpdate(s.u.click(data, m!.messageId!));
     await new Promise((r) => setTimeout(r, 400));
     expect(s.llmCalls).toEqual(['cf09.plan', 'cf09.director', 'cf09.plancheck']);
