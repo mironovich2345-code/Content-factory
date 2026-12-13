@@ -7,6 +7,7 @@ export const MaterialsSchema = z.object({
   universe: z.string().regex(/^[a-z][\w-]{0,30}$/).optional(),
   /** CF-09.6: библиотека вселенной клиента (формат cf-universe/1) — данные вместо правок кода. */
   library: z.unknown().optional(),
+  universeVersion: z.number().int().min(1).optional(),
   fps: z.literal(30).default(30),
   look: z.enum(['classic', 'chibi', 'expressive', 'caricature']).default('chibi'),
   totalSec: z.number().positive().max(90),

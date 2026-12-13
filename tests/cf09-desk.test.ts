@@ -12,6 +12,7 @@ import { EXPERT_PLAN_FIXTURES } from '../src/expert/fixtures.js';
 import { planToScript } from '../src/expert/plan.js';
 import { compileExpert } from '../src/expert/script.js';
 import { Cf09Desk } from '../src/gptnative/desk.js';
+import { ExecExchange } from '../src/gptnative/exchange.js';
 import type { Llm } from '../src/gptnative/pipeline.js';
 import { FakeTtsTransport } from '../src/production/fakeTts.js';
 import { syncVoiced } from '../src/production/produce.js';
@@ -22,7 +23,7 @@ const OWNER = 777000111;
 const MOCK_MATERIALS_FOR_PLAN = { lines: [{ id: 'l01', startSec: 0, durSec: 2 }] } as never;
 const texts = (tg: MockTelegram) => tg.calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.params.text));
 
-async function setup(over: Record<string, string>, sandboxOk: boolean, llmText?: string) {
+async function setup(over: Record<string, string>, sandboxOk: boolean, llmText?: string, exchange?: ExecExchange) {
   const dataDir = tmpDir();
   const env = testEnv({ CF_DATA_DIR: dataDir, TELEGRAM_BOT_TOKEN: FAKE.telegram, TELEGRAM_OWNER_ID: String(OWNER), TELEGRAM_SEND_ENABLED: 'true', BOT_ENABLED: 'true', PAID_OPERATIONS_ALLOWED: 'true', YANDEX_SPEECHKIT_API_KEY: FAKE.yandex, YANDEX_FOLDER_ID: 'fake-folder', ...over });
   const tg = new MockTelegram();
@@ -41,7 +42,7 @@ async function setup(over: Record<string, string>, sandboxOk: boolean, llmText?:
     const text = c.operation === 'cf09.plan' ? JSON.stringify(mockPlanFor(MOCK_MATERIALS_FOR_PLAN)) : c.operation === 'cf09.plancheck' ? JSON.stringify(MOCK_PLAN_CHECK_OK) : llmText;
     return { text, costRub: 0.22 };
   } };
-  const desk = new Cf09Desk({ env, store, messenger, speechkit, ownerChatId: OWNER, llm, sandbox: async () => (sandboxOk ? { ok: true } : { ok: false, reason: 'unshare: Operation not permitted' }), listModels: async () => ['gpt-6.2-astra', 'gpt-6-luna'] });
+  const desk = new Cf09Desk({ env, store, messenger, speechkit, ownerChatId: OWNER, llm, ...(exchange ? { exchange } : {}), sandbox: async () => (sandboxOk ? { ok: true } : { ok: false, reason: 'unshare: Operation not permitted' }), listModels: async () => ['gpt-6.2-astra', 'gpt-6-luna'] });
   const app = new BotApp({ env, store, messenger, ledger, cf09: desk });
   return { env, tg, app, u: new UpdateFactory(OWNER), llmCalls, dataDir, ttsCalls: () => tts.calls.length };
 }
@@ -106,7 +107,7 @@ describe('CF-09.3: команды владельца в Telegram', () => {
     await s.app.handleUpdate(s.u.text('/cf09prepare p34'));
     await s.app.handleUpdate(s.u.text('/cf09generate p34'));
     expect(s.llmCalls).toHaveLength(0);
-    expect(texts(s.tg).at(-1)).toMatch(/Standard 15 ₽ на попытку.*резерв 1.5 ₽/);
+    expect(texts(s.tg).at(-1)).toMatch(/Standard: 15 ₽ на попытку = GPT 9 \+ прочее 6.*резерв 1 ₽/);
     const m = [...s.tg.calls].reverse().find((c) => (c.params.reply_markup as { inline_keyboard?: unknown[] } | undefined)?.inline_keyboard);
     const data = (m!.params.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard[0]![0]!.callback_data;
     expect(data).toMatch(/^c9\|gen\|p34-luna\|\d+\|s$/);
@@ -117,6 +118,22 @@ describe('CF-09.3: команды владельца в Telegram', () => {
     expect(texts(s.tg).at(-1)).toMatch(/уже начат/);
     expect(s.llmCalls).toHaveLength(3);
   });
+
+  it('с включённым обменом пакет уходит в очередь исполнителя, а не в Telegram; /cf09exec показывает состояние', async () => {
+    const ex = new ExecExchange(path.join(tmpDir(), 'x'), undefined);
+    ex.issueToken();
+    const s = await setup(FULL, false, JSON.stringify(MOCK_PACKAGE), ex);
+    await s.app.handleUpdate(s.u.text('/cf09prepare p34'));
+    await s.app.handleUpdate(s.u.text('/cf09generate p34'));
+    const m = [...s.tg.calls].reverse().find((c) => (c.params.reply_markup as { inline_keyboard?: unknown[] } | undefined)?.inline_keyboard);
+    await s.app.handleUpdate(s.u.click((m!.params.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard[0]![0]!.callback_data, m!.messageId!));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(ex.status().queued).toBe(1);
+    expect(texts(s.tg).join('\n')).toMatch(/поставлен в очередь исполнителя/);
+    expect(s.tg.calls.filter((x) => x.method === 'sendDocument' && String((x.params as { caption?: string }).caption).includes('cf09-scenes')).length).toBe(0);
+    await s.app.handleUpdate(s.u.text('/cf09exec'));
+    expect(texts(s.tg).at(-1)).toMatch(/Исполнитель: НЕ на связи.*ждут 1.*попыток 1\/40/s);
+  }, 30_000);
 
   it('подписи архивов экранируются (HTML), resend повторяет текущий пакет без GPT и расходов, Luna не называется Astra', async () => {
     const s = await setup(FULL, false, JSON.stringify(MOCK_PACKAGE));

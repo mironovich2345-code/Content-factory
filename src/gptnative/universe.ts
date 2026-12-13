@@ -9,6 +9,8 @@ import type { Materials } from './types.js';
  */
 export interface Universe {
   id: string;
+  /** Версия вселенной (ресурсы принадлежат версии). */
+  version: number;
   /** Кто и для кого делает мультфильмы — одна фраза для инструкций режиссёра. */
   brief: string;
   /** Короткое описание для критика. */
@@ -23,6 +25,7 @@ export interface Universe {
 
 export const GENNADY_UNIVERSE: Universe = {
   id: 'gennady',
+  version: 1,
   ...GENNADY_PARTS,
   kitDocs: KIT_DOCS,
   kitModule: 'src/gptnative/kit.tsx',

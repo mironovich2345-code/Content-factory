@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { muxNormalized } from './audio.js';
+import { createHash } from 'node:crypto';
+import { measureLoudness, muxNormalized } from './audio.js';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -51,6 +52,8 @@ export async function executePackage(pkgTgz: string, outDir: string, opts: { log
 
   const jpg = (png: string, out: string) => run('ffmpeg', ['-v', 'error', '-y', '-i', png, '-vf', 'scale=540:-2', '-q:v', '5', out], { timeout: 60_000 });
   let mp4: string | undefined;
+  const t0 = Date.now();
+  let videoInfo: { videoSha256: string; videoBytes: number; lufs?: number; truePeakDb?: number } | undefined;
   if (man.want === 'stills') {
     const st = await renderStills(renderEnv, m, scenes, man.frames.map((f) => ({ frame: f.frame, name: f.name })));
     if (!st.ok) return finishFail(`рендер контрольных кадров не удался: ${st.error ?? '?'}`);
@@ -68,9 +71,14 @@ export async function executePackage(pkgTgz: string, outDir: string, opts: { log
     } else copyFileSync(raw, mp4);
     const fs = await extractFrames(mp4, man.frames.map((f) => ({ t: f.t, reason: f.name })), path.join(work, 'vframes'));
     fs.forEach((f, i) => copyFileSync(f.jpg, path.join(res, 'frames', `${man.frames[i]!.name}.jpg`)));
+    // CF-09.7: готовый MP4 едет в результате; контрольная сумма — в манифесте и привязывается Railway к результату QC
+    const bytes = readFileSync(mp4);
+    copyFileSync(mp4, path.join(res, 'video.mp4'));
+    videoInfo = { videoSha256: createHash('sha256').update(bytes).digest('hex'), videoBytes: bytes.length };
+    try { const l = await measureLoudness(mp4); if (Number.isFinite(l.lufs)) { videoInfo.lufs = l.lufs; videoInfo.truePeakDb = l.truePeakDb; } } catch { /* измерение необязательно */ }
   }
-  writeFileSync(path.join(res, 'manifest.json'), JSON.stringify({ id: man.id, version: man.version, want: man.want, ok: true }));
-  await packTgz(res, resultTgz, ['manifest.json', 'frames']);
+  writeFileSync(path.join(res, 'manifest.json'), JSON.stringify({ id: man.id, version: man.version, want: man.want, ok: true, renderSec: Math.round((Date.now() - t0) / 100) / 10, ...(videoInfo ?? {}) }));
+  await packTgz(res, resultTgz, ['manifest.json', 'frames', ...(videoInfo ? ['video.mp4'] : [])]);
   log(`${tag}: готово → ${resultTgz}${mp4 ? `; видео ${mp4}` : ''} (кадров ${readdirSync(path.join(res, 'frames')).length})`);
   return { ok: true, resultTgz, ...(mp4 ? { mp4 } : {}) };
 }
@@ -80,5 +88,5 @@ if (process.argv[1] && /executor\.(js|ts)$/.test(process.argv[1])) {
   const [pkg, out] = process.argv.slice(2);
   if (!pkg || !out) { console.error('Использование: executor <cf09-scenes-….tgz> <каталог вывода>'); process.exit(2); }
   mkdirSync(path.resolve(out), { recursive: true });
-  executePackage(path.resolve(pkg), path.resolve(out), { log: console.log }).then((r) => { console.log(r.ok ? `ГОТОВО: архив кадров ${path.basename(r.resultTgz)} (отправьте его боту)` : `ОШИБКА РЕНДЕРА (архив с описанием ошибки тоже можно отправить боту): ${r.resultTgz}\n${r.error}`); process.exit(r.ok ? 0 : 1); }).catch((e) => { console.error((e as Error).message); process.exit(3); });
+  executePackage(path.resolve(pkg), path.resolve(out), { log: console.log }).then((r) => { console.log(r.ok ? `ГОТОВО: архив кадров ${path.basename(r.resultTgz)} (вернётся к боту автоматически агентом или вручную)` : `ОШИБКА РЕНДЕРА (архив с описанием ошибки тоже можно отправить боту): ${r.resultTgz}\n${r.error}`); process.exit(r.ok ? 0 : 1); }).catch((e) => { console.error((e as Error).message); process.exit(3); });
 }

@@ -16,7 +16,8 @@ import { ExperimentBudget, capRub, reserveFor, type Tier } from './budget.js';
 import { estimateFor, planLines } from './estimate.js';
 import { exportMaterials } from './export.js';
 import type { ExecExchange } from './exchange.js';
-import { RemoteFlow, summarize } from './remote.js';
+import { AttemptQuota, afterStep } from './loop.js';
+import { RemoteFlow, summarize, type StepResult } from './remote.js';
 import { runExperiment, type Llm, type RenderPort } from './pipeline.js';
 import { renderStills, renderVideoFile } from './render.js';
 import { sandboxAvailable } from './sandbox.js';
@@ -51,7 +52,31 @@ export class Cf09Desk {
   private running = false;
   constructor(private readonly d: Cf09Deps) {
     // результат исполнителя приходит без участия человека: тот же приём, что и у присланного архива
-    d.exchange?.onResult(async ({ id, resultFile }) => { await this.ingestFile(id, resultFile, 'автоматически от исполнителя'); });
+    d.exchange?.onResult(async ({ id, resultFile }) => { await this.ingestFile(id, resultFile, 'автоматически от исполнителя', true); });
+    d.exchange?.onFailed(async ({ id, reason }) => { await this.say(`⛔ ${id}: задание исполнителя завершилось неудачей — ${reason}. Расходы GPT сохранены, повторной оплаты не будет.`); });
+    if (d.exchange) {
+      // восстановление после перезапуска/сбоя и периодическая уборка; таймер не удерживает процесс
+      void d.exchange.sweep().catch(() => undefined);
+      // однократное уведомление владельца при появлении/изменении тревог исполнителя (офлайн, диск, неудачные задания)
+      let lastAlerts = '';
+      setInterval(() => void d.exchange!.sweep().then(async () => {
+        const a = d.exchange!.status().alerts.join('; ');
+        if (a && a !== lastAlerts) await this.say(`⚠️ Исполнитель CF-09: ${a}`);
+        lastAlerts = a;
+      }).catch(() => undefined), 60_000).unref();
+    }
+  }
+
+  private quota(): AttemptQuota { return new AttemptQuota(path.join(this.base, 'quota'), 'owner'); }
+
+  /** /cf09exec — состояние исполнителя и очереди обмена (бесплатно). */
+  async execStatus(): Promise<void> {
+    const x = this.d.exchange;
+    if (!x) return void (await this.say('Обмен с исполнителем выключен (CF09_EXEC_ENABLED не задан). Работает ручной режим.'));
+    const st = x.status();
+    const u = this.quota().usage();
+    await this.say([`🛰 Исполнитель: ${st.executorOnline ? 'на связи' : 'НЕ на связи'}; очередь: ждут ${st.queued}, в работе ${st.leased}, результатов к обработке ${st.awaitingProcessing}, выполнено ${st.done}, неудач ${st.failed}; диск обмена ${st.diskMb}/${st.maxMb} МБ.`,
+      `Месяц: попыток ${u.attempts}/40, готовых роликов ${u.ready}; GPT ${u.gptRub.toFixed(2)} ₽, прочее ${u.otherRub.toFixed(2)} ₽.`, ...st.alerts.map((a) => `⚠️ ${a}`)].join('\n'));
   }
 
   private get base(): string { return path.join(path.resolve(PROJECT_ROOT, this.d.env.CF_DATA_DIR), 'cf09'); }
@@ -163,7 +188,7 @@ export class Cf09Desk {
 
   /** /cf09generate p34 — смета и кнопка. Код GPT на Railway не исполняется. */
   async generateRequest(base: string, astra = false, tierArg?: Tier): Promise<void> {
-    // CF-09.6: Luna по умолчанию работает в коммерческом потолке попытки (Standard 15 ₽ / Pro 25 ₽ с инфраструктурой); Astra — прежний потолок, только по явной команде
+    // CF-09.6: Luna по умолчанию работает в коммерческом потолке попытки (Standard 15 ₽ = GPT 9 + прочее 6; Pro 25 ₽ = GPT 18 + прочее 7); Astra — прежний потолок, только по явной команде
     const tier: Tier | undefined = astra ? undefined : (tierArg ?? 'standard');
     if (!/^p\d+$/.test(base)) return void (await this.say('Формат: /cf09generate p34 [astra] (по умолчанию Luna; Astra — только по явной команде)'));
     const id = astra ? `${base}-astra` : `${base}-luna`;
@@ -181,7 +206,7 @@ export class Cf09Desk {
     const block = this.keyBlockers(m, id, tier);
     if (block) return void (await this.say(`⛔ Генерация не начата: ${block}`));
     const plan = this.planFor(id, m, tier);
-    await this.d.messenger.send(this.d.ownerChatId, [`💳 Смета ${id} (генерация на Railway, рендер снаружи)`, ...planLines(plan), `Единый бюджет на ВСЕ этапы: ${tier ? `тариф ${tier === 'pro' ? 'Pro 25' : 'Standard 15'} ₽ на попытку с инфраструктурой → GPT-потолок ${capRub(this.d.env, tier)} ₽` : `потолок ${capRub(this.d.env)} ₽`}, неприкосновенный резерв ${reserveFor(tier)} ₽ (планируется ≤ ${capRub(this.d.env, tier) - reserveFor(tier)} ₽). Расходы суммируются между генерацией, проверками и исправлениями.`].join('\n'),
+    await this.d.messenger.send(this.d.ownerChatId, [`💳 Смета ${id} (генерация на Railway, рендер снаружи)`, ...planLines(plan), `Единый бюджет на ВСЕ этапы: ${tier ? `тариф ${tier === 'pro' ? 'Pro: 25 ₽ на попытку = GPT 18 + прочее 7' : 'Standard: 15 ₽ на попытку = GPT 9 + прочее 6'} → GPT-потолок ${capRub(this.d.env, tier)} ₽` : `потолок ${capRub(this.d.env)} ₽`}, неприкосновенный резерв ${reserveFor(tier)} ₽ (планируется ≤ ${capRub(this.d.env, tier) - reserveFor(tier)} ₽). Расходы суммируются между генерацией, проверками и исправлениями.`].join('\n'),
       { inline_keyboard: [[{ text: `✅ Подтверждаю, вызвать ${this.model(id)}`, callback_data: `c9|gen|${id}|${Math.ceil(plan.worstTotalRub * 100)}${tier ? `|${tier === 'pro' ? 'p' : 's'}` : ''}` }, { text: 'Отмена', callback_data: 'c9|no' }]] });
   }
 
@@ -218,17 +243,22 @@ export class Cf09Desk {
     await this.say(parts.join('\n\n'));
   }
 
-  private async step(id: string, work: (f: RemoteFlow) => Promise<{ message: string; packagePath?: string }>, m: Materials, tier?: Tier): Promise<void> {
+  private async step(id: string, work: (f: RemoteFlow) => Promise<StepResult>, m: Materials, tier?: Tier, rethrow = false): Promise<void> {
     this.running = true;
     try {
-      const r = await work(this.flow(id, m, tier));
+      const flow = this.flow(id, m, tier);
+      const r = await work(flow);
       const st = this.flow(id, m).load();
       await this.say(st && st.status !== 'awaiting_render' ? `${r.message}\n\n${summarize(st)}` : r.message);
-      if (r.packagePath) {
-        await this.sendPackage(id, r.packagePath);
-      }
-    } catch (e) { await this.say(`⛔ ${id}: ${(e as Error).message.slice(0, 300)}`); }
-    finally { this.running = false; }
+      await afterStep({
+        autoExperimental: !!this.d.exchange?.enabled, quota: this.quota(),
+        sendPackage: (i, f) => this.sendPackage(i, f), notify: (t) => this.say(t).then(() => undefined),
+        deliver: (file, caption) => this.d.messenger.sendFile(this.d.ownerChatId, { method: 'sendVideo', field: 'video', file, caption: esc(caption) }).then(() => undefined),
+      }, id, this.flow(id, m), r);
+    } catch (e) {
+      await this.say(`⛔ ${id}: ${(e as Error).message.slice(0, 300)}`);
+      if (rethrow) throw e;
+    } finally { this.running = false; }
   }
 
   /** Архив кадров от внешнего исполнителя (документ cf09-frames-*.tgz) → QC → исправления. */
@@ -251,12 +281,12 @@ export class Cf09Desk {
     await this.ingestFile(id, file, `получены (${(buf.length / 1024).toFixed(0)} КБ)`);
   }
 
-  private async ingestFile(id: string, file: string, how: string): Promise<void> {
+  private async ingestFile(id: string, file: string, how: string, rethrow = false): Promise<void> {
     const m = this.materials(id);
     if (!m) return void (await this.say(`⛔ Материалы ${id} не подготовлены.`));
-    if (this.running) return void (await this.say('⛔ Платный этап уже выполняется; результат сохранён, повторите приём.'));
+    if (this.running) { if (rethrow) throw new Error('платный этап уже выполняется — результат будет обработан повторно'); return void (await this.say('⛔ Платный этап уже выполняется; результат сохранён, повторите приём.')); }
     await this.say(`📥 Кадры ${id} ${how}. QC выполняется — платный вызов Luna в пределах общего бюджета.`);
-    await this.step(id, (f) => f.ingest(file), m);
+    await this.step(id, (f) => f.ingest(file), m, undefined, rethrow);
   }
 
   private async blockers(m: Materials): Promise<string | undefined> {
@@ -283,6 +313,9 @@ export class Cf09Desk {
       if (block) { await this.d.messenger.answerCallback(q.id, 'Заблокировано'); return void (await this.say(`⛔ ${block}`)); }
       if (String(Math.ceil(this.planFor(id, mg, tier).worstTotalRub * 100)) !== token) { await this.d.messenger.answerCallback(q.id, 'Смета изменилась'); return void (await this.say('⛔ Смета изменилась — повторите /cf09generate.')); }
       if (this.running) return void (await this.d.messenger.answerCallback(q.id, 'Уже выполняется'));
+      const qt = this.quota().canStart();
+      if (!qt.ok) { await this.d.messenger.answerCallback(q.id, 'Лимит попыток'); return void (await this.say(`⛔ ${qt.reason}`)); }
+      this.quota().recordStart(id);
       await this.d.messenger.answerCallback(q.id, 'Запускаю');
       await this.say(`▶️ ${id}: ${this.model(id)} создаёт сцены (код не исполняется на Railway).`);
       void this.step(id, (f) => f.generate(), mg, tier);

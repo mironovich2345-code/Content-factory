@@ -179,10 +179,11 @@ export class BotApp {
       await this.sendLooks(chat);
       return;
     }
-    const c9 = /^\/cf09(check|prepare|run|generate|compare|resend|final)(?:@\w+)?(?:\s+(p\d+))?(?:\s+(again|luna|astra|pro|standard))?$/.exec(text);
+    const c9 = /^\/cf09(check|prepare|run|generate|compare|resend|final|exec)(?:@\w+)?(?:\s+(p\d+))?(?:\s+(again|luna|astra|pro|standard))?$/.exec(text);
     if (c9) {
       const desk = this.d.cf09;
       if (!desk) await this.d.messenger.send(chat, 'CF-09 не подключён.');
+      else if (c9[1] === 'exec') await desk.execStatus();
       else if (c9[1] === 'check') await desk.check(c9[2]);
       else if (!c9[2]) await this.d.messenger.send(chat, `Формат: /cf09${c9[1]} p34`);
       else if (c9[1] === 'prepare') await desk.prepare(c9[2]);

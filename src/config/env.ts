@@ -159,6 +159,12 @@ export const EnvSchema = z.object({
   CF09_REASONING_EFFORT: optionalSecret,
   CF09_AUX_REASONING_EFFORT: optionalSecret,
   CF09_BUDGET_RUB: num(100),
+  /** CF-09.7: обмен с внешним исполнителем (HTTP-маршруты /cf09/exec/*). По умолчанию ВЫКЛЮЧЕН. */
+  CF09_EXEC_ENABLED: boolFlag,
+  /** Оценка стоимости минуты работы исполнителя, ₽ (аренда VM / число минут); учитывается в «прочих расходах» попытки. */
+  CF09_EXEC_RUB_PER_MIN: num(0.1),
+  /** Предел дискового пространства очереди обмена, МБ. */
+  CF09_EXCHANGE_MAX_MB: num(1500),
   /** reasoning.effort для моделей с рассуждением (minimal | low | medium | high). Пусто — не передаётся. */
   OPENAI_REASONING_EFFORT: optionalSecret,
 

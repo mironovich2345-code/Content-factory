@@ -80,7 +80,7 @@ ${u.kitDocs}`;
 export function directorInput(m: Materials, referenceNote?: string, plan?: Plan): string {
   return [
     `Название: ${m.title}`,
-    `Образ Геннадия: ${m.look}. Длительность ролика totalSec = ${m.totalSec.toFixed(2)} с.`,
+    `Образ главного героя: ${m.look}. Длительность ролика totalSec = ${m.totalSec.toFixed(2)} с.`,
     'Реплики (утверждены; start/dur в секундах от начала ролика; phrases — фразы субтитров со смещением):',
     ...m.lines.map((l) => `- ${l.id} [${l.startSec.toFixed(2)}–${(l.startSec + l.durSec).toFixed(2)}] ${l.actor}: ${l.text}${l.phrases?.length ? ` | фразы: ${l.phrases.map((p) => `${p.at.toFixed(2)}:«${p.text}»`).join(' ')}` : ''}`),
     ...(referenceNote ? [referenceNote] : []),

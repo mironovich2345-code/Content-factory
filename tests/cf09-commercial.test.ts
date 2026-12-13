@@ -29,17 +29,17 @@ function fake(cost: number, script: Record<string, (n: number) => string>) {
 const okScript = { 'cf09.plan': () => JSON.stringify(mockPlanFor(MOCK_MATERIALS)), 'cf09.director': () => JSON.stringify(MOCK_PACKAGE), 'cf09.plancheck': () => JSON.stringify({ score: 90, mismatches: [] }), 'cf09.critic': () => JSON.stringify({ score: 95, verdict: 'accept', defects: [], summary: '' }), 'cf09.fix': () => JSON.stringify({ scenes: [MOCK_PACKAGE.scenes[0]] }) };
 
 describe('CF-09.6: коммерческие потолки попытки', () => {
-  it('Standard 15 ₽ и Pro 25 ₽ с инфраструктурой: потолок GPT 13 и 22 ₽, запросы за потолок не отправляются', async () => {
-    const f = fake(6, okScript);
+  it('Standard 15 ₽ (GPT 9 + прочее 6) и Pro 25 ₽ (GPT 18 + прочее 7), запросы за потолок не отправляются', async () => {
+    const f = fake(4.5, okScript);
     const r = await new RemoteFlow({ env, llm: f.llm, dir: flowDir(), materials: MOCK_MATERIALS, materialsDir: '.', tier: 'standard' }).generate();
     expect(r.state.tier).toBe('standard');
     expect(f.calls.map((c) => c.operation)).toEqual(['cf09.plan', 'cf09.director']); // проверка плана (≥ резерва) не отправлена
-    expect(r.state.spentRub).toBe(12);
-    expect(r.message).toMatch(/из 13 ₽/);
+    expect(r.state.spentRub).toBe(9);
+    expect(r.message).toMatch(/из 9 ₽/);
     const g = fake(0.1, okScript);
     const p = await new RemoteFlow({ env, llm: g.llm, dir: flowDir(), materials: MOCK_MATERIALS, materialsDir: '.', tier: 'pro' }).generate();
-    expect(p.message).toMatch(/из 22 ₽/);
-    expect(summarize(p.state)).toMatch(/Pro 25/);
+    expect(p.message).toMatch(/из 18 ₽/);
+    expect(summarize(p.state)).toMatch(/Pro \(18 ₽; всего 25/);
   });
 });
 
@@ -99,6 +99,16 @@ describe('CF-09.6: нормализация громкости −14 LUFS с о�
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=220:d=10:sample_rate=24000', '-f', 'lavfi', '-i', 'sine=f=330:d=10:sample_rate=24000', '-filter_complex', `amix=inputs=2,volume=${vol}`, path.join(d, 'a.wav')]);
     return d;
   };
+  it('реальная речь (пиковый сигнал) тоже приходит к −14 LUFS, пик ниже −1 дБ', async () => {
+    const d = tmpd('cf09a-');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=12:r=30', '-pix_fmt', 'yuv420p', path.join(d, 'v.mp4')]);
+    execFileSync('espeak-ng', ['-v', 'ru', '-s', '140', '-w', path.join(d, 'r.wav'), 'Пришло письмо: срочно подтвердите пароль. Сначала посмотрите на адрес отправителя. Если домен странный, это почти всегда обман.']);
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path.join(d, 'r.wav'), '-af', 'volume=0.4', '-ar', '48000', '-ac', '1', path.join(d, 'a.wav')]);
+    await muxNormalized(path.join(d, 'v.mp4'), path.join(d, 'a.wav'), path.join(d, 'o.mp4'));
+    const m = await measureLoudness(path.join(d, 'o.mp4'));
+    expect(Math.abs(m.lufs - -14)).toBeLessThan(1);
+    expect(m.truePeakDb).toBeLessThanOrEqual(-1);
+  }, 60_000);
   for (const vol of ['0.05', '4.0']) {
     it(`громкость близка к −14 LUFS, пик ниже −1 дБ (исходная дорожка ×${vol})`, async () => {
       const d = mk(vol);

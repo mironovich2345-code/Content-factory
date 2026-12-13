@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { modelFor } from '../adapters/openaiModels.js';
@@ -36,7 +37,7 @@ export interface RemoteState {
   spentRub: number;
   calls: ExperimentBudget['log'];
   history: HistoryItem[];
-  status: 'awaiting_render' | 'accepted' | 'stopped' | 'experimental';
+  status: 'awaiting_render' | 'accepted' | 'stopped' | 'experimental' | 'experimental_ready';
   stoppedBecause?: string;
   /** Метрики производства (CF-09.4): время и стоимость по этапам. */
   startedAt?: string;
@@ -54,6 +55,16 @@ export interface RemoteState {
   /** true только у ролика, допущенного QC. Экспериментальный MP4 (и любой недопущенный) публиковать нельзя. */
   publishable?: boolean;
   experimental?: boolean;
+  /** CF-09.7: итоговый MP4 (копия у Railway), его SHA-256 и привязанный к нему результат QC. */
+  video?: { v: number; file: string; sha256: string; bytes: number; experimental: boolean; qcScore?: number; qcSha256?: string; lufs?: number; truePeakDb?: number };
+  /** Прочие расходы попытки (рендер исполнителя по минутам + озвучка, если известна), ₽ — к потолку «прочее» тарифа. */
+  infraRub?: number;
+  renderSec?: number;
+  /** Кеш оплаченного ответа QC: повторная обработка того же результата не платит повторно. */
+  qc?: { key: string; text: string };
+  /** Ключ последнего полностью обработанного результата исполнителя (дедупликация). */
+  lastIngest?: string;
+  delivered?: boolean;
 }
 
 /** Страж публикации: только допущенный QC ролик. Экспериментальные и недопущенные — никогда. */
@@ -64,7 +75,8 @@ const modelName = (d?: 'native' | 'native_aux') => (d === 'native' ? 'Astra' : '
 
 export interface StepResult { message: string; packagePath?: string; state: RemoteState }
 const blocking = (d: Critique['defects'][number]) => d.severity !== 'minor';
-export const FRAMES_ALLOWED = /^(manifest\.json|error\.txt|frames\/?|frames\/[\w.-]+\.jpg)$/;
+export const FRAMES_ALLOWED = /^(manifest\.json|error\.txt|video\.mp4|frames\/?|frames\/[\w.-]+\.jpg)$/;
+const MAX_VIDEO = 25 * 1024 * 1024;
 const MAX_JPG = 400_000;
 
 export class RemoteFlow {
@@ -211,14 +223,24 @@ export class RemoteFlow {
 
   /** Шаг 2: кадры от внешнего исполнителя → Luna-QC → принять / запросить итоговое видео / исправить сцены Astra. */
   async ingest(framesTgz: string): Promise<StepResult> {
+    const key = createHash('sha256').update(readFileSync(framesTgz)).digest('hex');
+    const s0 = this.load();
+    if (s0?.lastIngest === key) return { message: `Результат уже обработан (${key.slice(0, 8)}): повторная оплата и повторная обработка не выполняются.`, state: s0 };
+    const r = await this.ingestInner(framesTgz, key);
+    const s1 = this.load();
+    if (s1) { s1.lastIngest = key; delete s1.qc; this.save(s1); r.state = s1; }
+    return r;
+  }
+
+  private async ingestInner(framesTgz: string, key: string): Promise<StepResult> {
     const s = this.load();
     if (!s) throw new Error('эксперимент не начат: сначала /cf09generate');
-    if (s.status !== 'awaiting_render') throw new Error(`эксперимент уже в статусе «${s.status}»`);
+    if (s.status !== 'awaiting_render' && !(s.status === 'experimental' && s.want === 'final')) throw new Error(`эксперимент уже в статусе «${s.status}»`);
     const { env, materials: m } = this.o;
     const b = this.budget(s);
     const dest = path.join(this.o.dir, 'remote', `in-v${s.version}-${s.want}`);
     await safeUnpack(framesTgz, dest, FRAMES_ALLOWED);
-    const man = existsSync(path.join(dest, 'manifest.json')) ? (JSON.parse(readFileSync(path.join(dest, 'manifest.json'), 'utf8')) as { id?: string; version?: number; want?: string; ok?: boolean }) : {};
+    const man = existsSync(path.join(dest, 'manifest.json')) ? (JSON.parse(readFileSync(path.join(dest, 'manifest.json'), 'utf8')) as { id?: string; version?: number; want?: string; ok?: boolean; renderSec?: number; videoSha256?: string; videoBytes?: number; lufs?: number; truePeakDb?: number }) : {};
     if (man.id !== s.id || man.version !== s.version || man.want !== s.want) throw new Error(`архив не от этой версии: ожидается ${s.id} v${s.version} «${s.want}», в архиве ${man.id} v${man.version} «${man.want}»`);
     // ошибка рендера у исполнителя → исправление кода (платная доработка, только сцена с ошибкой)
     if (man.ok === false || !existsSync(path.join(dest, 'frames'))) {
@@ -228,6 +250,28 @@ export class RemoteFlow {
       if (why) return this.stop(s, b, why);
       return this.afterScenes(s, b, 'Исправлена ошибка рендера.');
     }
+    // прочие расходы попытки: минуты работы исполнителя (+ озвучка, если известна) — к потолку «прочее» тарифа
+    if (typeof man.renderSec === 'number' && man.renderSec >= 0) { s.renderSec = (s.renderSec ?? 0) + man.renderSec; s.infraRub = (s.infraRub ?? 0) + (man.renderSec / 60) * env.CF09_EXEC_RUB_PER_MIN; }
+    const otherCap = s.tier ? TIERS[s.tier].other : Infinity;
+    // итоговое видео: сохраняем копию, сверяем контрольную сумму с манифестом
+    let video: RemoteState['video'];
+    if (s.want === 'final') {
+      const vf = path.join(dest, 'video.mp4');
+      if (!existsSync(vf)) return this.stop(s, b, 'исполнитель не вернул итоговый MP4 (video.mp4)');
+      const bytes = readFileSync(vf);
+      const sha = createHash('sha256').update(bytes).digest('hex');
+      if (bytes.length > MAX_VIDEO || sha !== man.videoSha256) return this.stop(s, b, 'контрольная сумма итогового MP4 не совпала с манифестом исполнителя — результат отвергнут');
+      const keep = path.join(this.o.dir, 'remote', 'video', `${s.id}-v${s.version}${s.experimental ? '-EXPERIMENTAL' : ''}.mp4`);
+      mkdirSync(path.dirname(keep), { recursive: true });
+      copyFileSync(vf, keep);
+      video = { v: s.version, file: keep, sha256: sha, bytes: bytes.length, experimental: !!s.experimental, ...(man.lufs !== undefined ? { lufs: man.lufs } : {}), ...(man.truePeakDb !== undefined ? { truePeakDb: man.truePeakDb } : {}) };
+    }
+    // экспериментальный итог: QC не выполняется (бесплатно), публикация запрещена
+    if (s.status === 'experimental' && video) {
+      s.video = video; s.status = 'experimental_ready'; s.publishable = false;
+      return this.finish(s, b, `🧪 Экспериментальный MP4 ${s.id} v${s.version} получен (SHA-256 ${video.sha256.slice(0, 12)}…). QC не пройден — только для ручной оценки, публикация запрещена.`);
+    }
+    if ((s.infraRub ?? 0) > otherCap) return this.stop(s, b, `прочие расходы попытки ${s.infraRub!.toFixed(2)} ₽ превысили потолок ${otherCap} ₽ тарифа`);
     const images: string[] = [];
     for (const f of s.frames) {
       const file = path.join(dest, 'frames', `${f.name}.jpg`);
@@ -240,13 +284,16 @@ export class RemoteFlow {
     const prev = (s.best && s.history.find((h) => h.v === s.best!.v && h.score !== undefined && !h.restoredFrom)) || [...s.history].reverse().find((h) => h.score !== undefined && !h.restoredFrom);
     const input = criticInput(m, s.frames, m.lines.map((l) => l.text).join(' '), safeZoneBrief(), prev ? { v: prev.v, score: prev.score!, defects: prev.defectList ?? [] } : undefined);
     const plan = estimateFor(env, m, undefined, s.tier);
-    const r = await this.call(b, { task: 'native_aux', instructions: criticInstructions(this.u), input, images, jsonSchema: { name: 'critique', schema: CRITIQUE_JSON_SCHEMA }, maxOutputTokens: plan.criticOutCap, operation: `cf09.critic.${s.want}` }, criticInstructions(this.u).length + input.length, images.length * (env.QC_IMAGE_INPUT_TOKENS ?? 300), 0);
+    let r: LlmResult | string;
+    if (s.qc?.key === key) r = { text: s.qc.text, costRub: 0 }; // оплаченный ответ уже есть: повторной оплаты нет
+    else r = await this.call(b, { task: 'native_aux', instructions: criticInstructions(this.u), input, images, jsonSchema: { name: 'critique', schema: CRITIQUE_JSON_SCHEMA }, maxOutputTokens: plan.criticOutCap, operation: `cf09.critic.${s.want}` }, criticInstructions(this.u).length + input.length, images.length * (env.QC_IMAGE_INPUT_TOKENS ?? 300), 0);
     if (typeof r === 'string') return this.stop(s, b, r);
+    if (s.qc?.key !== key) { s.qc = { key, text: r.text }; s.spentRub = b.spent; s.calls = b.log; this.save(s); }
     let c: Critique;
     try { c = CritiqueSchema.parse(JSON.parse(r.text)); } catch (e) { return this.stop(s, b, `ответ критика не разобран: ${(e as Error).message.slice(0, 120)}`); }
     const defects = c.defects.filter(blocking);
     const ok = c.verdict === 'accept' && c.score >= 88 && !defects.length;
-    s.history.push({ v: s.version, want: s.want, score: c.score, verdict: c.verdict, defects: defects.length, defectList: defects, sceneOf: s.version });
+    s.history.push({ v: s.version, want: s.want, score: c.score, verdict: c.verdict, defects: defects.length, defectList: defects, sceneOf: s.version, ...(video ? { note: `видео SHA-256 ${video.sha256}` } : {}) });
     // лучшая версия сохраняется; при регрессии следующая правка идёт от лучшей версии, а не от худшей
     let regress = '';
     let fixDefects = defects;
@@ -261,7 +308,7 @@ export class RemoteFlow {
     }
     const sum = `QC (Luna), v${s.version} «${s.want === 'final' ? 'итоговое видео' : 'кадры'}»: оценка ${c.score}, дефектов ${defects.length}.${regress}`;
     if (ok && s.want === 'stills') { s.want = 'final'; return this.afterScenes(s, b, `${sum} Кадры допущены — нужен итоговый рендер с озвучкой.`); }
-    if (ok) { s.status = 'accepted'; s.publishable = true; return this.finish(s, b, `✅ ${sum} ДОПУЩЕНО. MP4 лежит у исполнителя (${s.id}-v${s.version}.mp4). Потрачено ${b.spent.toFixed(2)} ₽ из ${b.cap} ₽.`); }
+    if (ok) { if (video) s.video = { ...video, qcScore: c.score, qcSha256: video.sha256 }; s.status = 'accepted'; s.publishable = true; return this.finish(s, b, `✅ ${sum} ДОПУЩЕНО. MP4 лежит у исполнителя (${s.id}-v${s.version}.mp4). Потрачено ${b.spent.toFixed(2)} ₽ из ${b.cap} ₽.`); }
     if (s.iterations >= MAX_FIX_ITERATIONS) return this.stop(s, b, `${sum} Две доработки исчерпаны. Дефекты: ${defects.map((d) => `${d.sceneId}@${d.at.toFixed(1)}: ${d.problem}`).join('; ').slice(0, 400)}`);
     const fixIds = [...new Set(fixDefects.map((d) => d.sceneId))];
     if (!fixIds.length) return this.stop(s, b, `${sum} Править нечего: у лучшей версии нет блокирующих дефектов.`);
@@ -288,12 +335,22 @@ export class RemoteFlow {
     return { message: `🧪 ${s.id}: экспериментальный итоговый рендер ${s.best ? `лучшей версии v${s.best.v} (оценка ${s.best.score})` : 'текущей версии'}. QC не пройден — ролик только для ручной оценки, публикация запрещена. GPT не вызывался, расходов нет.`, state: s, packagePath: await this.buildPackage(s) };
   }
 
+  /** Пакет текущей версии (для повторной постановки в очередь после сбоя). */
+  async currentPackage(): Promise<string | undefined> {
+    const s = this.load();
+    if (!s || !s.scenes.length || (s.status !== 'awaiting_render' && s.status !== 'experimental')) return undefined;
+    const f = path.join(this.o.dir, 'remote', `cf09-scenes-${s.id}-v${s.version}-${s.want}.tgz`);
+    return existsSync(f) ? f : this.buildPackage(s);
+  }
+
+  markDelivered(): void { const s = this.load(); if (s) { s.delivered = true; this.save(s); } }
+
   /** Пакет для внешнего исполнителя: сценарий (материалы), сцены, манифест; озвучка — только для итогового рендера. Без секретов. */
   async buildPackage(s: RemoteState): Promise<string> {
     const m = this.o.materials;
     const stage = path.join(this.o.dir, 'remote', `pkg-v${s.version}-${s.want}`);
     mkdirSync(path.join(stage, 'scenes'), { recursive: true });
-    writeFileSync(path.join(stage, 'manifest.json'), JSON.stringify({ id: s.id, version: s.version, want: s.want, fps: m.fps, frames: s.frames, ...(s.experimental ? { experimental: true } : {}), universe: m.universe ?? 'gennady' }, null, 2));
+    writeFileSync(path.join(stage, 'manifest.json'), JSON.stringify({ id: s.id, version: s.version, want: s.want, fps: m.fps, frames: s.frames, ...(s.experimental ? { experimental: true } : {}), universe: m.universe ?? 'gennady', universeVersion: m.universeVersion ?? 1 }, null, 2));
     writeFileSync(path.join(stage, 'materials.json'), JSON.stringify(m, null, 2));
     writeFileSync(path.join(stage, 'scenes.json'), JSON.stringify(s.scenes, null, 2));
     for (const sc of s.scenes) writeFileSync(path.join(stage, 'scenes', `${sc.id}.tsx`), sc.component);
@@ -310,7 +367,7 @@ export class RemoteFlow {
 }
 
 /** Метрики производства: стоимость каждого этапа, время, число исправлений, оценка. Стоимость инфраструктуры здесь НЕ измеряется — только API. */
-const capRubOf = (s: RemoteState): number => (s.tier ? TIERS[s.tier].total - TIERS[s.tier].infra : 100);
+const capRubOf = (s: RemoteState): number => (s.tier ? TIERS[s.tier].gpt : 100);
 export function summarize(s: RemoteState): string {
   const rows = s.calls.map((c) => `  ${c.op}${c.model ? ` [${c.model}]` : ''}: ${c.rub.toFixed(2)} ₽${c.ms ? `, ${(c.ms / 1000).toFixed(0)} с` : ''}`);
   const wall = s.startedAt && s.updatedAt ? Math.round((Date.parse(s.updatedAt) - Date.parse(s.startedAt)) / 60000) : undefined;
@@ -318,7 +375,7 @@ export function summarize(s: RemoteState): string {
   return [
     `Метрики ${s.id}: статус ${s.status}, режиссёр ${modelName(s.director)}${s.director === 'native' ? ' (явный выбор владельца)' : ''}${s.experimental ? ', ЭКСПЕРИМЕНТАЛЬНЫЙ ролик (публикация запрещена)' : ''}`,
     ...rows,
-    `Итого API: ${s.spentRub.toFixed(2)} ₽ из ${capRubOf(s)} ₽ (потолок ${s.tier ? `попытки ${s.tier === 'pro' ? 'Pro 25' : 'Standard 15'} ₽ с инфраструктурой` : 'прежний'}); исправлений: ${s.iterations}; версий: ${s.version}`,
+    `Итого API: ${s.spentRub.toFixed(2)} ₽ из ${capRubOf(s)} ₽ (потолок ${s.tier ? `GPT тарифа ${s.tier === 'pro' ? 'Pro (18 ₽; всего 25 ₽ на попытку)' : 'Standard (9 ₽; всего 15 ₽ на попытку)'}` : 'прежний'}); исправлений: ${s.iterations}; версий: ${s.version}`,
     `Оценка QC ЛУЧШЕЙ версии сцен: ${last ? `${last.score} (сцены v${last.v}, ${last.want})` : 'нет'}; оценки привязаны к версии сцен, откат оценку не переносит; время от старта до последнего шага: ${wall !== undefined ? `${wall} мин (включая ожидание рендера у владельца)` : 'н/д'}`,
     'Инфраструктура (Railway, исполнитель): не измеряется — добавьте вручную к итогу.',
   ].join('\n');

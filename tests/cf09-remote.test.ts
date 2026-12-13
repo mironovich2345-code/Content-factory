@@ -58,7 +58,7 @@ describe('CF-09.4: генерация на Railway и внешний ренде�
     expect(seen.map((c) => c.operation)).toEqual(['cf09.plan', 'cf09.director', 'cf09.plancheck', 'cf09.critic.stills', 'cf09.fix1']);
     expect(JSON.stringify(seen[4]!.input)).toContain(bad); // редактору — только проблемная сцена
     expect(JSON.stringify(seen[4]!.input)).not.toContain(MOCK_PACKAGE.scenes[1]!.component.slice(60, 120));
-    await expect(mk().ingest(r1.resultTgz)).rejects.toThrow(/не от этой версии/); // архив старой версии
+    expect((await mk().ingest(r1.resultTgz)).message).toMatch(/уже обработан/); // тот же архив повторно: дедупликация, без повторной оплаты (CF-09.7)
 
     const ex2 = path.join(root, 'ex2');
     mkdirSync(ex2);

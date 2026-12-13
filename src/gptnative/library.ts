@@ -1,6 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
 import { CHARACTER_IDS } from '../video/characters/specs.js';
+import { EMOTIONS } from '../video/rig/emotions.js';
+import { POSES } from '../video/rig/poses.js';
 import { LOCATIONS } from '../video/locations/Locations.js';
 import { PROP_TYPES } from '../video/props/Props.js';
 import { KIT_DOCS } from './prompts.js';
@@ -23,10 +26,15 @@ const SvgAsset = z.object({ kind: z.literal('svg'), svg: z.string().max(40_000),
 export const UniversePackSchema = z.object({
   schema: z.literal('cf-universe/1'),
   id,
+  /** Версия вселенной: ресурсы принадлежат конкретной версии; новая правка клиента = новая версия. */
+  version: z.number().int().min(1).default(1),
   brief: z.string().min(10).max(300),
   criticBrief: z.string().min(5).max(200),
   /** Главный герой: id персонажа из characters. */
   hero: id,
+  /** Позы и эмоции вселенной: пока — именованные псевдонимы готовых (kind builtin); параметрические пользовательские — этап CF-10. */
+  poses: z.array(z.object({ id, label, description: desc, kind: z.literal('builtin'), builtin: z.enum(POSES as unknown as [string, ...string[]]) })).max(40).default([]),
+  emotions: z.array(z.object({ id, label, description: desc, kind: z.literal('builtin'), builtin: z.enum(EMOTIONS as unknown as [string, ...string[]]) })).max(40).default([]),
   characters: z.array(z.object({ id, label, description: desc, tags: z.array(z.string().max(30)).max(8).default([]), kind: z.literal('builtin'), builtin: z.enum(CHARACTER_IDS as [string, ...string[]]) })).min(1).max(20),
   props: z.array(z.discriminatedUnion('kind', [
     z.object({ id, label, description: desc, tags: z.array(z.string().max(30)).max(8).default([]), kind: z.literal('builtin'), builtin: z.enum(PROP_TYPES) }),
@@ -38,7 +46,7 @@ export const UniversePackSchema = z.object({
   ])).max(30).default([]),
 }).superRefine((p, ctx) => {
   const seen = new Set<string>();
-  for (const x of [...p.characters, ...p.props, ...p.locations]) { if (seen.has(x.id)) ctx.addIssue({ code: 'custom', message: `повторяющийся id «${x.id}»` }); seen.add(x.id); }
+  for (const x of [...p.characters, ...p.props, ...p.locations, ...p.poses, ...p.emotions]) { if (seen.has(x.id)) ctx.addIssue({ code: 'custom', message: `повторяющийся id «${x.id}»` }); seen.add(x.id); }
   if (!p.characters.some((c) => c.id === p.hero)) ctx.addIssue({ code: 'custom', message: `главный герой «${p.hero}» не описан в characters` });
   for (const a of [...p.props, ...p.locations]) if (a.kind === 'svg') { const e = svgProblems(a.svg); if (e) ctx.addIssue({ code: 'custom', message: `SVG «${a.id}»: ${e}` }); }
 });
@@ -82,15 +90,51 @@ export function packDocs(p: UniversePack): string {
     `Предметы: ${p.props.length ? p.props.map((a) => (a.kind === 'builtin' ? `${a.label} — <Prop type="${a.builtin}" …/>` : `${a.label} — <Asset id="${a.id}" x y scale rotate opacity /> (${a.width}×${a.height})`) + (a.description ? ` (${a.description})` : '')).join('; ') : 'только из набора'}.`,
     `Локации: ${p.locations.length ? p.locations.map((a) => (a.kind === 'builtin' ? `${a.label} — <Location id="${a.builtin}" />` : `${a.label} — <Asset id="${a.id}" x={0} y={0} />`)).join('; ') : 'только из набора'}.`,
     '<Asset id x y scale rotate opacity /> — собственная графика вселенной (x,y — левый верхний угол; для предметов используй центр основания через собственные смещения).',
-    `Главный герой: ${hero.label}.`,
+    ...(p.poses.length ? [`Позы (pose=...): ${p.poses.map((x) => `${x.label} — pose="${x.builtin}"`).join('; ')}.`] : []),
+    ...(p.emotions.length ? [`Эмоции (emotion=...): ${p.emotions.map((x) => `${x.label} — emotion="${x.builtin}"`).join('; ')}.`] : []),
+    `Главный герой: ${hero.label}. Вселенная ${p.id}, версия ${p.version}.`,
   ].join('\n');
 }
 
 export function universeFromPack(p: UniversePack): Universe {
-  return { id: p.id, brief: p.brief, criticBrief: p.criticBrief, kitHero: `Gennady (главный герой «${p.characters.find((c) => c.id === p.hero)!.label}»)`, kitDocs: KIT_DOCS + packDocs(p), kitModule: 'src/gptnative/kit.tsx' };
+  return { id: p.id, version: p.version, brief: p.brief, criticBrief: p.criticBrief, kitHero: `Gennady (главный герой «${p.characters.find((c) => c.id === p.hero)!.label}»)`, kitDocs: KIT_DOCS + packDocs(p), kitModule: 'src/gptnative/kit.tsx' };
 }
 
 /** SVG-ресурсы пакета, встраиваемые в сцену для <Asset>: id → разметка и размеры. Разметка уже прошла фильтр. */
 export function assetsOf(p: UniversePack): Record<string, { svg: string; width: number; height: number }> {
   return Object.fromEntries([...p.props, ...p.locations].flatMap((a) => (a.kind === 'svg' ? [[a.id, { svg: a.svg, width: a.width, height: a.height }]] : [])));
+}
+
+/**
+ * Подключение библиотек клиентов: провайдер отдаёт версионированные пакеты. Каталог: <dir>/<universeId>/v<версия>/universe.json.
+ * Universe Builder (CF-10) будет записывать пакеты именно в этот формат; код движка при добавлении клиента не меняется.
+ */
+export interface UniverseProvider {
+  get(id: string, version?: number): UniversePack | undefined;
+  versions(id: string): number[];
+}
+
+export class DirUniverseProvider implements UniverseProvider {
+  constructor(private readonly dir: string) {}
+  versions(id: string): number[] {
+    const d = path.join(this.dir, id);
+    if (!/^[a-z][\w-]{0,30}$/.test(id) || !existsSync(d)) return [];
+    return readdirSync(d).map((x) => /^v(\d+)$/.exec(x)?.[1]).filter((x): x is string => !!x).map(Number).sort((a, b) => a - b);
+  }
+  get(id: string, version?: number): UniversePack | undefined {
+    const v = version ?? this.versions(id).at(-1);
+    if (v === undefined) return undefined;
+    const f = path.join(this.dir, id, `v${v}`, 'universe.json');
+    if (!existsSync(f)) return undefined;
+    const p = loadPack(f);
+    if (p.id !== id || p.version !== v) throw new Error(`библиотека ${f}: id/версия внутри файла не совпадают с каталогом`);
+    return p;
+  }
+}
+
+/** Привязывает материалы к конкретной версии вселенной (ресурсы встраиваются в материалы; дальше работа без обращения к каталогу). */
+export function attachLibrary<T extends { universe?: string | undefined; universeVersion?: number | undefined; library?: unknown }>(m: T, provider: UniverseProvider, id: string, version?: number): T {
+  const p = provider.get(id, version);
+  if (!p) throw new Error(`вселенная «${id}»${version ? ` версии ${version}` : ''} не найдена в библиотеке`);
+  return { ...m, universe: p.id, universeVersion: p.version, library: p };
 }

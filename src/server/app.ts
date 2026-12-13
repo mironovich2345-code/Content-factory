@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { CheckResult } from '../adapters/types.js';
 import { INTEGRATIONS, type IntegrationName, runCheck } from '../cli/commands/check.js';
@@ -6,6 +7,7 @@ import { buildContext } from '../cli/context.js';
 import type { Env } from '../config/env.js';
 import { CURRENT_STAGE } from '../core/publishing.js';
 import { redact } from '../core/redact.js';
+import { handleExec, type ExecExchange } from '../gptnative/exchange.js';
 import { galleryLink, handleGallery } from './gallery.js';
 import { handleMiniApp } from '../miniapp/http.js';
 import type { MiniAppService } from '../miniapp/service.js';
@@ -33,12 +35,15 @@ export interface AppOptions {
   miniApp?: () => MiniAppService | undefined;
   funnel?: () => FunnelService | undefined;
   now?: () => number;
+  /** CF-09.7: обмен с внешним исполнителем. Не задан (по умолчанию) — маршруты /cf09/exec/* не существуют. */
+  exec?: ExecExchange;
 }
 
 export const MIN_ADMIN_TOKEN_LENGTH = 32;
 const AUTH_WINDOW_MS = 15 * 60_000;
 const AUTH_MAX_FAILS = 10;
 const MAX_BODY = 16 * 1024;
+const MAX_PKG_BODY = 40 * 1024 * 1024;
 
 const SECURITY_HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
@@ -149,6 +154,18 @@ export function createApp(env: Env, opts: AppOptions = {}): Server {
         return send(res, 200, 'Content Factory: служебный сервис. Публичной панели нет.\n', 'text/plain; charset=utf-8');
       }
 
+      if (opts.exec && url.pathname.startsWith('/cf09/exec/')) {
+        if (insecure(req)) return send(res, 403, { error: 'HTTPS_REQUIRED' });
+        // тело — только для сдачи результата/сбоя (до 40 МБ); остальные запросы без тела; авторизация — отзываемый токен обмена
+        const hdr = (n: string) => { const v = req.headers[n]; return Array.isArray(v) ? v[0] : v; };
+        const chunks: Buffer[] = []; let size = 0;
+        if (req.method === 'POST') for await (const c of req) { size += (c as Buffer).length; if (size > MAX_PKG_BODY) return send(res, 413, { error: 'TOO_LARGE' }); chunks.push(c as Buffer); }
+        const r = await handleExec(opts.exec, { method: req.method ?? 'GET', path: url.pathname, query: Object.fromEntries(url.searchParams), authorization: hdr('authorization'), filename: hdr('x-filename'), sig: hdr('x-job-sig'), body: Buffer.concat(chunks) });
+        if (!r) return send(res, 404, { error: 'NOT_FOUND' });
+        if (r.file) { const buf = readFileSync(r.file); res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/gzip', 'Content-Length': buf.length }); return void res.end(buf); }
+        if (r.status === 204) { res.writeHead(204, SECURITY_HEADERS); return void res.end(); }
+        return send(res, r.status, r.json ?? {});
+      }
       if (url.pathname === '/admin/checks') {
         if (req.method !== 'POST') return send(res, 405, { error: 'METHOD_NOT_ALLOWED' });
         if (!authorize(req, res)) return;
