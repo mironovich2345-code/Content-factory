@@ -8,13 +8,52 @@ export type FailClass = 'tsx' | 'chromium' | 'oom' | 'timeout' | 'infra' | 'unkn
 export const CLASS_RU: Record<FailClass, string> = { tsx: 'ошибка кода сцены (TSX)', chromium: 'ошибка Chromium/браузера', oom: 'нехватка памяти', timeout: 'превышено время', infra: 'ошибка инфраструктуры (Docker/диск/права)', unknown: 'причина не определена' };
 export interface ContainerRun { code: number | null; signal: string | null; timedOut: boolean; durationMs: number; stdout: string; stderr: string }
 
+/** Явные ошибки исполнения кода сцены: проверяются РАНЬШЕ признаков таймаута (CF-09.8.2). */
+const TSX_STRONG = /не прошла проверку (?:кода|типов)|SyntaxError|TypeError:|ReferenceError:|RangeError:|Minified React error|Element type is invalid|is not defined|is not a function|Cannot read propert|TS\d{4}|Could not resolve|Module not found|Invalid hook call/i;
+/**
+ * Признаки настоящего таймаута. «delayRender» сам по себе НЕ признак: строка «delayRenderCall: null» есть в каждом стеке
+ * ошибки Remotion (CF-AUDIT-02 §4.3) — таймаутом считается только «delayRender() … was called but not cleared after».
+ */
+const TIMEOUT = /таймаут|timed? ?out|ETIMEDOUT|превышено время|Timeout exceeded|was called but not cleared after/i;
+
 export function classifyFailure(text: string, o: { code?: number | null; signal?: string | null; timedOut?: boolean } = {}): FailClass {
-  if (o.timedOut || /таймаут|timed? ?out|ETIMEDOUT|превышено время|Timeout exceeded|delayRender/i.test(text) && !/SyntaxError/.test(text)) return 'timeout';
+  if (o.timedOut) return 'timeout';
   if (o.code === 137 || o.signal === 'SIGKILL' || /out of memory|OOM|ENOMEM|Killed\b|heap out of memory|Cannot allocate memory|нехватк\w+ памяти/i.test(text)) return 'oom';
+  if (TSX_STRONG.test(text)) return 'tsx';
+  if (TIMEOUT.test(text)) return 'timeout';
   if (/Cannot connect to the Docker daemon|docker: Error response|Unable to find image|No such image|OCI runtime|cgroup|No space left|ENOSPC|permission denied|EACCES|EPERM|mount|read-only file system|failed to create shim|netns|rootlesskit|newuidmap/i.test(text)) return 'infra';
-  if (/не прошла проверку кода|SyntaxError|TypeError|ReferenceError|RangeError|esbuild|Could not resolve|Module not found|is not defined|is not a function|Unexpected token|Cannot read propert|TS\d{4}|Error: Element type is invalid|Invalid hook call|React/i.test(text)) return 'tsx';
+  if (/esbuild|React/i.test(text)) return 'tsx';
   if (/chrom(e|ium)|Target closed|Failed to launch|browser|puppeteer|CDP|libnss|GPU|zygote|headless|renderer process|Page crashed/i.test(text)) return 'chromium';
   return 'unknown';
+}
+
+/** Признаки строки с сообщением об ошибке (а не стека bundle.js). */
+const ERR_LINE = /Error\b|Exception|TypeError|ReferenceError|SyntaxError|RangeError|Minified React error|Cannot read propert|is not defined|is not a function|not exported|Could not resolve|Module not found|Timeout|timed? ?out|was called but not cleared|Killed|out of memory|ENOMEM|ENOSPC|Failed to launch|Page crashed|Target closed|не прошла|не удался|ошибка/i;
+const STACK_LINE = /^[\w.]+\($|^\s*at\s|^\s*\d+\s*\||bundle\.js:\d|^\s*[\^~]+\s*$/;
+
+/**
+ * CF-09.8.2: выдержка из вывода рендера для error.txt и сообщений. Сначала — строки с ошибкой из ВСЕГО вывода
+ * (сообщение Remotion/React стоит в начале, а не в хвосте), затем короткий хвост. Раньше брался только хвост: в него
+ * попадал лишь минифицированный стек bundle.js без самого сообщения.
+ */
+export function errorExcerpt(output: string, max = 1800): string {
+  // eslint-disable-next-line no-control-regex -- снятие ANSI-цветов из вывода Remotion
+  const text = output.replace(/\x1b\[[0-9;]*m/g, '');
+  const lines = text.split(/\r?\n/);
+  const picked: string[] = []; const seen = new Set<string>();
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!.trim();
+    if (!l || STACK_LINE.test(l) || !ERR_LINE.test(l)) continue;
+    const key = l.slice(0, 160);
+    if (seen.has(key)) continue;
+    seen.add(key); picked.push(l.length > 400 ? `${l.slice(0, 400)}…` : l);
+    if (picked.join('\n').length > max * 0.6) break;
+  }
+  if (/Minified React error #130/.test(text)) picked.unshift('подсказка: React #130 — элемент равен undefined: вероятно, импортирован несуществующий компонент @cf/kit');
+  const head = picked.join('\n').slice(0, Math.floor(max * 0.65));
+  const restMax = Math.max(200, max - head.length - 40);
+  const tailText = text.trim().length > restMax ? `…${text.trim().slice(-restMax)}` : text.trim();
+  return (head ? `${head}\n--- конец вывода ---\n${tailText}` : tailText).slice(0, max);
 }
 
 const tail = (s: string, n: number) => (s.length > n ? `…${s.slice(-n)}` : s).replace(/\s+$/g, '');
@@ -23,8 +62,8 @@ const tail = (s: string, n: number) => (s.length > n ? `…${s.slice(-n)}` : s).
 export function describeRun(r: ContainerRun, cls: FailClass = classifyFailure(`${r.stderr}\n${r.stdout}`, r), errorTxt?: string): string {
   return [
     `[${cls}] ${CLASS_RU[cls]}; код=${r.code ?? 'нет'}; сигнал=${r.signal ?? 'нет'}; ${r.timedOut ? 'по таймауту; ' : ''}длительность=${(r.durationMs / 1000).toFixed(1)} с`,
-    errorTxt ? `error.txt: ${tail(errorTxt, 500)}` : '',
-    r.stderr.trim() ? `stderr: ${tail(r.stderr.trim(), 700)}` : '',
+    errorTxt ? `error.txt: ${errorTxt.trim().slice(0, 700)}` : '',
+    r.stderr.trim() ? `stderr: ${errorExcerpt(r.stderr, 800)}` : '',
     r.stdout.trim() ? `stdout: ${tail(r.stdout.trim(), 400)}` : '',
   ].filter(Boolean).join('\n').slice(0, 1800);
 }

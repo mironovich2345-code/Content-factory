@@ -1,0 +1,114 @@
+Detected differing memory amounts:
+Memory reported by CGroup: 8796093019586.48 MB
+Memory reported by /proc/meminfo MemAvailable: 14390.29 MB
+You might have inadvertently set the --memory flag of `docker run` to a value that is higher than the global Docker memory limit.
+Using the lower amount of memory for calculation.
+Detected differing memory amounts:
+Memory reported by CGroup: 8796093019443.04 MB
+Memory reported by /proc/meminfo MemAvailable: 14268.98 MB
+You might have inadvertently set the --memory flag of `docker run` to a value that is higher than the global Docker memory limit.
+Using the lower amount of memory for calculation.
+Detected differing memory amounts:
+Memory reported by CGroup: 8796093019420.84 MB
+Memory reported by /proc/meminfo MemAvailable: 14217.43 MB
+You might have inadvertently set the --memory flag of `docker run` to a value that is higher than the global Docker memory limit.
+Using the lower amount of memory for calculation.
+Detected differing memory amounts:
+Memory reported by CGroup: 8796093019438.00 MB
+Memory reported by /proc/meminfo MemAvailable: 14185.02 MB
+You might have inadvertently set the --memory flag of `docker run` to a value that is higher than the global Docker memory limit.
+Using the lower amount of memory for calculation.
+[Tab 0, node_modules/react-dom/cjs/react-dom.production.min.js:187] TypeError: Cannot read properties of undefined (reading 'headTilt')
+    at Character (http://localhost:3000/bundle.js:1072:63)
+    at Nh (http://localhost:3000/bundle.js:2344:137)
+    at Vk (http://localhost:3000/bundle.js:2473:337)
+    at Uk (http://localhost:3000/bundle.js:2463:389)
+    at Tk (http://localhost:3000/bundle.js:2463:320)
+    at Ik (http://localhost:3000/bundle.js:2463:180)
+    at Nk (http://localhost:3000/bundle.js:2454:88)
+    at Gk (http://localhost:3000/bundle.js:2451:429)
+    at J (http://localhost:3000/bundle.js:2684:203)
+    at MessagePort.R (http://localhost:3000/bundle.js:2685:128)
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+SymbolicateableError [TypeError]: Cannot read properties of undefined (reading 'headTilt')
+    at Character (http://localhost:3000/bundle.js:1072:63)
+    at Nh (http://localhost:3000/bundle.js:2344:137)
+    at Vk (http://localhost:3000/bundle.js:2473:337)
+    at Uk (http://localhost:3000/bundle.js:2463:389)
+    at Tk (http://localhost:3000/bundle.js:2463:320)
+    at Ik (http://localhost:3000/bundle.js:2463:180)
+    at Nk (http://localhost:3000/bundle.js:2454:88)
+    at Gk (http://localhost:3000/bundle.js:2451:429)
+    at J (http://localhost:3000/bundle.js:2684:203)
+    at MessagePort.R (http://localhost:3000/bundle.js:2685:128) {
+  stackFrame: [
+    {
+      columnNumber: 62,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Character',
+      lineNumber: 1071
+    },
+    {
+      columnNumber: 136,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Nh',
+      lineNumber: 2343
+    },
+    {
+      columnNumber: 336,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Vk',
+      lineNumber: 2472
+    },
+    {
+      columnNumber: 388,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Uk',
+      lineNumber: 2462
+    },
+    {
+      columnNumber: 319,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Tk',
+      lineNumber: 2462
+    },
+    {
+      columnNumber: 179,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Ik',
+      lineNumber: 2462
+    },
+    {
+      columnNumber: 87,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Nk',
+      lineNumber: 2453
+    },
+    {
+      columnNumber: 428,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Gk',
+      lineNumber: 2450
+    },
+    {
+      columnNumber: 202,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'J',
+      lineNumber: 2683
+    },
+    {
+      columnNumber: 127,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'R',
+      lineNumber: 2684
+    }
+  ],
+  delayRenderCall: null,
+  frame: null,
+  chunk: null
+}
+
+Node.js v22.23.5

@@ -14,6 +14,7 @@ import { framesFor, normalizeScenes, type Llm, type LlmCall, type LlmResult } fr
 import { criticInput, criticInstructions, directorInput, directorInstructions, editorInput, editorInstructions, planCheckInput, planCheckInstructions, plannerInput, plannerInstructions } from './prompts.js';
 import { universeOf } from './universe.js';
 import { CRITIQUE_JSON_SCHEMA, CritiqueSchema, PLAN_CHECK_JSON_SCHEMA, PLAN_JSON_SCHEMA, PlanCheckSchema, PlanSchema, SCENE_COMPONENT_MAX, SCENE_COMPONENT_MIN, SCENE_PACKAGE_JSON_SCHEMA, type Critique, type Materials, type Plan, type SceneDef } from './types.js';
+import { sceneCodeErrors } from './typecheck.js';
 import { validateComponent } from './validate.js';
 
 /**
@@ -225,8 +226,8 @@ export class RemoteFlow {
   /** Статическая проверка (бесплатно); при ошибках — платное исправление только этих сцен (считается доработкой). */
   private async afterScenes(s: RemoteState, b: ExperimentBudget, head: string): Promise<StepResult> {
     for (;;) {
-      const errs: Record<string, string[]> = {};
-      for (const sc of s.scenes) { const x = validateComponent(sc.component); if (!x.ok) errs[sc.id] = x.errors; }
+      // CF-09.8.2: AST + типы API набора — ошибки имён, поз, предметов и локаций ловятся здесь бесплатно, а не рендером на VM
+      const errs = sceneCodeErrors(s.scenes, this.u.kitModule, validateComponent);
       if (!Object.keys(errs).length) break;
       if (s.iterations >= MAX_FIX_ITERATIONS) return this.stop(s, b, `код сцен не прошёл проверку: ${Object.entries(errs).map(([k, e]) => `${k}: ${e[0]}`).join('; ')}`);
       const why = await this.fix(s, b, Object.keys(errs), [], errs);
@@ -327,14 +328,14 @@ export class RemoteFlow {
     if (man.id !== s.id || man.version !== s.version || man.want !== s.want) throw new Error(`архив не от этой версии: ожидается ${s.id} v${s.version} «${s.want}», в архиве ${man.id} v${man.version} «${man.want}»`);
     // ошибка рендера у исполнителя → исправление кода (платная доработка, только сцена с ошибкой)
     if (man.ok === false || !existsSync(path.join(dest, 'frames'))) {
-      const err = existsSync(path.join(dest, 'error.txt')) ? readFileSync(path.join(dest, 'error.txt'), 'utf8').slice(-600) : 'кадры не получены';
+      const err = existsSync(path.join(dest, 'error.txt')) ? readFileSync(path.join(dest, 'error.txt'), 'utf8').slice(0, 1200) : 'кадры не получены';
       // CF-09.8.1: платное исправление кода только для ошибок TSX. Chromium, память, таймаут и инфраструктура кодом сцены не лечатся — GPT не вызывается.
       const cls = classifyFailure(err);
       if (cls !== 'tsx' || s.diagnostic) {
-        s.renderFailure = { v: s.version, want: s.want, cls, text: err.slice(-500), at: new Date().toISOString(), count: (s.renderFailure?.v === s.version && s.renderFailure.want === s.want ? s.renderFailure.count : 0) + 1 };
-        return this.finish(s, b, `⛔ Рендер ${s.id} v${s.version} («${s.want === 'final' ? 'итог' : 'кадры'}») не удался: ${CLASS_RU[cls]}.\n${err.slice(-400)}\nGPT не вызывался, расход не изменился (${b.spent.toFixed(2)} ₽ из ${b.cap} ₽). Повтор тем же пакетом: /cf09resend ${s.id.replace(/-luna$/, '')}; диагностика без QC: /cf09resend ${s.id.replace(/-luna$/, '')} diag.`);
+        s.renderFailure = { v: s.version, want: s.want, cls, text: err.slice(0, 500), at: new Date().toISOString(), count: (s.renderFailure?.v === s.version && s.renderFailure.want === s.want ? s.renderFailure.count : 0) + 1 };
+        return this.finish(s, b, `⛔ Рендер ${s.id} v${s.version} («${s.want === 'final' ? 'итог' : 'кадры'}») не удался: ${CLASS_RU[cls]}.\n${err.slice(0, 400)}\nGPT не вызывался, расход не изменился (${b.spent.toFixed(2)} ₽ из ${b.cap} ₽). Повтор тем же пакетом: /cf09resend ${s.id.replace(/-luna$/, '')}; диагностика без QC: /cf09resend ${s.id.replace(/-luna$/, '')} diag.`);
       }
-      if (s.iterations >= MAX_FIX_ITERATIONS) return this.stop(s, b, `рендер не удался, доработки исчерпаны: ${err.slice(-200)}`);
+      if (s.iterations >= MAX_FIX_ITERATIONS) return this.stop(s, b, `рендер не удался, доработки исчерпаны: ${err.slice(0, 200)}`);
       const why = await this.fix(s, b, [s.scenes[0]!.id], [], { [s.scenes[0]!.id]: [`рендер у исполнителя не удался: ${err}`] });
       if (why) return this.stop(s, b, why);
       return this.afterScenes(s, b, 'Исправлена ошибка рендера.');

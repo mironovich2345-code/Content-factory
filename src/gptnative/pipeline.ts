@@ -11,6 +11,8 @@ import { safeZoneBrief } from '../video/engine/safeZones.js';
 import { ExperimentBudget, MAX_FIX_ITERATIONS, planCosts, worstCaseRub, type CostPlan } from './budget.js';
 import { CRITIC_INSTRUCTIONS, DIRECTOR_INSTRUCTIONS, EDITOR_INSTRUCTIONS, criticInput, directorInput, editorInput } from './prompts.js';
 import { CRITIQUE_JSON_SCHEMA, CritiqueSchema, SCENE_PACKAGE_JSON_SCHEMA, ScenePackageSchema, type Critique, type Materials, type SceneDef } from './types.js';
+import { sceneCodeErrors } from './typecheck.js';
+import { universeOf } from './universe.js';
 import { validateComponent } from './validate.js';
 
 const execFileP = promisify(execFile);
@@ -148,11 +150,8 @@ export async function runExperiment(o: RunOptions): Promise<ExperimentResult> {
   versions.push({ v, kind: 'director', scenes, stage: 'preview' });
   let iterations = 0;
 
-  const astErrors = (ss: SceneDef[]): Record<string, string[]> => {
-    const r: Record<string, string[]> = {};
-    for (const s of ss) { const x = validateComponent(s.component); if (!x.ok) r[s.id] = x.errors; }
-    return r;
-  };
+  // CF-09.8.2: AST + типы API набора (бесплатно, до рендера)
+  const astErrors = (ss: SceneDef[]): Record<string, string[]> => sceneCodeErrors(ss, universeOf(m).kitModule, validateComponent);
   const fix = async (ids: string[], defects: Critique['defects'], extra: Record<string, string[]>): Promise<string | undefined> => {
     const problem = scenePick(scenes, ids);
     if (!problem.length) return 'нет сцен для исправления';

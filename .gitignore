@@ -193,3 +193,5 @@ __pycache__/
 
 # CF-09.7.3: тестовый архив самопроверки исполнителя должен быть в Git
 !deploy/cf09-agent/selftest/cf09-scenes-p0-luna-v1-stills.tgz
+# CF-09.8.2: реальный вывод Remotion — фикстуры классификатора ошибок
+!tests/fixtures/remotion-*.log

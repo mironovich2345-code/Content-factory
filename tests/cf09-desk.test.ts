@@ -112,7 +112,8 @@ describe('CF-09.3: команды владельца в Telegram', () => {
     const data = (m!.params.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard[0]![0]!.callback_data;
     expect(data).toMatch(/^c9\|gen\|p34-luna\|\d+\|s$/);
     await s.app.handleUpdate(s.u.click(data, m!.messageId!));
-    await new Promise((r) => setTimeout(r, 400));
+    // CF-09.8.2: этап включает бесплатную проверку типов (первый вызов в процессе ≈1 с) — ждём завершения этапа, а не фиксированные 400 мс
+    for (let i = 0; i < 100 && !texts(s.tg).some((x) => /Версия v1/.test(x)); i++) await new Promise((r) => setTimeout(r, 100));
     expect(s.llmCalls).toEqual(['cf09.plan', 'cf09.director', 'cf09.plancheck']);
     await s.app.handleUpdate(s.u.text('/cf09generate p34'));
     expect(texts(s.tg).at(-1)).toMatch(/уже начат/);

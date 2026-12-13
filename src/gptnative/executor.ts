@@ -38,7 +38,8 @@ export async function executePackage(pkgTgz: string, outDir: string, opts: { log
   const res = path.join(work, 'result');
   mkdirSync(path.join(res, 'frames'), { recursive: true });
   const finishFail = async (error: string): Promise<ExecutorResult> => {
-    writeFileSync(path.join(res, 'error.txt'), error.slice(-1500));
+    // CF-09.8.2: начало сообщения важнее хвоста (выдержку строк с ошибкой уже сделал render.ts)
+    writeFileSync(path.join(res, 'error.txt'), error.slice(0, 2400));
     writeFileSync(path.join(res, 'manifest.json'), JSON.stringify({ id: man.id, version: man.version, want: man.want, ok: false }));
     await packTgz(res, resultTgz, ['manifest.json', 'error.txt']);
     return { ok: false, resultTgz, error };

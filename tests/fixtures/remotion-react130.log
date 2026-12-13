@@ -1,0 +1,132 @@
+Detected differing memory amounts:
+Memory reported by CGroup: 8796093019800.90 MB
+Memory reported by /proc/meminfo MemAvailable: 14382.20 MB
+You might have inadvertently set the --memory flag of `docker run` to a value that is higher than the global Docker memory limit.
+Using the lower amount of memory for calculation.
+Detected differing memory amounts:
+Memory reported by CGroup: 8796093019658.79 MB
+Memory reported by /proc/meminfo MemAvailable: 14249.94 MB
+You might have inadvertently set the --memory flag of `docker run` to a value that is higher than the global Docker memory limit.
+Using the lower amount of memory for calculation.
+Detected differing memory amounts:
+Memory reported by CGroup: 8796093019637.62 MB
+Memory reported by /proc/meminfo MemAvailable: 14201.89 MB
+You might have inadvertently set the --memory flag of `docker run` to a value that is higher than the global Docker memory limit.
+Using the lower amount of memory for calculation.
+Detected differing memory amounts:
+Memory reported by CGroup: 8796093019653.92 MB
+Memory reported by /proc/meminfo MemAvailable: 14179.29 MB
+You might have inadvertently set the --memory flag of `docker run` to a value that is higher than the global Docker memory limit.
+Using the lower amount of memory for calculation.
+[Tab 0, node_modules/react-dom/cjs/react-dom.production.min.js:187] Error: Minified React error #130; visit https://reactjs.org/docs/error-decoder.html?invariant=130&args[]=undefined&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings.
+    at Rg (http://localhost:3000/bundle.js:2504:64)
+    at q (http://localhost:3000/bundle.js:2340:464)
+    at n (http://localhost:3000/bundle.js:2343:331)
+    at J (http://localhost:3000/bundle.js:2347:334)
+    at Xi (http://localhost:3000/bundle.js:2393:308)
+    at Vk (http://localhost:3000/bundle.js:2495:9)
+    at Uk (http://localhost:3000/bundle.js:2481:389)
+    at Tk (http://localhost:3000/bundle.js:2481:320)
+    at Ik (http://localhost:3000/bundle.js:2481:180)
+    at Nk (http://localhost:3000/bundle.js:2472:88)
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+SymbolicateableError: Minified React error #130; visit https://reactjs.org/docs/error-decoder.html?invariant=130&args[]=undefined&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings.
+    at Rg (http://localhost:3000/bundle.js:2504:64)
+    at q (http://localhost:3000/bundle.js:2340:464)
+    at n (http://localhost:3000/bundle.js:2343:331)
+    at J (http://localhost:3000/bundle.js:2347:334)
+    at Xi (http://localhost:3000/bundle.js:2393:308)
+    at Vk (http://localhost:3000/bundle.js:2495:9)
+    at Uk (http://localhost:3000/bundle.js:2481:389)
+    at Tk (http://localhost:3000/bundle.js:2481:320)
+    at Ik (http://localhost:3000/bundle.js:2481:180)
+    at Nk (http://localhost:3000/bundle.js:2472:88) {
+  stackFrame: [
+    {
+      columnNumber: 63,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Rg',
+      lineNumber: 2503
+    },
+    {
+      columnNumber: 463,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'q',
+      lineNumber: 2339
+    },
+    {
+      columnNumber: 330,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'n',
+      lineNumber: 2342
+    },
+    {
+      columnNumber: 333,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'J',
+      lineNumber: 2346
+    },
+    {
+      columnNumber: 307,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Xi',
+      lineNumber: 2392
+    },
+    {
+      columnNumber: 8,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Vk',
+      lineNumber: 2494
+    },
+    {
+      columnNumber: 388,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Uk',
+      lineNumber: 2480
+    },
+    {
+      columnNumber: 319,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Tk',
+      lineNumber: 2480
+    },
+    {
+      columnNumber: 179,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Ik',
+      lineNumber: 2480
+    },
+    {
+      columnNumber: 87,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Nk',
+      lineNumber: 2471
+    },
+    {
+      columnNumber: 428,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'Gk',
+      lineNumber: 2468
+    },
+    {
+      columnNumber: 202,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'J',
+      lineNumber: 2701
+    },
+    {
+      columnNumber: 127,
+      fileName: 'http://localhost:3000/bundle.js',
+      functionName: 'R',
+      lineNumber: 2702
+    }
+  ],
+  delayRenderCall: null,
+  frame: null,
+  chunk: null
+}
+
+Node.js v22.23.5

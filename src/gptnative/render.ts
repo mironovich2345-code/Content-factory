@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { PROJECT_ROOT } from '../config/env.js';
 import { prepareWorkDir, runDirect, runSandboxed } from './sandbox.js';
+import { errorExcerpt } from './diagnose.js';
 import { universeOf } from './universe.js';
 import { writeWorkspace } from './workspace.js';
 import type { Materials, SceneDef } from './types.js';
@@ -45,7 +46,7 @@ export async function renderStills(e: RenderEnv, m: Materials, scenes: SceneDef[
   const list = frames.map((f) => ({ frame: f.frame, out: path.join(dir, `${f.name}.png`) }));
   const r = await (e.direct ? runDirect : runSandboxed)({ ...sandboxBase(e, { mode: 'stills', frames: list, scale }, universeOf(m).kitModule) });
   const files = list.map((f) => f.out).filter((f) => existsSync(f));
-  return { ok: r.code === 0 && files.length === list.length, files, ms: r.ms, ...(r.code === 0 ? {} : { error: r.output.slice(-1800) }) };
+  return { ok: r.code === 0 && files.length === list.length, files, ms: r.ms, ...(r.code === 0 ? {} : { error: errorExcerpt(r.output) }) };
 }
 
 export async function renderVideoFile(e: RenderEnv, m: Materials, scenes: SceneDef[], out: string): Promise<{ ok: boolean; error?: string; ms: number }> {
@@ -60,5 +61,5 @@ export async function renderVideoFile(e: RenderEnv, m: Materials, scenes: SceneD
     copyFileSync(inner, out);
     return { ok: true, ms: r.ms };
   }
-  return { ok: false, ms: r.ms, error: r.output.slice(-1800) };
+  return { ok: false, ms: r.ms, error: errorExcerpt(r.output) };
 }
