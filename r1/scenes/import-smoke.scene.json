@@ -1,0 +1,24 @@
+{
+ "schema": "cf-scene/1", "id": "import-smoke", "title": "Проверка импорта: тестовая вселенная (Twemoji), путь R со спрайтами",
+ "profile": "B-presenter", "duration": 7,
+ "environment": "@room",
+ "props": [
+  { "from": "laptop", "id": "laptop", "x": 1050, "y": 0, "z": 22, "states": [{ "t": "@экран", "state": "open" }] },
+  { "from": "cup", "id": "cup", "x": 560, "y": 0, "z": 23 }
+ ],
+ "cast": [{ "id": "host", "character": "hero", "scale": 2, "z": 30, "start": { "x": 760, "dir": 1 }, "actions": [
+  { "do": "emote", "t": 0, "emotion": "happy" },
+  { "do": "gesture", "t": 0.2, "name": "wave", "dur": 1.4, "hand": "B" },
+  { "do": "emote", "t": "@экран", "emotion": "thinking" },
+  { "do": "gesture", "t": "@экран", "name": "point", "dur": 1.6, "hand": "B" },
+  { "do": "emote", "t": "@готово", "emotion": "surprised", "dur": 0.15 },
+  { "do": "pose", "t": "@готово", "name": "celebrate", "dur": 1.6 },
+  { "do": "emote", "t": "@готово+0.6", "emotion": "happy" }
+ ]}],
+ "narration": { "text": "Привет! Смотри на экран: всё собрано из картинок. Готово!", "speaker": "host" },
+ "shots": [
+  { "t": 0, "dur": "auto", "camera": { "frame": "wide", "target": "cast:host" }, "transition": "cut" },
+  { "t": "@экран", "dur": "auto", "camera": { "frame": "medium", "target": "cast:host" }, "transition": "smooth" },
+  { "t": "@готово", "dur": "auto", "camera": { "frame": "close", "target": "head:host" }, "transition": "cut" }
+ ]
+}

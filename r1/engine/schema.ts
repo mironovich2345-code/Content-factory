@@ -78,6 +78,19 @@ export const FaceSchema = z.object({
   cover: z.array(z.object({ cx: z.number(), cy: z.number(), rx: z.number(), ry: z.number(), fill: Color })).optional(),
 });
 
+/** Картинка в координатах покоя персонажа (пол y=0, ось x=0). */
+const ImgRect = z.object({ href: z.string(), x: z.number(), y: z.number(), w: z.number().positive(), h: z.number().positive() });
+/**
+ * Спрайты иллюстрированного персонажа (путь R): лицо не перерисовывается параметрически,
+ * а меняется картинками — голова по эмоции (+ blink), рот по виземе, поза целиком.
+ */
+export const SpritesSchema = z.object({
+  mode: z.enum(['parametric', 'sprites']).default('parametric'),
+  heads: z.record(z.string(), ImgRect).optional(),
+  mouths: z.record(z.string(), z.object({ href: z.string(), aspect: z.number().positive() })).optional(),
+  mouth: z.object({ x: z.number(), y: z.number(), w: z.number().positive() }).optional(),
+  poses: z.record(z.string(), ImgRect.extend({ head: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).optional() })).optional(),
+});
 export const CharacterSchema = z.object({
   schema: z.literal('cf-character/1'),
   id: z.string().regex(/^[a-z0-9-]{2,40}$/),
@@ -99,6 +112,7 @@ export const CharacterSchema = z.object({
   /** Допустимые движения: что персонаж умеет (движок не выполнит недопустимое действие). */
   abilities: z.object({ walk: z.boolean(), sit: z.boolean(), grab: z.boolean(), talk: z.boolean(), tail: z.boolean() }),
   /** Параметры движения: длина шага (доля длины ноги), подпрыгивание, амплитуда хвоста. */
+  sprites: SpritesSchema.optional(),
   motion: z.object({ stride: z.number().default(0.55), bounce: z.number().default(0.03), tailSway: z.number().default(12), armSwing: z.number().default(0.25) }).default({ stride: 0.55, bounce: 0.03, tailSway: 12, armSwing: 0.25 }),
 }).superRefine((c, ctx) => {
   const ids = new Set(c.bones.map((b) => b.id));

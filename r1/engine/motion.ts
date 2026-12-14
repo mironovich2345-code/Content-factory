@@ -18,6 +18,8 @@ export const ActionSchema = z.discriminatedUnion('do', [
   z.object({ do: z.literal('emote'), t: z.number(), emotion: z.enum(EMOTIONS), dur: z.number().default(0.3) }),
   z.object({ do: z.literal('say'), t: z.number(), visemes: z.array(z.object({ t: z.number(), v: z.enum(VISEMES) })) }),
   z.object({ do: z.literal('face'), t: z.number(), dir: z.union([z.literal(1), z.literal(-1)]) }),
+  /** Поза из библиотеки спрайтов (путь R): персонаж показывается целой картинкой позы на время dur. */
+  z.object({ do: z.literal('pose'), t: z.number(), name: z.string(), dur: z.number().positive() }),
   z.object({ do: z.literal('pickUp'), t: z.number(), prop: z.string(), hand: z.enum(['A', 'B', 'auto']).default('auto'), dur: z.number().default(1.4) }),
 ]);
 export type Action = z.infer<typeof ActionSchema>;
@@ -28,7 +30,7 @@ export type Actions = z.infer<typeof ActionsSchema>;
 export type ActionsIn = z.input<typeof ActionsSchema>;
 
 type V = { x: number; y: number };
-export interface FaceState { turn: number; tilt: number; gazeX: number; gazeY: number; blink: number; mouth: MouthShapeT; expr: Expression }
+export interface FaceState { turn: number; tilt: number; gazeX: number; gazeY: number; blink: number; mouth: MouthShapeT; expr: Expression; emotion: Emotion; viseme: Viseme }
 export interface Frame {
   /** Положение корня (таз) в пикселях сцены относительно пола, направление (зеркало). */
   x: number; dir: 1 | -1;
@@ -40,6 +42,8 @@ export interface Frame {
   face: FaceState;
   /** Предметы: где нарисовать (в координатах сцены) и кто держит. */
   held?: { prop: string; at: V; angle: number; hand: 'A' | 'B' };
+  /** Активная поза-спрайт и фаза появления (0..1). */
+  pose?: { name: string; k: number; since: number };
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -126,6 +130,13 @@ export class Performance {
     let prev = init; let cur = init; let since = -99; let dur = 0.3;
     for (const a of this.acts) { if (a.t > t) break; if (a.do === kind) { const p = lerpArr(prev, cur, ease((a.t - since) / dur)); prev = p; cur = get(a as Extract<Action, { do: K }>); since = a.t; dur = (a as { dur: number }).dur; } }
     return lerpArr(prev, cur, ease((t - since) / dur));
+  }
+
+  private emotionName(t: number): Emotion { let e: Emotion = 'neutral'; for (const a of this.acts) { if (a.t > t) break; if (a.do === 'emote') e = a.emotion; } return e; }
+  private visemeAt(t: number): Viseme { let v: Viseme = 'X'; for (const a of this.acts) { if (a.do !== 'say' || a.t > t) continue; for (const k of a.visemes) if (a.t + k.t <= t) v = k.v; } return v; }
+  private poseAt(t: number): Frame['pose'] {
+    const a = [...this.acts].reverse().find((x): x is Extract<Action, { do: 'pose' }> => x.do === 'pose' && t >= x.t && t < x.t + x.dur);
+    return a ? { name: a.name, k: clamp((t - a.t) / 0.1, 0, 1), since: t - a.t } : undefined;
   }
 
   private mouth(t: number): MouthShapeT {
@@ -250,12 +261,13 @@ export class Performance {
       (['tail1', 'tail2', 'tail3'] as const).forEach((id, i) => { acc += Math.sin(t * 2.6 - i * 0.7) * sway * (0.5 + i * 0.35) + loc.walking * 6; rot[id] = acc; });
     }
     const mouth = this.mouth(t);
-    const held = this.held(t, joints);
+    const held = this.held(t, joints); const pose = this.poseAt(t);
     const turn = clamp(turnK + loc.walking * 0.55 * (1 - Math.abs(turnK)), -1, 1);
     return {
       x: loc.x, dir: loc.dir, rot, joints, rootOffset: rootOff,
-      face: { turn, tilt, gazeX: clamp(gx + turn * 0.25, -1, 1), gazeY: gy, blink: this.blink(t), mouth: { ...mouth, open: clamp(mouth.open + e.mouthOpen, 0, 1), wide: mouth.wide + e.mouthWide }, expr: e },
+      face: { turn, tilt, gazeX: clamp(gx + turn * 0.25, -1, 1), gazeY: gy, blink: this.blink(t), mouth: { ...mouth, open: clamp(mouth.open + e.mouthOpen, 0, 1), wide: mouth.wide + e.mouthWide }, expr: e, emotion: this.emotionName(t), viseme: this.visemeAt(t) },
       ...(held ? { held } : {}),
+      ...(pose ? { pose } : {}),
     };
   }
 

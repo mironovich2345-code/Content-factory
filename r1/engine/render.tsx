@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Character, Part } from './schema.js';
+import { src } from './href.js';
 import { boneMatrices, type Frame, type Prop, type Rig } from './motion.js';
 
 type M = { a: number; b: number; c: number; d: number; e: number; f: number };
@@ -14,11 +15,27 @@ export const CharacterView: React.FC<{ rig: Rig; frame: Frame; uid: string; prop
   const faceZ = 45;
   const turnPx = frame.face.turn * c.face.eyes.dx * 2.2 * c.face.turnShift;
   const items: { z: number; el: React.ReactNode }[] = [];
+  const sp = c.sprites; const spriteFace = sp?.mode === 'sprites';
+  // поза-спрайт (путь R): весь персонаж — картинка позы; голова и рот меняются поверх, лёгкое дыхание
+  const pose = frame.pose && sp?.poses?.[frame.pose.name];
+  if (pose && frame.pose) {
+    const breathe = 1 + Math.sin(frame.pose.since * 2.4) * 0.008; const pop = 0.94 + 0.06 * frame.pose.k;
+    const head = pose.head; const hs = headSprite(c, frame);
+    const ms = mouthSprite(c, frame);
+    return (
+      <g transform={`scale(${pop} ${pop * breathe})`}>
+        <image href={src(pose.href)} x={pose.x} y={pose.y} width={pose.w} height={pose.h} preserveAspectRatio="none" />
+        {head && hs && sp?.heads?.neutral ? (() => { const n = sp.heads.neutral; const k = head.w / n.w; return <g transform={`translate(${head.x - n.x * k} ${head.y - n.y * k}) scale(${k})`}><image href={src(hs.href)} x={hs.x} y={hs.y} width={hs.w} height={hs.h} preserveAspectRatio="none" />{ms}</g>; })() : null}
+      </g>
+    );
+  }
   c.parts.forEach((p, i) => {
     if (p.showWhenTurn && (frame.face.turn < p.showWhenTurn.min || frame.face.turn > p.showWhenTurn.max)) return;
+    if (sp?.heads && p.id === 'head') return; // голова заменяется спрайтом эмоции
     items.push({ z: p.z, el: <PartView key={`${p.id}${i}`} p={p} m={mats[p.bone]!} mats={mats} rig={rig} shift={(p.parallax ?? 0) * turnPx} uid={`${uid}-${i}`} ol={ol} ow={ow} /> });
   });
-  items.push({ z: faceZ, el: <g key="face" transform={mstr(mats['head']!)}><Face c={c} f={frame} uid={uid} shift={turnPx} /></g> });
+  if (sp?.heads) { const hs = headSprite(c, frame); if (hs) items.push({ z: 42, el: <g key="head-sprite" transform={mstr(mats['head']!)}><image href={src(hs.href)} x={hs.x} y={hs.y} width={hs.w} height={hs.h} preserveAspectRatio="none" />{mouthSprite(c, frame)}</g> }); }
+  if (!spriteFace) items.push({ z: faceZ, el: <g key="face" transform={mstr(mats['head']!)}><Face c={c} f={frame} uid={uid} shift={turnPx} /></g> });
   if (frame.held && renderHeld) {
     // предмет в кисти: центр кисти (середина кости), под слоем самой кисти — пальцы поверх предмета
     const hb = rig.bone[`hand${frame.held.hand}`]; const hm = mats[`hand${frame.held.hand}`];
@@ -34,6 +51,20 @@ export const CharacterView: React.FC<{ rig: Rig; frame: Frame; uid: string; prop
     </g>
   );
 };
+
+/** Голова по текущей эмоции; при моргании — голова с закрытыми глазами. */
+function headSprite(c: Character, f: Frame) {
+  const H = c.sprites?.heads; if (!H) return undefined;
+  if (f.face.blink > 0.5 && H.blink) return H.blink;
+  return H[f.face.emotion] ?? H.neutral;
+}
+/** Рот-визема поверх головы — только во время речи (в покое рот нарисован в самой голове). */
+function mouthSprite(c: Character, f: Frame): React.ReactNode {
+  const sp = c.sprites; if (!sp?.mouths || !sp.mouth || f.face.viseme === 'X') return null;
+  const m = sp.mouths[f.face.viseme] ?? sp.mouths.X; if (!m) return null;
+  const w = sp.mouth.w; const h = w / m.aspect;
+  return <image href={src(m.href)} x={sp.mouth.x - w / 2} y={sp.mouth.y - h / 2} width={w} height={h} preserveAspectRatio="none" />;
+}
 
 const PartView: React.FC<{ p: Part; m: M; mats: Record<string, M>; rig: Rig; shift: number; uid: string; ol: string; ow: number }> = ({ p, m, mats, rig, shift, uid, ol, ow }) => {
   const clipId = `clip-${uid}`;
@@ -53,7 +84,7 @@ const PartView: React.FC<{ p: Part; m: M; mats: Record<string, M>; rig: Rig; shi
   }
   const inner = p.kind === 'path'
     ? <path d={p.d} fill={p.fill} stroke={p.stroke ?? 'none'} strokeWidth={p.strokeWidth ?? 0} strokeLinejoin="round" strokeLinecap="round" />
-    : <image href={p.href} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="none" />;
+    : <image href={src(p.href)} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="none" />;
   return (
     <g transform={mstr(m)} opacity={p.opacity ?? 1}>
       {clip}

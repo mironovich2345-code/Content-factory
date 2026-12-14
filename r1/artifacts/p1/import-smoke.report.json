@@ -1,0 +1,62 @@
+[
+ {
+  "file": "characters/hero/base.png",
+  "ok": true,
+  "notes": [],
+  "info": [
+   "прозрачный фон",
+   "рост 762px, голова до 155px (20 %), пах 66 %",
+   "руки отделены от торса (177 строк), кисти до 62 %",
+   "biped/1: 15 костей, плечи -31/30.6, руки -41.3/40.8, ноги -15.3/16.6",
+   "10 слоёв из одной картинки (отсечение по костям, перекрытие 26.7px)",
+   "найдены глаза; кожа #d4ac8c"
+  ]
+ },
+ {
+  "file": "characters/hero/expressions.png",
+  "ok": true,
+  "notes": []
+ },
+ {
+  "file": "characters/hero/mouths.png",
+  "ok": true,
+  "notes": []
+ },
+ {
+  "file": "characters/hero/poses/celebrate.png",
+  "ok": true,
+  "notes": []
+ },
+ {
+  "file": "props/cup/default.png",
+  "ok": true,
+  "notes": []
+ },
+ {
+  "file": "props/laptop/closed.png",
+  "ok": true,
+  "notes": []
+ },
+ {
+  "file": "props/laptop/open.png",
+  "ok": true,
+  "notes": []
+ },
+ {
+  "file": "environment/room/backdrop.png",
+  "ok": true,
+  "notes": [
+   "линия пола не задана — 80 % высоты (уточните manifest.floor)"
+  ]
+ },
+ {
+  "file": "environment/room/furniture/plant.png",
+  "ok": true,
+  "notes": []
+ },
+ {
+  "file": "environment/room/furniture/sofa.png",
+  "ok": true,
+  "notes": []
+ }
+]

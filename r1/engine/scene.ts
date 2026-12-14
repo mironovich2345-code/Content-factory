@@ -34,6 +34,8 @@ export const PropSchema = z.object({
   id: z.string(),
   kind: z.enum(['vector', 'image']),
   asset: z.string().optional(), href: z.string().optional(),
+  /** Импортированные картинки по состояниям (default — запасное): размер в px мира, хват — от середины основания. */
+  images: z.record(z.string(), z.object({ href: z.string(), w: Num.positive(), h: Num.positive(), grip: z.object({ x: Num, y: Num }).default({ x: 0, y: 0 }) })).optional(),
   /** Позиция основания предмета в мире; y — высота над полом со знаком минус (как в cf-actions). */
   x: Num, y: Num, rotation: Num.default(0), scale: Num.positive().default(1), z: Num.default(25),
   visible: z.boolean().default(true),

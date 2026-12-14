@@ -1,19 +1,28 @@
 // Рендер сцены cf-scene/1: озвучка (espeak-ng, бесплатно) → тайминг слов → привязки "@слово" →
 // виземы → Remotion (9:16) → сведение речи и шумов (ffmpeg). Без платных запросов.
-//   npx tsx r1/scripts/scene.ts <scene.json> <out-dir> [stills: t1,t2,...]
+//   npx tsx r1/scripts/scene.ts <scene.json> <out-dir> [stills: t1,t2,...] [--universe <выход импорта>]
+// С --universe: "environment": "@id" берётся из universe.json, предметы {"from": "<id>", …} — из каталога,
+// персонажи — из <выход>/characters, картинки — из <выход>/public (publicDir бандла).
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { SceneSchema, estimateWords, resolveCues } from '../engine/scene.js';
 import { visemesFromAudio } from '../engine/lipsync.js';
 
-const [file, OUT, stillsArg] = process.argv.slice(2);
+const argv = process.argv.slice(2); const ui = argv.indexOf('--universe'); const UNI = ui >= 0 ? path.resolve(argv.splice(ui, 2)[1]!) : undefined;
+const [file, OUT, stillsArg] = argv;
 if (!file || !OUT) throw new Error('usage: scene.ts <scene.json> <out-dir> [t1,t2]');
 mkdirSync(OUT, { recursive: true });
 const BROWSER = process.env.R1_BROWSER ?? '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 const raw = JSON.parse(readFileSync(file, 'utf8')) as { id: string; duration: number; narration?: { text: string; voice?: string; at?: number; speaker?: string }; cast?: { id: string; character: string; actions: unknown[] }[]; audio?: { t: number | string; sfx: string; gain?: number }[] };
+const universe = UNI ? JSON.parse(readFileSync(path.join(UNI, 'universe.json'), 'utf8')) as { environments: Record<string, unknown>; props: Record<string, Record<string, unknown>> } : undefined;
+if (universe) {
+  const r = raw as unknown as { environment: unknown; props?: Record<string, unknown>[] };
+  if (typeof r.environment === 'string' && r.environment.startsWith('@')) { const e = universe.environments[r.environment.slice(1)]; if (!e) throw new Error(`нет окружения ${r.environment} во вселенной`); r.environment = e; }
+  r.props = (r.props ?? []).map((p) => { const from = p.from as string | undefined; if (!from) return p; const base = universe.props[from]; if (!base) throw new Error(`нет предмета ${from} во вселенной`); const { from: _f, ...rest } = p; void _f; return { ...base, ...rest }; });
+}
 const id = raw.id; const t0 = Date.now(); const metrics: Record<string, unknown> = {};
 
 // 1. Озвучка и тайминг слов: паузы между фразами находит silencedetect, внутри фразы слова — по слогам.
@@ -49,10 +58,10 @@ writeFileSync(path.join(OUT, `${id}.resolved.json`), JSON.stringify(scene, null,
 
 // 3. Персонажи из библиотеки
 const chars: Record<string, unknown> = {};
-for (const c of scene.cast) { const p = path.resolve('r1/characters', `${c.character}.character.json`); chars[c.character] = JSON.parse(readFileSync(p, 'utf8')); }
+for (const c of scene.cast) { const u = UNI ? path.join(UNI, 'characters', `${c.character}.character.json`) : ''; const p = u && existsSync(u) ? u : path.resolve('r1/characters', `${c.character}.character.json`); chars[c.character] = JSON.parse(readFileSync(p, 'utf8')); }
 
 // 4. Рендер
-const serveUrl = await bundle({ entryPoint: path.resolve('r1/remotion/index.ts'), outDir: path.join(OUT, 'bundle'), webpackOverride: (c) => ({ ...c, resolve: { ...c.resolve, extensionAlias: { '.js': ['.tsx', '.ts', '.js'] } } }) });
+const serveUrl = await bundle({ entryPoint: path.resolve('r1/remotion/index.ts'), outDir: path.join(OUT, 'bundle'), ...(UNI ? { publicDir: path.join(UNI, 'public') } : {}), webpackOverride: (c) => ({ ...c, resolve: { ...c.resolve, extensionAlias: { '.js': ['.tsx', '.ts', '.js'] } } }) });
 const inputProps = { scene, characters: chars };
 const comp = await selectComposition({ serveUrl, id: 'R1Scene916', inputProps, browserExecutable: BROWSER });
 const silent = path.join(OUT, `${id}.silent.mp4`); const r0 = Date.now();
