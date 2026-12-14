@@ -6,7 +6,7 @@ import { CharacterSchema, type Character } from '../engine/schema.js';
 import { Performance, Rig, type Prop as MotionProp } from '../engine/motion.js';
 import { CharacterView } from '../engine/render.js';
 import { SceneSchema, animK, cameraAt, propState, type Scene, type Subject } from '../engine/scene.js';
-import { LAYER_ASSETS, PROP_ASSETS, SharedDefs } from '../engine/assets.js';
+import { LAYER_ASSETS, PROP_ASSETS, PROP_GRIP, SharedDefs } from '../engine/assets.js';
 import { Captions, GraphicView } from '../engine/mg.js';
 
 export interface SceneViewProps { scene: unknown; characters: Record<string, unknown>; [k: string]: unknown }
@@ -42,7 +42,7 @@ export const SceneView: React.FC<SceneViewProps> = ({ scene: raw, characters }) 
   // экранное преобразование слоя глубины d (параллакс): d=0 неподвижен, d=1 — плоскость персонажей
   const tf = (d: number) => { const sc = base * (1 + (cam.zoom - 1) * d); const cx = W / 2 + (cam.cx - W / 2) * d; const cy = H / 2 + (cam.cy - H / 2) * d; return `translate(${r2(vw / 2 - cx * sc + whip * d)} ${r2(vh / 2 - cy * sc)}) scale(${r2(sc)})`; };
   const held = new Set<string>(); cast.forEach((q) => s.props.forEach((p) => { if (q.perf.isHeld(t, p.id)) held.add(p.id); }));
-  const propNode = (id: string, k: number) => { const p = s.props.find((x) => x.id === id); if (!p) return null; const A = PROP_ASSETS[p.asset ?? '']; return <g transform={`scale(${p.scale / k})`}>{A ? A({ state: propState(p, t), t, w: 0, h: 0 }) : null}</g>; };
+  const propNode = (id: string, k: number) => { const p = s.props.find((x) => x.id === id); if (!p) return null; const A = PROP_ASSETS[p.asset ?? '']; const gr = PROP_GRIP[p.asset ?? ''] ?? { x: 0, y: 0 }; return <g transform={`scale(${p.scale / k}) translate(${-gr.x} ${-gr.y})`}>{A ? A({ state: propState(p, t), t, w: 0, h: 0 }) : null}</g>; };
   type Item = { z: number; d: number; blur: number; el: React.ReactNode; key: string };
   const items: Item[] = [];
   for (const L of env.layers) {

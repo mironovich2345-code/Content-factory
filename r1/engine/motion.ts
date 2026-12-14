@@ -18,7 +18,7 @@ export const ActionSchema = z.discriminatedUnion('do', [
   z.object({ do: z.literal('emote'), t: z.number(), emotion: z.enum(EMOTIONS), dur: z.number().default(0.3) }),
   z.object({ do: z.literal('say'), t: z.number(), visemes: z.array(z.object({ t: z.number(), v: z.enum(VISEMES) })) }),
   z.object({ do: z.literal('face'), t: z.number(), dir: z.union([z.literal(1), z.literal(-1)]) }),
-  z.object({ do: z.literal('pickUp'), t: z.number(), prop: z.string(), hand: z.enum(['A', 'B']).default('B'), dur: z.number().default(1.4) }),
+  z.object({ do: z.literal('pickUp'), t: z.number(), prop: z.string(), hand: z.enum(['A', 'B', 'auto']).default('auto'), dur: z.number().default(1.4) }),
 ]);
 export type Action = z.infer<typeof ActionSchema>;
 export interface Prop { id: string; x: number; y: number; w: number; h: number; draw: 'cup' | 'book' | 'ball' | 'phone' }
@@ -39,7 +39,7 @@ export interface Frame {
   rootOffset: V;
   face: FaceState;
   /** Предметы: где нарисовать (в координатах сцены) и кто держит. */
-  held?: { prop: string; at: V; angle: number };
+  held?: { prop: string; at: V; angle: number; hand: 'A' | 'B' };
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -84,7 +84,15 @@ export class Rig {
 export class Performance {
   private readonly acts: Action[];
   readonly script: Actions;
-  constructor(readonly rig: Rig, script: ActionsIn, readonly props: Prop[] = []) { this.script = ActionsSchema.parse(script); this.acts = [...this.script.actions].sort((a, b) => a.t - b.t); }
+  constructor(readonly rig: Rig, script: ActionsIn, readonly props: Prop[] = []) {
+    this.script = ActionsSchema.parse(script); this.acts = [...this.script.actions].sort((a, b) => a.t - b.t);
+    // hand: 'auto' — берёт ближняя к предмету рука (рука B на стороне +x персонажа), чтобы рука не шла через корпус
+    this.acts = this.acts.map((a) => {
+      if (a.do !== 'pickUp' || a.hand !== 'auto') return a;
+      const p = this.props.find((x) => x.id === a.prop); const loc = this.locomotion(a.t);
+      return { ...a, hand: p && (p.x - loc.x) * loc.dir < 0 ? 'A' as const : 'B' as const };
+    });
+  }
 
   /** Положение и режим (стоит/идёт/сидит) в момент t. */
   private locomotion(t: number): { x: number; dir: 1 | -1; walkPhase: number; walking: number; sit: number; seat?: V } {
@@ -267,8 +275,8 @@ export class Performance {
   private held(t: number, joints: Partial<Record<BoneId, V>>): Frame['held'] {
     const a = this.acts.find((x): x is Extract<Action, { do: 'pickUp' }> => x.do === 'pickUp' && t >= x.t + x.dur * 0.45);
     if (!a) return undefined;
-    const hnd = joints[`hand${a.hand}`]; if (!hnd) return undefined;
-    return { prop: a.prop, at: add(hnd, { x: 0, y: this.rig.c.proportions.height * 0.035 }), angle: 0 };
+    const hnd = joints[a.hand === 'A' ? 'handA' : 'handB']; if (!hnd) return undefined;
+    return { prop: a.prop, at: add(hnd, { x: 0, y: this.rig.c.proportions.height * 0.035 }), angle: 0, hand: a.hand === 'A' ? 'A' : 'B' };
   }
 
   /** Захвачен ли предмет (тогда его не рисуют на исходном месте). */

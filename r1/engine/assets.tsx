@@ -90,6 +90,8 @@ const notebook: AssetFn = () => (
 );
 
 export const PROP_ASSETS: Record<string, AssetFn> = { cup, laptop, lamp, plant, desk, chair, notebook };
+/** Точка хвата предмета (локальные координаты ассета): её совмещают с центром кисти. */
+export const PROP_GRIP: Record<string, { x: number; y: number }> = { cup: { x: 6, y: -38 }, notebook: { x: 0, y: -9 } };
 
 // ---------- слои окружения «уютная комната ночью» (мир 1440×2560, пол y=2080) ----------
 const city = (t: number) => {

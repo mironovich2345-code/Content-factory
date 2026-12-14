@@ -19,11 +19,18 @@ export const CharacterView: React.FC<{ rig: Rig; frame: Frame; uid: string; prop
     items.push({ z: p.z, el: <PartView key={`${p.id}${i}`} p={p} m={mats[p.bone]!} mats={mats} rig={rig} shift={(p.parallax ?? 0) * turnPx} uid={`${uid}-${i}`} ol={ol} ow={ow} /> });
   });
   items.push({ z: faceZ, el: <g key="face" transform={mstr(mats['head']!)}><Face c={c} f={frame} uid={uid} shift={turnPx} /></g> });
+  if (frame.held && renderHeld) {
+    // предмет в кисти: центр кисти (середина кости), под слоем самой кисти — пальцы поверх предмета
+    const hb = rig.bone[`hand${frame.held.hand}`]; const hm = mats[`hand${frame.held.hand}`];
+    const at = hb && hm ? ap(hm, { x: (hb.joint.x + hb.tip.x) / 2, y: (hb.joint.y + hb.tip.y) / 2 }) : frame.held.at;
+    const handZ = Math.min(...c.parts.filter((p) => p.bone === `hand${frame.held!.hand}`).map((p) => p.z), 60);
+    items.push({ z: handZ - 0.01, el: <g key="held" transform={`translate(${r1(at.x)} ${r1(at.y)})`}>{renderHeld(frame.held.prop)}</g> });
+  }
   items.sort((a, b) => a.z - b.z);
   return (
     <g>
       {items.map((x) => x.el)}
-      {frame.held ? (renderHeld ? <g transform={`translate(${frame.held.at.x} ${frame.held.at.y})`}>{renderHeld(frame.held.prop)}</g> : <PropShape p={{ id: frame.held.prop, x: frame.held.at.x, y: frame.held.at.y, w: 0, h: 0, draw: 'cup' }} held />) : null}
+      {frame.held && !renderHeld ? <PropShape p={{ id: frame.held.prop, x: frame.held.at.x, y: frame.held.at.y, w: 0, h: 0, draw: 'cup' }} held /> : null}
     </g>
   );
 };
