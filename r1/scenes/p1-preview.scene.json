@@ -1,0 +1,419 @@
+{
+ "schema": "cf-scene/1",
+ "id": "p1-preview",
+ "title": "Технический прогон cf-scene/1 (временный персонаж и векторное окружение)",
+ "profile": "B-presenter",
+ "duration": 13,
+ "environment": {
+  "id": "room-night",
+  "world": {
+   "w": 1440,
+   "h": 2560
+  },
+  "floorY": 2080,
+  "layers": [
+   {
+    "id": "sky",
+    "kind": "vector",
+    "asset": "room-sky",
+    "depth": 0.15,
+    "z": 0
+   },
+   {
+    "id": "wall",
+    "kind": "vector",
+    "asset": "room-wall",
+    "depth": 0.6,
+    "z": 2
+   },
+   {
+    "id": "shelf",
+    "kind": "vector",
+    "asset": "room-shelf",
+    "depth": 0.6,
+    "z": 3
+   },
+   {
+    "id": "floor",
+    "kind": "vector",
+    "asset": "room-floor",
+    "depth": 1,
+    "z": 4
+   },
+   {
+    "id": "sofa",
+    "kind": "vector",
+    "asset": "room-sofa",
+    "depth": 0.85,
+    "z": 5
+   },
+   {
+    "id": "plant-fg",
+    "kind": "vector",
+    "asset": "room-fg-plant",
+    "depth": 1.35,
+    "z": 95,
+    "blur": 5
+   }
+  ]
+ },
+ "props": [
+  {
+   "id": "desk",
+   "kind": "vector",
+   "asset": "desk",
+   "x": 470,
+   "y": 0,
+   "z": 20
+  },
+  {
+   "id": "laptop",
+   "kind": "vector",
+   "asset": "laptop",
+   "x": 420,
+   "y": -330,
+   "z": 22,
+   "state": "open",
+   "states": [
+    {
+     "t": "@пишешь",
+     "state": "glow"
+    }
+   ]
+  },
+  {
+   "id": "lamp",
+   "kind": "vector",
+   "asset": "lamp",
+   "x": 210,
+   "y": -330,
+   "z": 21,
+   "state": "on"
+  },
+  {
+   "id": "cup",
+   "kind": "vector",
+   "asset": "cup",
+   "x": 660,
+   "y": -330,
+   "z": 23,
+   "pickable": true
+  }
+ ],
+ "cast": [
+  {
+   "id": "host",
+   "character": "fox",
+   "scale": 2.0,
+   "z": 30,
+   "start": {
+    "x": 1020,
+    "dir": -1
+   },
+   "actions": [
+    {
+     "do": "emote",
+     "t": 0,
+     "emotion": "happy"
+    },
+    {
+     "do": "gesture",
+     "t": 0.3,
+     "name": "wave",
+     "dur": 1.6,
+     "hand": "B"
+    },
+    {
+     "do": "look",
+     "t": "@пишешь",
+     "x": -0.6,
+     "y": -0.3
+    },
+    {
+     "do": "gesture",
+     "t": "@пишешь",
+     "name": "point",
+     "dur": 2.4,
+     "hand": "B"
+    },
+    {
+     "do": "emote",
+     "t": "@строку",
+     "emotion": "thinking"
+    },
+    {
+     "do": "look",
+     "t": "@сценарий",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "do": "emote",
+     "t": "@сценарий",
+     "emotion": "happy"
+    },
+    {
+     "do": "gesture",
+     "t": "@сценарий",
+     "name": "explain",
+     "dur": 2.6,
+     "hand": "both"
+    },
+    {
+     "do": "walk",
+     "t": "@через",
+     "to": 860
+    },
+    {
+     "do": "pickUp",
+     "t": "@минуту",
+     "prop": "cup",
+     "hand": "A",
+     "dur": 1.4
+    },
+    {
+     "do": "emote",
+     "t": "@готово",
+     "emotion": "surprised",
+     "dur": 0.15
+    },
+    {
+     "do": "emote",
+     "t": "@готово+0.5",
+     "emotion": "happy"
+    },
+    {
+     "do": "gesture",
+     "t": "@готово+0.4",
+     "name": "handsUp",
+     "dur": 1.6,
+     "hand": "B"
+    }
+   ]
+  }
+ ],
+ "shots": [
+  {
+   "t": 0,
+   "dur": "auto",
+   "camera": {
+    "frame": "wide",
+    "target": "cast:host",
+    "move": {
+     "type": "pushIn",
+     "amount": 0.12
+    }
+   },
+   "transition": "cut",
+   "note": "общий план: комната, ведущий приветствует"
+  },
+  {
+   "t": "@пишешь-0.15",
+   "dur": "auto",
+   "camera": {
+    "frame": "medium",
+    "target": "cast:host",
+    "offset": {
+     "x": 0.22,
+     "y": 0.04
+    },
+    "blur": 7
+   },
+   "transition": "smooth",
+   "note": "средний: фон размыт, фокус на поле ввода"
+  },
+  {
+   "t": "@сценарий-0.15",
+   "dur": "auto",
+   "camera": {
+    "frame": "medium",
+    "target": "cast:host",
+    "offset": {
+     "x": 0.2,
+     "y": 0
+    },
+    "blur": 9,
+    "move": {
+     "type": "pushIn",
+     "amount": 0.08
+    }
+   },
+   "transition": "blur",
+   "note": "схема из трёх шагов"
+  },
+  {
+   "t": "@через-0.15",
+   "dur": "auto",
+   "camera": {
+    "frame": "custom",
+    "point": {
+     "x": 800,
+     "y": 1560
+    },
+    "height": 1450,
+    "move": {
+     "type": "panLeft",
+     "amount": 0.08
+    }
+   },
+   "transition": "whip",
+   "note": "ведущий идёт к столу и берёт чашку"
+  },
+  {
+   "t": "@готово-0.1",
+   "dur": "auto",
+   "camera": {
+    "frame": "close",
+    "target": "head:host",
+    "offset": {
+     "x": 0,
+     "y": -0.04
+    },
+    "move": {
+     "type": "pushIn",
+     "amount": 0.06
+    }
+   },
+   "transition": "cut",
+   "note": "крупный план реакции"
+  }
+ ],
+ "graphics": [
+  {
+   "id": "title",
+   "component": "title",
+   "t": 0.2,
+   "dur": 2.0,
+   "x": 540,
+   "y": 330,
+   "props": {
+    "text": "свой мультик?",
+    "accent": [
+     "мультик"
+    ],
+    "size": 104
+   }
+  },
+  {
+   "id": "input",
+   "component": "inputBox",
+   "t": "@пишешь-0.1",
+   "dur": 2.6,
+   "x": 380,
+   "y": 470,
+   "w": 640,
+   "props": {
+    "text": "Ролик: почему кошки мурчат",
+    "cps": 18,
+    "size": 46
+   }
+  },
+  {
+   "id": "badge",
+   "component": "badge",
+   "t": "@строку",
+   "dur": 1.8,
+   "x": 300,
+   "y": 760,
+   "props": {
+    "text": "1 строка"
+   }
+  },
+  {
+   "id": "steps",
+   "component": "steps",
+   "t": "@сценарий-0.05",
+   "dur": 3.0,
+   "x": 360,
+   "y": 640,
+   "w": 560,
+   "props": {
+    "items": [
+     "сценарий",
+     "голос",
+     "анимация"
+    ],
+    "step": 0.6
+   }
+  },
+  {
+   "id": "progress",
+   "component": "progress",
+   "t": "@через",
+   "dur": 1.25,
+   "x": 540,
+   "y": 260,
+   "w": 860,
+   "props": {
+    "label": "ролик",
+    "to": 100,
+    "time": 1.0
+   }
+  }
+ ],
+ "narration": {
+  "text": "Хочешь свой мультик? Пишешь одну строку: почему кошки мурчат. Дальше сценарий, голос и анимацию делает завод. Через минуту — готово!",
+  "voice": "ru+m3",
+  "speaker": "host",
+  "at": 0.35
+ },
+ "captions": {
+  "style": "karaoke",
+  "y": 1560,
+  "accent": [
+   "мультик",
+   "строку",
+   "завод",
+   "готово"
+  ]
+ },
+ "audio": [
+  {
+   "t": "@пишешь-0.15",
+   "sfx": "whoosh"
+  },
+  {
+   "t": "@пишешь+0.2",
+   "sfx": "type"
+  },
+  {
+   "t": "@строку",
+   "sfx": "pop"
+  },
+  {
+   "t": "@сценарий-0.15",
+   "sfx": "whoosh"
+  },
+  {
+   "t": "@через-0.15",
+   "sfx": "whoosh"
+  },
+  {
+   "t": "@готово",
+   "sfx": "ding"
+  }
+ ],
+ "lighting": {
+  "tint": "#2a1b3d",
+  "tintOpacity": 0.08,
+  "vignette": 0.35,
+  "glows": [
+   {
+    "x": 230,
+    "y": 1880,
+    "r": 420,
+    "color": "#ffcf7a",
+    "opacity": 0.45,
+    "when": "lamp=on"
+   },
+   {
+    "x": 420,
+    "y": 1650,
+    "r": 260,
+    "color": "#7fd1c7",
+    "opacity": 0.3,
+    "when": "laptop=glow"
+   }
+  ]
+ }
+}

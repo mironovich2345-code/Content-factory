@@ -3,6 +3,7 @@ import { AbsoluteFill, Composition, useCurrentFrame, useVideoConfig } from 'remo
 import { CharacterSchema, type Character } from '../engine/schema.js';
 import { ActionsSchema, Performance, Rig, type Actions, type Prop } from '../engine/motion.js';
 import { CharacterView, PropShape } from '../engine/render.js';
+import { SceneView, type SceneViewProps } from './Scene.js';
 
 /** R1: сцена-стенд. Все персонажи рисуются ОДНИМ движком; различаются только данные (cf-character/1 + cf-actions/1). */
 export interface CastItem { character: Character; actions: Actions; scale?: number; label?: string }
@@ -49,7 +50,13 @@ const Stage: React.FC<SceneProps> = ({ cast, props, seats, title, floorY = 640, 
 };
 
 export const Root: React.FC = () => (
+  <>
   <Composition id="R1Scene" component={Stage as unknown as React.FC<Record<string, unknown>>} width={W} height={H} fps={30} durationInFrames={300}
     defaultProps={{ cast: [], props: [], seats: [], durationSec: 10 } as unknown as Record<string, unknown>}
     calculateMetadata={({ props }) => ({ durationInFrames: Math.round(((props as unknown as SceneProps).durationSec) * 30) })} />
+
+    <Composition id="R1Scene916" component={SceneView as unknown as React.FC<Record<string, unknown>>} width={1080} height={1920} fps={30} durationInFrames={300}
+      defaultProps={{ scene: {}, characters: {} } as unknown as Record<string, unknown>}
+      calculateMetadata={({ props }) => ({ durationInFrames: Math.round((((props as unknown as SceneViewProps).scene as { duration: number }).duration) * 30) })} />
+  </>
 );

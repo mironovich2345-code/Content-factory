@@ -1,0 +1,45 @@
+{
+ "wordTiming": "по фразам: 7 отрезков речи",
+ "voiceSec": 11.814422,
+ "renderMs": 86697,
+ "frames": 390,
+ "msPerFrame": 222,
+ "totalMs": 91053,
+ "words": 20,
+ "shots": [
+  {
+   "t": 0,
+   "dur": 2.096,
+   "frame": "wide",
+   "target": "cast:host",
+   "transition": "cut"
+  },
+  {
+   "t": 2.096,
+   "dur": 4.019,
+   "frame": "medium",
+   "target": "cast:host",
+   "transition": "smooth"
+  },
+  {
+   "t": 6.115,
+   "dur": 3.591,
+   "frame": "medium",
+   "target": "cast:host",
+   "transition": "blur"
+  },
+  {
+   "t": 9.706,
+   "dur": 1.334,
+   "frame": "custom",
+   "transition": "whip"
+  },
+  {
+   "t": 11.04,
+   "dur": 1.96,
+   "frame": "close",
+   "target": "head:host",
+   "transition": "cut"
+  }
+ ]
+}

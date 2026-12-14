@@ -8,7 +8,7 @@ const ap = (m: M, p: { x: number; y: number }) => ({ x: m.a * p.x + m.c * p.y + 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Рисует персонажа (любой cf-character/1) в позе кадра. Координаты персонажа: пол y = 0. */
-export const CharacterView: React.FC<{ rig: Rig; frame: Frame; uid: string; props?: Prop[] }> = ({ rig, frame, uid }) => {
+export const CharacterView: React.FC<{ rig: Rig; frame: Frame; uid: string; props?: Prop[]; renderHeld?: (id: string) => React.ReactNode }> = ({ rig, frame, uid, renderHeld }) => {
   const c = rig.c; const mats = boneMatrices(rig, frame);
   const ol = c.style.outline; const ow = c.style.outlineWidth;
   const faceZ = 45;
@@ -23,7 +23,7 @@ export const CharacterView: React.FC<{ rig: Rig; frame: Frame; uid: string; prop
   return (
     <g>
       {items.map((x) => x.el)}
-      {frame.held ? <PropShape p={{ id: frame.held.prop, x: frame.held.at.x, y: frame.held.at.y, w: 0, h: 0, draw: 'cup' }} held /> : null}
+      {frame.held ? (renderHeld ? <g transform={`translate(${frame.held.at.x} ${frame.held.at.y})`}>{renderHeld(frame.held.prop)}</g> : <PropShape p={{ id: frame.held.prop, x: frame.held.at.x, y: frame.held.at.y, w: 0, h: 0, draw: 'cup' }} held />) : null}
     </g>
   );
 };
