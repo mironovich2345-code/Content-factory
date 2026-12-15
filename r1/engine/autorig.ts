@@ -163,7 +163,7 @@ export function autorig(img: Raster, href: string, opts: { id: string; name: str
     proportions: { height: opts.height, head: (neck - top) / H, torso: (crotch - neck) / H, legs: (bot - crotch) / H, arms: (handBottomL - shY) / H, shoulders: (shXR - shXL) / H, hips: (legR - legL) / H },
     bones, parts,
     face: {
-      center: { x: 0, y: Y(headC) }, turnShift: 0.12,
+      overlay: 'full', center: { x: 0, y: Y(headC) }, turnShift: 0.12,
       ...(cover.length ? { cover } : {}),
       eyes: { style: 'dot', dx: Math.round(eyes.dx * S * 10) / 10, y: Y(eyes.y), rx: ex.rx, ry: ex.ry, iris: eyes.color, pupil: eyes.color, sclera: '#ffffff', lid: face?.skin ?? '#f0c8a0', irisScale: 0.9 },
       mouth: { y: Y(mouth.y), w: Math.max(mouth.w * S, 10), h: Math.max(hw * 0.35 * S, 8), lip: mouth.color, inside: '#5a1a22', teeth: '#ffffff', tongue: '#e06070' },
@@ -178,8 +178,8 @@ export function autorig(img: Raster, href: string, opts: { id: string; name: str
   return { character: parsed.data, report: { ok: true, steps, warnings, face: faceMode, armsSeparated, ms: Date.now() - t0 } };
 }
 
-interface Blob { x: number; y: number; w: number; h: number; n: number; color: string }
-function detectFace(img: Raster, mask: Uint8Array, g: { top: number; neck: number; cx: number; minX: number; maxX: number }): { eyeL: Blob; eyeR: Blob; mouth?: Blob; skin: string; eyeColor: string; mouthColor: string } | undefined {
+export interface Blob { x: number; y: number; w: number; h: number; n: number; color: string }
+export function detectFace(img: Raster, mask: Uint8Array, g: { top: number; neck: number; cx: number; minX: number; maxX: number }): { eyeL: Blob; eyeR: Blob; mouth?: Blob; skin: string; eyeColor: string; mouthColor: string } | undefined {
   const { w, data } = img; const y0 = Math.round(g.top + (g.neck - g.top) * 0.3); const y1 = g.neck;
   // кожа — самый частый светлый цвет лица в центре головы
   const hist = new Map<string, number>();

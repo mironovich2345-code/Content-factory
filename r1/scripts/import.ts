@@ -12,6 +12,8 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { autorig } from '../engine/autorig.js';
+import { LABELS, partMask, segment, type Segmentation } from '../engine/segment.js';
+import { characterFromSegmentation, findFace, type FaceFound } from '../engine/segchar.js';
 import { anchors, components, figures, gridOrder, headBox, mouthSpot, objectCheck, sheetCheck, silhouette, type Box, type Raster } from '../engine/importer.js';
 import { CharacterSchema, type Character } from '../engine/schema.js';
 
@@ -112,6 +114,30 @@ function sheetItems(dir: string, sheet: string, names: string[]): { name: string
   return out;
 }
 
+/** Диагностика разметки: цвет каждой части поверх картинки, кости, диски перекрытия суставов, лицо; лист слоёв. */
+const LABEL_COL: [number, number, number][] = [[0, 0, 0], [255, 214, 10], [58, 134, 255], [230, 57, 70], [255, 120, 80], [255, 190, 150], [131, 56, 236], [180, 120, 255], [220, 190, 255], [6, 214, 160], [60, 180, 120], [20, 120, 90], [255, 0, 110], [200, 60, 140], [140, 30, 90], [17, 138, 178], [60, 170, 210], [120, 210, 240]];
+function debugSegmentation(img: Raster, seg: Segmentation, face: FaceFound | undefined, boxes: Record<number, Box>, cid: string) {
+  const c = canvasOf(img); const th = Math.max(2, img.h / 450);
+  for (let i = 0; i < seg.labels.length; i++) { const l = seg.labels[i]!; if (!l || img.data[i * 4 + 3]! < 40) continue; const col = LABEL_COL[l]!; for (let k = 0; k < 3; k++) c.data[i * 4 + k] = Math.round(c.data[i * 4 + k]! * 0.45 + col[k]! * 0.55); }
+  const seg2 = canvasOf(img);
+  for (const b of seg.bones) {
+    if (b.id === 'root') continue;
+    for (const cv of [c, seg2]) { line(cv, b.joint, b.tip, th, [20, 20, 20]); dot(cv, b.joint.x, b.joint.y, th * 2.6, [255, 255, 255]); dot(cv, b.joint.x, b.joint.y, th * 1.7, [230, 57, 70]); }
+    if (b.r > 0) for (let a = 0; a < 64; a++) { const t = a / 64 * Math.PI * 2; dot(seg2, b.joint.x + Math.cos(t) * b.r, b.joint.y + Math.sin(t) * b.r, th * 0.5, [58, 134, 255]); }
+  }
+  if (face) for (const [b, col] of [[face.eyeL, [6, 214, 160]], [face.eyeR, [6, 214, 160]], [face.nose, [255, 190, 0]], [face.mouth, [255, 0, 110]]] as const) if (b) rect(c, { ...b, area: 0 }, th * 0.7, col as [number, number, number]);
+  save(c, path.join(DBG, `${cid}-segmentation.png`)); save(seg2, path.join(DBG, `${cid}-skeleton.png`));
+  // лист слоёв: каждая часть отдельно на клетке (рамки — из исходника, масштаб 1:1, раскладка «взрыв»)
+  const pad = Math.round(img.h * 0.03); const ex = canvasOf({ w: img.w + pad * 4, h: img.h + pad * 4, data: new Uint8Array((img.w + pad * 4) * (img.h + pad * 4) * 4) });
+  for (const [k, b] of Object.entries(boxes)) {
+    const l = Number(k); const m = partMask(seg, l); const bone = seg.bones.find((q) => q.id === (LABELS[l] === 'torso' ? 'spine' : LABELS[l]));
+    const dx = bone ? Math.round((bone.joint.x - seg.cx) * 0.16) + pad * 2 : pad * 2; const dy = bone ? Math.round((bone.joint.y - (seg.top + seg.bot) / 2) * 0.12) + pad * 2 : pad * 2;
+    for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) { const i = y * img.w + x; if (!m[i]) continue; const a = img.data[i * 4 + 3]! / 255; const o = ((y + dy) * ex.w + (x + dx)) * 4; for (let q = 0; q < 3; q++) ex.data[o + q] = Math.round(img.data[i * 4 + q]! * a + ex.data[o + q]! * (1 - a)); }
+    rect(ex, { x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy, area: 0 }, Math.max(1, th * 0.5), LABEL_COL[l]!);
+  }
+  save(ex, path.join(DBG, `${cid}-layers.png`));
+}
+
 // ---------- персонажи
 const charsDir = path.join(IN, 'characters');
 const characters: string[] = [];
@@ -126,23 +152,38 @@ for (const id of existsSync(charsDir) ? readdirSync(charsDir).sort() : []) {
   save(cutout, path.join(PUB, A, 'base.png'));
   const notes = objectCheck(s.mask, full.w, full.h, body);
   if (s.figs.length > 1) notes.push(`вне персонажа найдено ещё ${s.figs.length - 1} объект(ов) — отброшены`);
-  const ana = load(path.join(PUB, A, 'base.png'), 900);
   const height = manifest.characters?.[id]?.height ?? HEIGHT;
-  const rig = autorig(ana, `${A}/base.png`, { id: cid, name: manifest.characters?.[id]?.name ?? id, height, license: 'владелец (внешняя генерация)', ref: path.relative(IN, baseF) });
-  if (!rig.character) { rep(baseF, [...notes, ...rig.report.warnings], true); continue; }
-  const ch: Character = rig.character; notes.push(...rig.report.warnings);
-  // пересчёт пиксель полного разрешения ↔ координаты персонажа (из геометрии картинки-слоя)
-  const part = ch.parts.find((p) => p.kind === 'image')!; if (part.kind !== 'image') throw new Error('нет слоя-картинки');
-  const S = part.w / full.w; const toC = (x: number, y: number) => ({ x: part.x + x * S, y: part.y + y * S }); const toP = (x: number, y: number) => ({ x: (x - part.x) / S, y: (y - part.y) / S });
+  const meta = { id: cid, name: manifest.characters?.[id]?.name ?? id, height, license: 'владелец (внешняя генерация)', ref: path.relative(IN, baseF) };
+  // путь R v2: попиксельная разметка на части в полном разрешении; при неудаче — v1 (отсечение многоугольниками)
+  const seg = segment(cutout, bmask);
+  let ch: Character; let S: number; let toC: (x: number, y: number) => { x: number; y: number }; let info: string[];
+  if (seg.ok) {
+    const face = findFace(cutout, seg); const boxes: Record<number, Box> = {};
+    const layerOf = (label: number) => {
+      const m = partMask(seg, label); let x0 = full.w; let y0 = full.h; let x1 = -1; let y1 = -1; let n = 0;
+      for (let i = 0; i < m.length; i++) if (m[i]) { const x = i % full.w; const y = (i / full.w) | 0; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (n < 20) return undefined;
+      const b: Box = { x0, y0, x1, y1, area: n }; boxes[label] = b; const name = LABELS[label]!;
+      save(cut(cutout, m, b, 0), path.join(PUB, A, 'layers', `${name}.png`));
+      return { href: `${A}/layers/${name}.png`, x0, y0, x1, y1 };
+    };
+    ch = characterFromSegmentation(seg, face, layerOf, meta);
+    S = height / seg.H; toC = (x, y) => ({ x: (x - seg.cx) * S, y: (y - seg.bot) * S });
+    notes.push(...seg.warnings); if (!face) notes.push('черты лица не найдены — веки и рот по шаблону');
+    info = [...Object.values(seg.steps), `слоёв ${ch.parts.length}`, face ? `лицо: глаза ${face.eyeL.x1 - face.eyeL.x0}×${face.eyeL.y1 - face.eyeL.y0}px, нос ${face.nose ? 'найден' : 'нет'}, рот ${face.mouth ? 'найден' : 'нет'}; веки ${face.lid}, мордочка ${face.muzzle}` : 'лицо: шаблон'];
+    debugSegmentation(cutout, seg, face, boxes, cid);
+  } else {
+    notes.push(`разметка v2 не удалась (${seg.warnings.join('; ')}) — риг v1`);
+    const ana = load(path.join(PUB, A, 'base.png'), 900);
+    const rig = autorig(ana, `${A}/base.png`, meta);
+    if (!rig.character) { rep(baseF, [...notes, ...rig.report.warnings], true); continue; }
+    ch = rig.character; notes.push(...rig.report.warnings); info = Object.values(rig.report.steps);
+    const part = ch.parts.find((p) => p.kind === 'image')!; if (part.kind !== 'image') throw new Error('нет слоя-картинки');
+    const k = part.w / full.w; S = k; toC = (x, y) => ({ x: part.x + x * k, y: part.y + y * k });
+  }
   const hb = headBox(bmask, full.w, body); const H = (body.y1 - body.y0) * S;
   const baseHead = { x0: toC(hb.x0, 0).x, x1: toC(hb.x1, 0).x, top: toC(0, hb.top).y, neck: toC(0, hb.neck).y };
-  // отладка: скелет и контуры слоёв поверх базы
-  const dbg = canvasOf(full);
-  for (const p of ch.parts) if (p.kind === 'image' && p.clip) { const q = p.clip.map((v) => toP(v.x, v.y)); for (let i = 0; i < q.length; i++) line(dbg, q[i]!, q[(i + 1) % q.length]!, Math.max(1, full.h / 900), [58, 134, 255]); }
-  for (const b of ch.bones) { const a = toP(b.joint.x, b.joint.y); const t = toP(b.tip.x, b.tip.y); line(dbg, a, t, Math.max(2, full.h / 400), [230, 57, 70]); dot(dbg, a.x, a.y, Math.max(4, full.h / 160), [255, 200, 0]); }
-  rect(dbg, { x0: hb.x0, y0: hb.top, x1: hb.x1, y1: hb.neck, area: 0 }, Math.max(2, full.h / 500), [6, 214, 160]);
-  save(dbg, path.join(DBG, `${cid}-skeleton.png`));
-  rep(baseF, notes); report.at(-1)!.info = Object.values(rig.report.steps);
+  rep(baseF, notes); report.at(-1)!.info = info;
 
   const sprites: NonNullable<Character['sprites']> = { mode: 'parametric' };
   // C3: головы-эмоции → спрайты головы в координатах персонажа (ширина нейтральной = ширина головы базы, низ — у шеи)

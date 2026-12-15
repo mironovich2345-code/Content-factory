@@ -61,6 +61,8 @@ export const EMOTIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'scare
 export type Emotion = (typeof EMOTIONS)[number];
 
 export const FaceSchema = z.object({
+  /** full — лицо рисует движок целиком; minimal — исходное лицо картинки остаётся, движок рисует только веки при моргании и открытый рот. */
+  overlay: z.enum(['full', 'minimal']).default('full'),
   /** Центр лица и размеры — в координатах покоя головы. */
   center: V,
   /** Насколько смещаются черты лица при повороте головы (доля ширины головы). */
@@ -71,7 +73,7 @@ export const FaceSchema = z.object({
     iris: Color, pupil: Color, sclera: Color.default('#ffffff'), lid: Color, outline: Color.optional(), irisScale: z.number().default(0.55),
   }),
   brows: z.object({ dx: z.number(), y: z.number(), len: z.number(), width: z.number(), color: Color }).optional(),
-  mouth: z.object({ y: z.number(), w: z.number(), h: z.number(), lip: Color, inside: Color.default('#5a1a1a'), teeth: Color.default('#ffffff'), tongue: Color.default('#e06070') }),
+  mouth: z.object({ y: z.number(), w: z.number(), h: z.number(), lip: Color, inside: Color.default('#5a1a1a'), teeth: Color.default('#ffffff'), tongue: Color.default('#e06070'), patch: Color.optional() }),
   nose: z.object({ d: z.string(), fill: Color, stroke: Color.optional() }).optional(),
   blush: Color.optional(),
   /** Перекрытие исходных черт лица (автоматический риг из картинки): заливка цветом кожи перед рисованием новых. */

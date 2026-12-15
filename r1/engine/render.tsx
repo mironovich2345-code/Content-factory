@@ -153,6 +153,15 @@ const Face: React.FC<{ c: Character; f: Frame; uid: string; shift: number }> = (
     })();
   const nose = F.nose ? <path d={F.nose.d} transform={`translate(${shift * 1.15} 0)`} fill={F.nose.fill} stroke={F.nose.stroke ?? 'none'} strokeWidth={Math.max(1.5, c.style.outlineWidth * 0.8)} strokeLinecap="round" /> : null;
   const blush = F.blush && e.blush > 0.02 ? [-1, 1].map((k) => <ellipse key={`bl${k}`} cx={k * E.dx * 1.15 + shift} cy={E.y + E.ry * 1.6} rx={E.rx * 0.9} ry={E.ry * 0.45} fill={F.blush} opacity={e.blush * 0.55} />) : null;
+  if (F.overlay === 'minimal') {
+    // бережное лицо: исходные глаза и рот картинки; поверх — только веки при моргании и открытый рот при речи
+    const lid = Math.max(0, Math.min(1, e.lidTop + f.face.blink * 1.05));
+    const lids = lid > 0.45 ? [-1, 1].map((k) => { const cx = k * E.dx; return (
+      <g key={`lid${k}`}><ellipse cx={cx} cy={E.y} rx={E.rx * 1.08} ry={E.ry * 1.08} fill={E.lid} />
+        <path d={`M${cx - E.rx * 0.85} ${E.y + E.ry * 0.1}Q${cx} ${E.y + E.ry * 0.55} ${cx + E.rx * 0.85} ${E.y + E.ry * 0.1}`} stroke={E.outline ?? '#222'} strokeWidth={Math.max(2, c.style.outlineWidth * 1.4)} fill="none" strokeLinecap="round" /></g>); }) : null;
+    const open = O >= 1.2;
+    return <g>{lids}{open && mo.patch ? <ellipse cx={mx} cy={my + O * 0.3} rx={mo.w * 0.62} ry={mo.h * 0.42 + O * 0.55} fill={mo.patch} /> : null}{open ? mouth : null}</g>;
+  }
   return <g>{cover}{blush}{eyes}{brows}{nose}{mouth}</g>;
 };
 

@@ -1,0 +1,186 @@
+{
+ "schema": "cf-scene/1",
+ "id": "c1-lora",
+ "title": "Тест анимации C1: lora (путь R v2, один движок)",
+ "profile": "B-presenter",
+ "duration": 8,
+ "environment": {
+  "id": "room-night",
+  "world": {
+   "w": 1440,
+   "h": 2560
+  },
+  "floorY": 2080,
+  "layers": [
+   {
+    "id": "sky",
+    "kind": "vector",
+    "asset": "room-sky",
+    "depth": 0.15,
+    "z": 0
+   },
+   {
+    "id": "wall",
+    "kind": "vector",
+    "asset": "room-wall",
+    "depth": 0.6,
+    "z": 2
+   },
+   {
+    "id": "shelf",
+    "kind": "vector",
+    "asset": "room-shelf",
+    "depth": 0.6,
+    "z": 3
+   },
+   {
+    "id": "floor",
+    "kind": "vector",
+    "asset": "room-floor",
+    "depth": 1,
+    "z": 4
+   },
+   {
+    "id": "sofa",
+    "kind": "vector",
+    "asset": "room-sofa",
+    "depth": 0.85,
+    "z": 5
+   },
+   {
+    "id": "plant-fg",
+    "kind": "vector",
+    "asset": "room-fg-plant",
+    "depth": 1.35,
+    "z": 95,
+    "blur": 5
+   }
+  ]
+ },
+ "props": [
+  {
+   "id": "desk",
+   "kind": "vector",
+   "asset": "desk",
+   "x": 330,
+   "y": 0,
+   "z": 20
+  },
+  {
+   "id": "lamp",
+   "kind": "vector",
+   "asset": "lamp",
+   "x": 250,
+   "y": -330,
+   "z": 21,
+   "state": "on"
+  }
+ ],
+ "cast": [
+  {
+   "id": "host",
+   "character": "lora",
+   "scale": 1.9,
+   "z": 30,
+   "start": {
+    "x": 860,
+    "dir": 1
+   },
+   "actions": [
+    {
+     "do": "emote",
+     "t": 0,
+     "emotion": "happy"
+    },
+    {
+     "do": "gesture",
+     "t": 0.25,
+     "name": "wave",
+     "dur": 1.6,
+     "hand": "B"
+    },
+    {
+     "do": "look",
+     "t": "@смотри",
+     "x": 0.4,
+     "y": -0.1
+    },
+    {
+     "do": "gesture",
+     "t": "@объясняю",
+     "name": "explain",
+     "dur": 1.6,
+     "hand": "both"
+    },
+    {
+     "do": "emote",
+     "t": "@объясняю",
+     "emotion": "thinking"
+    },
+    {
+     "do": "gesture",
+     "t": "@показываю",
+     "name": "point",
+     "dur": 1.5,
+     "hand": "A"
+    },
+    {
+     "do": "emote",
+     "t": "@показываю",
+     "emotion": "happy"
+    },
+    {
+     "do": "emote",
+     "t": "@здорово",
+     "emotion": "surprised",
+     "dur": 0.2
+    },
+    {
+     "do": "gesture",
+     "t": "@здорово",
+     "name": "handsUp",
+     "dur": 1.6,
+     "hand": "B"
+    },
+    {
+     "do": "emote",
+     "t": "@здорово+0.6",
+     "emotion": "happy"
+    }
+   ]
+  }
+ ],
+ "narration": {
+  "text": "Привет, я Лора! Смотри: машу, объясняю и показываю. Здорово?",
+  "speaker": "host"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": "auto",
+   "camera": {
+    "frame": "wide",
+    "target": "cast:host"
+   },
+   "transition": "cut"
+  },
+  {
+   "t": "@объясняю",
+   "dur": "auto",
+   "camera": {
+    "frame": "medium",
+    "target": "cast:host"
+   },
+   "transition": "smooth"
+  },
+  {
+   "t": "@здорово",
+   "dur": "auto",
+   "camera": {
+    "frame": "close",
+    "target": "head:host"
+   },
+   "transition": "cut"
+  }
+ ]
+}

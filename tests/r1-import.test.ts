@@ -38,3 +38,32 @@ describe('R1 импорт ассетов', () => {
     expect(objectCheck(s.mask, 120, 200, b)).toEqual([]);
   });
 });
+
+describe('R1 путь R v2: попиксельная разметка A-позы', async () => {
+  const { segment, partMask, LABELS } = await import('../r1/engine/segment');
+  // синтетическая фигура: голова, шея, торс, руки по диагонали с просветом, раздельные ноги, хвост справа у бедра
+  const W = 400; const Hh = 600;
+  const seg2 = (px: number, py: number, ax: number, ay: number, bx: number, by: number, r: number) => { const dx = bx - ax; const dy = by - ay; const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))); return (px - ax - t * dx) ** 2 + (py - ay - t * dy) ** 2 <= r * r; };
+  const inside = (x: number, y: number) =>
+    (x - 200) ** 2 + (y - 90) ** 2 <= 70 ** 2 || (Math.abs(x - 200) < 22 && y >= 150 && y < 180) || (Math.abs(x - 200) < 70 && y >= 175 && y < 380)
+    || seg2(x, y, 140, 195, 50, 330, 16) || seg2(x, y, 260, 195, 350, 330, 16)
+    || (x >= 140 && x < 190 && y >= 370 && y < 580) || (x >= 210 && x < 260 && y >= 370 && y < 580) || seg2(x, y, 250, 360, 345, 470, 22);
+  const img = { w: W, h: Hh, data: new Uint8Array(W * Hh * 4) }; const mask = new Uint8Array(W * Hh);
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) if (inside(x, y)) { img.data.set([200, 120, 60, 255], (y * W + x) * 4); mask[y * W + x] = 1; }
+  const s = segment(img, mask);
+  it('находит шею, подмышки, пах, руки по диагонали и хвост', () => {
+    expect(s.ok).toBe(true); expect(s.armsSeparated).toBe(true); expect(s.tail).toBe(true);
+    expect(s.neck).toBeGreaterThan(140); expect(s.neck).toBeLessThan(182);
+    expect(s.crotch).toBeGreaterThan(360); expect(s.crotch).toBeLessThan(385);
+    const ua = s.bones.find((b) => b.id === 'upperArmA')!; expect(ua.tip.x).toBeLessThan(ua.joint.x); expect(ua.tip.y).toBeGreaterThan(ua.joint.y); // вниз-влево
+    const hb = s.bones.find((b) => b.id === 'handB')!; expect(hb.tip.x).toBeGreaterThan(330);
+  });
+  it('каждая часть получила пиксели, хвост не ушёл в ногу, слои перекрываются у суставов', () => {
+    const count = (l: number) => { let n = 0; for (const v of s.labels) if (v === l) n++; return n; };
+    for (let l = 1; l < LABELS.length; l++) expect(count(l), LABELS[l]).toBeGreaterThan(20);
+    const at = (x: number, y: number) => LABELS[s.labels[y * W + x]!];
+    expect(at(330, 455)).toMatch(/^tail/); expect(at(235, 470)).toMatch(/^(thigh|shin)B$/); expect(at(200, 80)).toBe('head'); expect(at(200, 300)).toBe('torso');
+    const torso = partMask(s, LABELS.indexOf('torso')); let extra = 0; for (let i = 0; i < torso.length; i++) if (torso[i] && s.labels[i] !== LABELS.indexOf('torso')) extra++;
+    expect(extra).toBeGreaterThan(0); // перекрытие с соседями
+  });
+});

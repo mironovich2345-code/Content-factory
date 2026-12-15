@@ -143,7 +143,7 @@ export function buildCharacter(input: Appearance): Character {
     proportions: { height: H, head: P.head, torso: P.torso, legs: f(legs / H * 100) / 100, arms: P.arms, shoulders: P.shoulders, hips: P.hips },
     bones, parts,
     face: {
-      center: { x: 0, y: f(headC) }, turnShift: 0.3,
+      overlay: 'full', center: { x: 0, y: f(headC) }, turnShift: 0.3,
       eyes: { style: a.eyes.style, dx: f(hw2 * 0.42 * a.eyes.spacing), y: f(eyeY), rx: f(hw2 * 0.17 * es), ry: f(hh * 0.2 * es), iris: a.eyes.iris, pupil: '#111111', sclera: a.eyes.style === 'glow' ? (a.glow ?? '#ffffff') : '#ffffff', lid: a.skin, outline: ol, irisScale: a.eyes.style === 'sclera' ? 0.62 : 0.9 },
       ...(a.brows ? { brows: { dx: f(hw2 * 0.42 * a.eyes.spacing), y: f(eyeY - hh * 0.32 * es), len: f(hw2 * 0.32), width: a.brows.thickness, color: a.brows.color } } : {}),
       mouth: { y: f(headC + hh * (a.head.muzzle ? 0.62 : 0.55)), w: f(hw2 * 0.55 * a.mouth.width), h: f(hh * 0.42), lip: a.mouth.lip, inside: '#5a1a22', teeth: '#ffffff', tongue: '#e06070' },
