@@ -1,0 +1,330 @@
+{
+  "duration": 12,
+  "theme": "technology",
+  "background": "#0d172b",
+  "ink": "#f2f6ff",
+  "accent": "#79f4c8",
+  "safe": {
+    "x": 66,
+    "top": 100,
+    "bottom": 160
+  },
+  "items": [
+    {
+      "id": "badge",
+      "kind": "button",
+      "x": 88,
+      "y": 136,
+      "w": 440,
+      "h": 86,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "УСЛОВНЫЕ ДАННЫЕ",
+      "fill": "#79f4c8",
+      "color": "#0d172b",
+      "size": 36,
+      "radius": 44,
+      "z": 5
+    },
+    {
+      "id": "clock",
+      "kind": "progress",
+      "x": 595,
+      "y": 162,
+      "w": 390,
+      "h": 36,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "color": "#79f4c8",
+      "progress": {
+        "t": 0,
+        "dur": 12,
+        "ease": "linear"
+      },
+      "z": 5
+    },
+    {
+      "id": "lights",
+      "kind": "graphic",
+      "x": 92,
+      "y": 322,
+      "w": 896,
+      "h": 305,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Две лампы.\nОдин свет.",
+        "highlight": [
+          2,
+          3
+        ],
+        "align": "left"
+      },
+      "size": 112,
+      "animate": 0.68
+    },
+    {
+      "id": "bars",
+      "kind": "graphic",
+      "x": 92,
+      "y": 731,
+      "w": 896,
+      "h": 516,
+      "t": 0.53,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "chart",
+        "mode": "comparison",
+        "points": [
+          {
+            "label": "Лампа А",
+            "value": 60,
+            "color": "#94baff"
+          },
+          {
+            "label": "Лампа Б",
+            "value": 10,
+            "color": "#79f4c8"
+          }
+        ],
+        "unit": " Вт"
+      },
+      "animate": 1.75,
+      "size": 55
+    },
+    {
+      "id": "note",
+      "kind": "button",
+      "x": 102,
+      "y": 1353,
+      "w": 876,
+      "h": 144,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "Яркость одинаковая",
+      "fill": "#203555",
+      "size": 54
+    },
+    {
+      "id": "hours",
+      "kind": "graphic",
+      "x": 92,
+      "y": 305,
+      "w": 896,
+      "h": 322,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Расход за\n100 часов",
+        "highlight": [
+          2,
+          3
+        ],
+        "align": "left"
+      },
+      "size": 115,
+      "animate": 0.68
+    },
+    {
+      "id": "chart",
+      "kind": "graphic",
+      "x": 92,
+      "y": 729,
+      "w": 896,
+      "h": 614,
+      "t": 4.04,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "chart",
+        "mode": "bar",
+        "points": [
+          {
+            "label": "Лампа А",
+            "value": 6,
+            "color": "#94baff"
+          },
+          {
+            "label": "Лампа Б",
+            "value": 1,
+            "color": "#79f4c8"
+          }
+        ],
+        "unit": " кВт·ч"
+      },
+      "size": 52,
+      "animate": 1.78
+    },
+    {
+      "id": "math",
+      "kind": "graphic",
+      "x": 92,
+      "y": 1440,
+      "w": 896,
+      "h": 116,
+      "t": 5.51,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Мощность × время",
+        "highlight": [],
+        "align": "center"
+      },
+      "size": 57,
+      "animate": 0.68,
+      "color": "#bed1f1"
+    },
+    {
+      "id": "diff",
+      "kind": "graphic",
+      "x": 92,
+      "y": 366,
+      "w": 896,
+      "h": 184,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Разница",
+        "highlight": [],
+        "align": "left"
+      },
+      "size": 142,
+      "animate": 0.68
+    },
+    {
+      "id": "counter",
+      "kind": "graphic",
+      "x": 92,
+      "y": 725,
+      "w": 896,
+      "h": 283,
+      "t": 8.26,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 5,
+        "unit": " кВт·ч",
+        "align": "center"
+      },
+      "size": 184,
+      "color": "#79f4c8",
+      "animate": 1.37
+    },
+    {
+      "id": "sum",
+      "kind": "notice",
+      "x": 104,
+      "y": 1192,
+      "w": 872,
+      "h": 234,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "В шесть раз меньше",
+      "detail": "1 кВт·ч вместо 6 кВт·ч",
+      "size": 57,
+      "fill": "#1c3552"
+    }
+  ],
+  "motion": {
+    "scenes": [
+      {
+        "items": [
+          "lights",
+          "bars",
+          "note"
+        ]
+      },
+      {
+        "items": [
+          "hours",
+          "chart",
+          "math"
+        ],
+        "transition": {
+          "type": "wipe",
+          "t": 3.7,
+          "dur": 0.82,
+          "direction": "right"
+        }
+      },
+      {
+        "items": [
+          "diff",
+          "counter",
+          "sum"
+        ],
+        "transition": {
+          "type": "zoom",
+          "t": 7.6,
+          "dur": 0.88,
+          "direction": "down"
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "reveal",
+        "targets": [
+          "bars"
+        ],
+        "t": 0.53,
+        "dur": 1,
+        "direction": "down"
+      },
+      {
+        "type": "scale",
+        "targets": [
+          "note"
+        ],
+        "t": 1.77,
+        "dur": 0.64
+      },
+      {
+        "type": "highlight",
+        "targets": [
+          "note"
+        ],
+        "t": 2.52,
+        "dur": 1.04
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "chart"
+        ],
+        "t": 6.08,
+        "dur": 1.24,
+        "factor": 1.04
+      },
+      {
+        "type": "pop",
+        "targets": [
+          "sum"
+        ],
+        "t": 9.48,
+        "dur": 0.75
+      },
+      {
+        "type": "flash",
+        "targets": [
+          "sum"
+        ],
+        "t": 10.38,
+        "dur": 0.93
+      }
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchors, components, figures, gridOrder, headBox, objectCheck, sheetCheck, silhouette } from '../r1/engine/importer';
+import { anchors, components, figures, gridOrder, headBox, objectCheck, sheetCheck, silhouette } from '../r1/engine/importer.js';
 
 // синтетический растр: белый фон, фигуры — заливки цветом с тёмным контуром
 function raster(w: number, h: number, paint: (x: number, y: number) => [number, number, number, number] | undefined) {
@@ -40,7 +40,7 @@ describe('R1 импорт ассетов', () => {
 });
 
 describe('R1 путь R v2: попиксельная разметка A-позы', async () => {
-  const { segment, partMask, LABELS } = await import('../r1/engine/segment');
+  const { segment, partMask, LABELS } = await import('../r1/engine/segment.js');
   // синтетическая фигура: голова, шея, торс, руки по диагонали с просветом, раздельные ноги, хвост справа у бедра
   const W = 400; const Hh = 600;
   const seg2 = (px: number, py: number, ax: number, ay: number, bx: number, by: number, r: number) => { const dx = bx - ax; const dy = by - ay; const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))); return (px - ax - t * dx) ** 2 + (py - ay - t * dy) ** 2 <= r * r; };

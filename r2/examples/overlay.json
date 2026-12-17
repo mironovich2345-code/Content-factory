@@ -1,0 +1,66 @@
+{
+  "duration": 4,
+  "theme": "technology",
+  "transparent": true,
+  "items": [
+    {
+      "kind": "graphic",
+      "id": "title",
+      "x": 80,
+      "y": 180,
+      "w": 920,
+      "h": 460,
+      "size": 58,
+      "visual": {
+        "type": "heading",
+        "text": "Как построить понятную диаграмму и избежать ошибок при сравнении показателей небольшой компании",
+        "highlight": [
+          2
+        ]
+      }
+    },
+    {
+      "kind": "graphic",
+      "id": "sample",
+      "x": 80,
+      "y": 700,
+      "w": 920,
+      "h": 360,
+      "size": 58,
+      "visual": {
+        "type": "image",
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAMUlEQVR4nGN0bqliIAUwkaSaLhpYkDnb9Q5gVeR5yYF8G0Y1EANQ4gE5vKlmA+01AACfXwXAVWdOzwAAAABJRU5ErkJggg==",
+        "fit": "contain",
+        "alt": "Проверка масштаба",
+        "zoom": 1.1
+      }
+    },
+    {
+      "kind": "graphic",
+      "id": "dates",
+      "x": 80,
+      "y": 1150,
+      "w": 920,
+      "h": 370,
+      "size": 58,
+      "visual": {
+        "type": "sequence",
+        "mode": "timeline",
+        "steps": [
+          {
+            "title": "Идея",
+            "detail": "Март"
+          },
+          {
+            "title": "Запуск",
+            "detail": "Апрель"
+          },
+          {
+            "title": "Анализ",
+            "detail": "Май"
+          }
+        ]
+      }
+    }
+  ]
+}

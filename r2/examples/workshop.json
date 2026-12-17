@@ -1,0 +1,362 @@
+{
+  "duration": 12,
+  "theme": "education",
+  "background": "#f1eaff",
+  "ink": "#221b35",
+  "accent": "#6233be",
+  "safe": {
+    "x": 66,
+    "top": 100,
+    "bottom": 160
+  },
+  "items": [
+    {
+      "id": "badge",
+      "kind": "button",
+      "x": 88,
+      "y": 136,
+      "w": 440,
+      "h": 86,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "МАСТЕРСКАЯ",
+      "fill": "#6233be",
+      "color": "#f1eaff",
+      "size": 36,
+      "radius": 44,
+      "z": 5
+    },
+    {
+      "id": "clock",
+      "kind": "progress",
+      "x": 595,
+      "y": 162,
+      "w": 390,
+      "h": 36,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "color": "#6233be",
+      "progress": {
+        "t": 0,
+        "dur": 12,
+        "ease": "linear"
+      },
+      "z": 5
+    },
+    {
+      "id": "book",
+      "kind": "graphic",
+      "x": 92,
+      "y": 308,
+      "w": 896,
+      "h": 286,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Запись\nна керамику",
+        "highlight": [
+          2
+        ],
+        "align": "left"
+      },
+      "size": 107,
+      "animate": 0.68,
+      "end": 6.57,
+      "exit": 0.36,
+      "departure": "fade"
+    },
+    {
+      "id": "page",
+      "kind": "browser",
+      "x": 94,
+      "y": 703,
+      "w": 892,
+      "h": 923,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "address": "studio.local / запись",
+      "tabs": [
+        "Занятия",
+        "О студии"
+      ],
+      "children": [
+        {
+          "id": "choose",
+          "kind": "label",
+          "x": 42,
+          "y": 54,
+          "w": 812,
+          "h": 84,
+          "enter": 0,
+          "text": "Суббота, 16 мая",
+          "size": 58
+        },
+        {
+          "id": "slot",
+          "kind": "button",
+          "x": 42,
+          "y": 186,
+          "w": 385,
+          "h": 120,
+          "enter": 0,
+          "text": "11:00",
+          "size": 55,
+          "fill": "#ece9f6",
+          "end": 2.29,
+          "exit": 0.22,
+          "departure": "fade"
+        },
+        {
+          "id": "late",
+          "kind": "button",
+          "x": 462,
+          "y": 186,
+          "w": 385,
+          "h": 120,
+          "enter": 0,
+          "text": "15:00",
+          "size": 55,
+          "fill": "#ece9f6"
+        },
+        {
+          "id": "picked",
+          "kind": "button",
+          "x": 42,
+          "y": 186,
+          "w": 385,
+          "h": 120,
+          "enter": 0.23,
+          "t": 2.07,
+          "entrance": "fade",
+          "text": "11:00  ✓",
+          "size": 51,
+          "fill": "#c2f0cf"
+        },
+        {
+          "id": "name",
+          "kind": "input",
+          "x": 42,
+          "y": 356,
+          "w": 805,
+          "h": 121,
+          "enter": 0,
+          "text": "Марина",
+          "size": 52,
+          "typing": {
+            "t": 3.1,
+            "dur": 1.28,
+            "ease": "linear"
+          }
+        },
+        {
+          "id": "pay",
+          "kind": "button",
+          "x": 42,
+          "y": 536,
+          "w": 805,
+          "h": 135,
+          "enter": 0,
+          "text": "Записаться",
+          "size": 59,
+          "fill": "#6233be",
+          "color": "#ffffff"
+        }
+      ],
+      "fill": "#ffffff",
+      "radius": 47
+    },
+    {
+      "id": "ready",
+      "kind": "graphic",
+      "x": 92,
+      "y": 334,
+      "w": 896,
+      "h": 195,
+      "t": 6.59,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Вы записаны!",
+        "highlight": [
+          1
+        ],
+        "align": "center"
+      },
+      "size": 111,
+      "animate": 0.68
+    },
+    {
+      "id": "tick",
+      "kind": "graphic",
+      "x": 385,
+      "y": 661,
+      "w": 310,
+      "h": 307,
+      "t": 7.11,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "icon",
+        "name": "check"
+      },
+      "fill": "#ffffff",
+      "color": "#6233be",
+      "radius": 70,
+      "animate": 0.76
+    },
+    {
+      "id": "ticket",
+      "kind": "notice",
+      "x": 106,
+      "y": 1110,
+      "w": 868,
+      "h": 237,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "fill": "#ffffff",
+      "text": "Керамика  /  11:00",
+      "detail": "16 мая   ·   Место для Марины",
+      "size": 59
+    },
+    {
+      "id": "calendar",
+      "kind": "button",
+      "x": 120,
+      "y": 1424,
+      "w": 840,
+      "h": 140,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "fill": "#c2f0cf",
+      "text": "Добавлено в календарь",
+      "size": 49
+    }
+  ],
+  "motion": {
+    "scenes": [
+      {
+        "items": [
+          "book",
+          "page"
+        ]
+      },
+      {
+        "items": [
+          "ready",
+          "tick",
+          "ticket",
+          "calendar"
+        ],
+        "transition": {
+          "type": "fade",
+          "t": 6.24,
+          "dur": 0.86,
+          "direction": "right"
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "scale",
+        "targets": [
+          "page"
+        ],
+        "t": 0,
+        "dur": 0.74
+      },
+      {
+        "type": "highlight",
+        "targets": [
+          "page"
+        ],
+        "t": 5.52,
+        "dur": 0.76
+      },
+      {
+        "type": "pop",
+        "targets": [
+          "tick"
+        ],
+        "t": 7.11,
+        "dur": 0.73
+      },
+      {
+        "type": "stagger",
+        "targets": [
+          "ticket",
+          "calendar"
+        ],
+        "t": 7.71,
+        "dur": 0.69,
+        "gap": 0.69,
+        "direction": "up"
+      },
+      {
+        "type": "focus",
+        "targets": [
+          "ticket",
+          "calendar"
+        ],
+        "t": 9.53,
+        "dur": 1.85,
+        "strength": 0.45
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "ticket",
+          "calendar"
+        ],
+        "t": 9.53,
+        "dur": 1.85,
+        "factor": 1.044
+      }
+    ]
+  },
+  "cursor": {
+    "x": 892,
+    "y": 1494,
+    "size": 72,
+    "end": 6.12,
+    "events": [
+      {
+        "t": 0.95,
+        "dur": 1.1,
+        "action": "click",
+        "target": "slot",
+        "u": 0.77,
+        "v": 0.66
+      },
+      {
+        "t": 2.36,
+        "dur": 0.58,
+        "action": "click",
+        "target": "name",
+        "u": 0.26
+      },
+      {
+        "t": 3.38,
+        "dur": 0.69,
+        "target": "pay",
+        "u": 0.83,
+        "v": 0.8
+      },
+      {
+        "t": 4.73,
+        "dur": 0.86,
+        "action": "click",
+        "target": "pay",
+        "u": 0.71,
+        "v": 0.57
+      }
+    ]
+  }
+}

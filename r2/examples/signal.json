@@ -1,0 +1,42 @@
+{
+ "duration":13,"background":"#241460","accent":"#ceff52","ink":"#191631",
+ "items":[
+ {"id":"logo","kind":"wave","x":72,"y":135,"w":112,"h":86,"color":"#ceff52","seed":2},
+ {"id":"brand","kind":"label","text":"СИГНАЛ","x":204,"y":120,"w":400,"h":110,"color":"#ffffff","size":56},
+ {"id":"step","kind":"button","text":"01   /   ПОИСК","x":688,"y":135,"w":320,"h":86,"fill":"#ceff52","size":33,"radius":44,"end":7.5},
+ {"id":"step2","kind":"button","text":"02   /   ЭКСПОРТ","x":645,"y":135,"w":363,"h":86,"fill":"#ceff52","size":33,"radius":44,"t":7.5},
+ {"id":"title","kind":"label","text":"Звук по слову.","x":66,"y":240,"w":960,"h":180,"size":113,"color":"#ffffff","t":0.1,"end":7.5},
+ {"id":"export","kind":"label","text":"Время звучать.","x":66,"y":240,"w":965,"h":180,"size":109,"color":"#ffffff","t":7.5},
+ {"id":"base","kind":"wave","x":-8,"y":1500,"w":1096,"h":360,"color":"#9577ff","seed":4},
+ {"id":"front","kind":"wave","x":-8,"y":1570,"w":1096,"h":220,"color":"#ceff52","seed":7},
+ {"id":"web","kind":"browser","address":"signal.local / звуки","tabs":["Библиотека","Избранное"],"x":64,"y":476,"w":952,"h":1010,"t":0.25,"enter":0.65,"end":7.6,"exit":0.5,"radius":48,
+ "scroll":[{"t":5.5,"dur":0.7,"to":140}],
+ "children":[
+ {"kind":"label","id":"prompt","x":40,"y":34,"w":870,"h":92,"text":"Как звучит ваша идея?","size":58},
+ {"kind":"input","id":"query","x":40,"y":162,"w":598,"h":122,"text":"Северное сияние","size":49,"fill":"#ffffff","typing":{"t":1.75,"dur":1.65,"ease":"linear"}},
+ {"kind":"button","id":"find","x":665,"y":162,"w":247,"h":122,"text":"Найти","size":49,"fill":"#ac90ff"},
+ {"kind":"wave","id":"waiting","x":60,"y":362,"w":832,"h":276,"color":"#8460e9","end":4.48,"seed":6},
+ {"kind":"label","id":"hint","x":190,"y":651,"w":700,"h":82,"text":"Поиск по описанию звука","color":"#615b80","size":41,"end":4.15},
+ {"kind":"progress","id":"load","x":50,"y":680,"w":850,"h":42,"t":4.1,"enter":0.05,"end":4.65,"color":"#7342de","progress":{"t":4.1,"dur":0.4}},
+ {"kind":"card","id":"arctic","x":40,"y":339,"w":872,"h":182,"t":4.52,"text":"Полярный свет","detail":"Эмбиент   /   00:32","size":51,"fill":"#cdff64","seed":2},
+ {"kind":"card","id":"night","x":40,"y":542,"w":872,"h":182,"t":4.72,"text":"Ночное небо","detail":"Синтезатор   /   00:18","size":51,"fill":"#c8b6ff","seed":5},
+ {"kind":"card","id":"ice","x":40,"y":745,"w":872,"h":182,"t":4.92,"text":"Лёд и ветер","detail":"Текстура   /   00:24","size":51,"fill":"#ffa89c","seed":9}
+ ]},
+ {"kind":"terminal","id":"console","title":"СИГНАЛ   /   Студия","x":64,"y":476,"w":952,"h":778,"size":42,"gap":126,"t":7.46,"enter":0.5,"radius":48,"lines":[
+ {"t":7.95,"text":"$ signal export polar.wav","typing":1.17},
+ {"t":9.25,"text":"Дорожка: Полярный свет"},
+ {"t":9.7,"text":"Сборка аудио…","progress":{"t":9.75,"dur":1.48,"ease":"smooth"}},
+ {"t":11.28,"text":"Готово   48 кГц / 24 бит","state":"success"}
+ ]},
+ {"kind":"notice","id":"done","x":64,"y":1290,"w":952,"h":188,"t":11.47,"state":"success","fill":"#ceff52","text":"Файл сохранён","detail":"polar.wav   /   00:32","size":56}
+ ],
+ "success":"#24b682",
+ "cursor":{"end":7.85,"x":971,"y":1430,"size":78,"events":[
+ {"t":0.82,"dur":0.73,"action":"click","target":"query","u":0.84},
+ {"t":1.92,"dur":0.46,"target":"find","u":0.22,"v":0.8},
+ {"t":3.47,"dur":0.62,"action":"click","target":"find","u":0.7,"v":0.67},
+ {"t":5.04,"dur":0.43,"target":"night","u":0.84},
+ {"t":6.24,"dur":0.58,"action":"click","target":"arctic","u":0.938,"v":0.5},
+ {"t":7.15,"dur":0.68,"target":"base","u":0.88,"v":0.83}
+ ]}
+}

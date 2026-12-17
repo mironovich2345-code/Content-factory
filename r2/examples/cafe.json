@@ -1,0 +1,234 @@
+{
+  "duration": 14,
+  "theme": "editorial",
+  "safe": {
+    "x": 72,
+    "top": 110,
+    "bottom": 180
+  },
+  "items": [
+    {
+      "kind": "graphic",
+      "id": "tag",
+      "x": 80,
+      "y": 126,
+      "w": 920,
+      "h": 70,
+      "t": 0,
+      "size": 36,
+      "visual": {
+        "type": "heading",
+        "text": "МАСТЕРСКАЯ   /   КОФЕЙНЯ",
+        "highlight": [],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "font": "DejaVu Sans Mono",
+      "color": "#ad4227",
+      "animate": 0.5
+    },
+    {
+      "kind": "graphic",
+      "id": "title",
+      "x": 80,
+      "y": 267,
+      "w": 920,
+      "h": 325,
+      "t": 0,
+      "size": 152,
+      "visual": {
+        "type": "heading",
+        "text": "Один заказ.\nТри шага.",
+        "highlight": [
+          2,
+          3
+        ],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 7.4,
+      "animate": 1.3
+    },
+    {
+      "kind": "graphic",
+      "id": "process",
+      "x": 80,
+      "y": 648,
+      "w": 920,
+      "h": 766,
+      "t": 1.1,
+      "size": 70,
+      "visual": {
+        "type": "sequence",
+        "mode": "process",
+        "steps": [
+          {
+            "title": "Касса",
+            "detail": "Запишите напиток и имя",
+            "icon": "ticket"
+          },
+          {
+            "title": "Бар",
+            "detail": "Передайте чек бариста",
+            "icon": "cup"
+          },
+          {
+            "title": "Выдача",
+            "detail": "Сверьте имя на стакане",
+            "icon": "check"
+          }
+        ]
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 7.4,
+      "animate": 5.3,
+      "easing": "linear"
+    },
+    {
+      "kind": "graphic",
+      "id": "sub",
+      "x": 80,
+      "y": 1485,
+      "w": 920,
+      "h": 115,
+      "t": 5.7,
+      "size": 59,
+      "visual": {
+        "type": "heading",
+        "text": "У каждого шага есть ответственный.",
+        "highlight": [],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 7.4,
+      "weight": "400"
+    },
+    {
+      "kind": "graphic",
+      "id": "change",
+      "x": 80,
+      "y": 255,
+      "w": 920,
+      "h": 290,
+      "t": 7.4,
+      "size": 126,
+      "visual": {
+        "type": "heading",
+        "text": "Зачем нужен\nчек?",
+        "highlight": [
+          2
+        ],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 0.92
+    },
+    {
+      "kind": "graphic",
+      "id": "shift",
+      "x": 80,
+      "y": 640,
+      "w": 920,
+      "h": 327,
+      "t": 8.15,
+      "size": 70,
+      "visual": {
+        "type": "compare",
+        "before": {
+          "title": "На слух",
+          "detail": "Легко забыть"
+        },
+        "after": {
+          "title": "По чеку",
+          "detail": "Видно заказ"
+        }
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 1.35
+    },
+    {
+      "kind": "graphic",
+      "id": "verify",
+      "x": 80,
+      "y": 1040,
+      "w": 920,
+      "h": 396,
+      "t": 9.8,
+      "size": 70,
+      "visual": {
+        "type": "sequence",
+        "mode": "checklist",
+        "steps": [
+          {
+            "title": "Напиток совпадает"
+          },
+          {
+            "title": "Имя совпадает"
+          }
+        ]
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 2.25
+    },
+    {
+      "kind": "graphic",
+      "id": "finish",
+      "x": 80,
+      "y": 1490,
+      "w": 920,
+      "h": 120,
+      "t": 12,
+      "size": 86,
+      "visual": {
+        "type": "heading",
+        "text": "Можно выдавать.",
+        "highlight": [
+          0,
+          1
+        ],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 0.7
+    },
+    {
+      "id": "time",
+      "entrance": "fade",
+      "kind": "progress",
+      "x": 80,
+      "y": 1690,
+      "w": 920,
+      "h": 24,
+      "color": "#ad4227",
+      "progress": {
+        "t": 0,
+        "dur": 14,
+        "ease": "linear"
+      }
+    }
+  ]
+}
