@@ -8,39 +8,61 @@ const mstr = (m: M) => `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`;
 const ap = (m: M, p: { x: number; y: number }) => ({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f });
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
-/** Рисует персонажа (любой cf-character/1) в позе кадра. Координаты персонажа: пол y = 0. */
-export const CharacterView: React.FC<{ rig: Rig; frame: Frame; uid: string; props?: Prop[]; renderHeld?: (id: string) => React.ReactNode }> = ({ rig, frame, uid, renderHeld }) => {
+type Sprites = NonNullable<Character['sprites']>;
+type MBox = { x: number; y: number; w: number; h: number; rot?: number };
+
+/** Рисует персонажа (любой cf-character/1) в позе кадра. Координаты персонажа: пол y = 0.
+ *  Иллюстрированная поза (путь R) сменяет скелетную анимацию перекрёстным переходом: входящее изображение
+ *  проявляется поверх полностью видимого уходящего — фон не просвечивает, скачка нет. */
+export const CharacterView: React.FC<{ rig: Rig; frame: Frame; uid: string; props?: Prop[]; renderHeld?: (id: string) => React.ReactNode }> = (p) => {
+  const { rig, frame } = p; const sp = rig.c.sprites;
+  const pose = frame.pose && sp?.poses?.[frame.pose.name];
+  if (!pose || !frame.pose) return <RigView {...p} />;
+  const pv = <PoseView c={rig.c} f={frame} pose={pose} />;
+  const under = frame.pose.prev && sp?.poses?.[frame.pose.prev] ? <PoseView c={rig.c} f={frame} pose={sp.poses[frame.pose.prev]!} /> : <RigView {...p} />;
+  if (frame.pose.k < 1) return <g>{under}<g opacity={r1(frame.pose.k * 100) / 100}>{pv}</g></g>;
+  if (frame.pose.out < 1) return <g>{pv}<g opacity={r1((1 - frame.pose.out) * 100) / 100}><RigView {...p} /></g></g>;
+  return pv;
+};
+
+/** Поза-картинка: лёгкое дыхание от пола; голова — спрайтом эмоции (если голова позы фронтальна) или рот поверх лица позы. */
+const PoseView: React.FC<{ c: Character; f: Frame; pose: NonNullable<Sprites['poses']>[string] }> = ({ c, f, pose }) => {
+  const sp = c.sprites!; const since = f.pose?.since ?? 0;
+  const breathe = 1 + Math.sin(since * 2.4) * 0.006;
+  let face: React.ReactNode = null;
+  const n = sp.heads?.neutral;
+  if (pose.head && n) {
+    const ncx = n.x + n.w / 2; const ncy = n.y + n.h / 2;
+    face = <g transform={`translate(${r1(pose.head.x + pose.head.w / 2)} ${r1(pose.head.y + pose.head.h / 2)}) rotate(${pose.head.rot ?? 0}) translate(${r1(-ncx)} ${r1(-ncy)})`}><HeadSprite c={c} f={f} /></g>;
+  } else if (pose.mouth) face = <MouthOver sp={sp} f={f} box={pose.mouth} />;
+  return (
+    <g transform={`scale(1 ${r1(breathe * 1000) / 1000})`}>
+      <image href={src(pose.href)} x={pose.x} y={pose.y} width={pose.w} height={pose.h} preserveAspectRatio="none" />
+      {face}
+    </g>
+  );
+};
+
+const RigView: React.FC<{ rig: Rig; frame: Frame; uid: string; renderHeld?: (id: string) => React.ReactNode }> = ({ rig, frame, uid, renderHeld }) => {
   const c = rig.c; const mats = boneMatrices(rig, frame);
   const ol = c.style.outline; const ow = c.style.outlineWidth;
   const faceZ = 45;
   const turnPx = frame.face.turn * c.face.eyes.dx * 2.2 * c.face.turnShift;
   const items: { z: number; el: React.ReactNode }[] = [];
   const sp = c.sprites; const spriteFace = sp?.mode === 'sprites';
-  // поза-спрайт (путь R): весь персонаж — картинка позы; голова и рот меняются поверх, лёгкое дыхание
-  const pose = frame.pose && sp?.poses?.[frame.pose.name];
-  if (pose && frame.pose) {
-    const breathe = 1 + Math.sin(frame.pose.since * 2.4) * 0.008; const pop = 0.94 + 0.06 * frame.pose.k;
-    const head = pose.head; const hs = headSprite(c, frame);
-    const ms = mouthSprite(c, frame);
-    return (
-      <g transform={`scale(${pop} ${pop * breathe})`}>
-        <image href={src(pose.href)} x={pose.x} y={pose.y} width={pose.w} height={pose.h} preserveAspectRatio="none" />
-        {head && hs && sp?.heads?.neutral ? (() => { const n = sp.heads.neutral; const k = head.w / n.w; return <g transform={`translate(${head.x - n.x * k} ${head.y - n.y * k}) scale(${k})`}><image href={src(hs.href)} x={hs.x} y={hs.y} width={hs.w} height={hs.h} preserveAspectRatio="none" />{ms}</g>; })() : null}
-      </g>
-    );
-  }
   c.parts.forEach((p, i) => {
     if (p.showWhenTurn && (frame.face.turn < p.showWhenTurn.min || frame.face.turn > p.showWhenTurn.max)) return;
     if (sp?.heads && p.id === 'head') return; // голова заменяется спрайтом эмоции
-    items.push({ z: p.z, el: <PartView key={`${p.id}${i}`} p={p} m={mats[p.bone]!} mats={mats} rig={rig} shift={(p.parallax ?? 0) * turnPx} uid={`${uid}-${i}`} ol={ol} ow={ow} /> });
+    const lift = frame.front && (p.bone === `hand${frame.front}` || p.bone === `forearm${frame.front}`) ? 20 : 0; // рука у лица — поверх головы
+    items.push({ z: p.z + lift, el: <PartView key={`${p.id}${i}`} p={p} m={mats[p.bone]!} mats={mats} rig={rig} shift={(p.parallax ?? 0) * turnPx} uid={`${uid}-${i}`} ol={ol} ow={ow} /> });
   });
-  if (sp?.heads) { const hs = headSprite(c, frame); if (hs) items.push({ z: 42, el: <g key="head-sprite" transform={mstr(mats['head']!)}><image href={src(hs.href)} x={hs.x} y={hs.y} width={hs.w} height={hs.h} preserveAspectRatio="none" />{mouthSprite(c, frame)}</g> }); }
+  if (sp?.heads) items.push({ z: 42, el: <g key="head-sprite" transform={mstr(mats['head']!)}><HeadSprite c={c} f={frame} /></g> });
   if (!spriteFace) items.push({ z: faceZ, el: <g key="face" transform={mstr(mats['head']!)}><Face c={c} f={frame} uid={uid} shift={turnPx} /></g> });
   if (frame.held && renderHeld) {
     // предмет в кисти: центр кисти (середина кости), под слоем самой кисти — пальцы поверх предмета
     const hb = rig.bone[`hand${frame.held.hand}`]; const hm = mats[`hand${frame.held.hand}`];
     const at = hb && hm ? ap(hm, { x: (hb.joint.x + hb.tip.x) / 2, y: (hb.joint.y + hb.tip.y) / 2 }) : frame.held.at;
-    const handZ = Math.min(...c.parts.filter((p) => p.bone === `hand${frame.held!.hand}`).map((p) => p.z), 60);
+    const handZ = Math.min(...c.parts.filter((p) => p.bone === `hand${frame.held!.hand}`).map((p) => p.z), 60) + (frame.front === frame.held.hand ? 20 : 0);
     items.push({ z: handZ - 0.01, el: <g key="held" transform={`translate(${r1(at.x)} ${r1(at.y)})`}>{renderHeld(frame.held.prop)}</g> });
   }
   items.sort((a, b) => a.z - b.z);
@@ -52,19 +74,35 @@ export const CharacterView: React.FC<{ rig: Rig; frame: Frame; uid: string; prop
   );
 };
 
-/** Голова по текущей эмоции; при моргании — голова с закрытыми глазами. */
-function headSprite(c: Character, f: Frame) {
-  const H = c.sprites?.heads; if (!H) return undefined;
-  if (f.face.blink > 0.5 && H.blink) return H.blink;
-  return H[f.face.emotion] ?? H.neutral;
-}
-/** Рот-визема поверх головы — только во время речи (в покое рот нарисован в самой голове). */
-function mouthSprite(c: Character, f: Frame): React.ReactNode {
-  const sp = c.sprites; if (!sp?.mouths || !sp.mouth || f.face.viseme === 'X') return null;
+/** Голова по эмоции (с растворением при смене эмоции), моргание — головой blink, речь — ртом-виземой поверх. */
+const HeadSprite: React.FC<{ c: Character; f: Frame }> = ({ c, f }) => {
+  const H = c.sprites?.heads; if (!H) return null;
+  const img = (h: NonNullable<Sprites['heads']>[string], o = 1, key = '') => <image key={key} href={src(h.href)} x={h.x} y={h.y} width={h.w} height={h.h} opacity={o < 1 ? r1(o * 100) / 100 : undefined} preserveAspectRatio="none" />;
+  const cur = H[f.face.emotion] ?? H.neutral!; const prev = H[f.face.prevEmotion] ?? H.neutral!;
+  const blink = f.face.blink > 0.5 && H.blink;
+  const box = (cur.mouth ?? (c.sprites?.mouth ? { x: c.sprites.mouth.x, y: c.sprites.mouth.y, w: c.sprites.mouth.w * 0.6, h: c.sprites.mouth.w * 0.2 } : undefined));
+  return (
+    <g>
+      {blink ? img(H.blink!, 1, 'b') : f.face.emoK < 1 && prev !== cur ? <>{img(prev, 1, 'p')}{img(cur, f.face.emoK, 'c')}</> : img(cur, 1, 'c')}
+      {box ? <MouthOver sp={c.sprites!} f={f} box={box} /> : null}
+    </g>
+  );
+};
+
+/** Рот-визема поверх нарисованного рта: заплатка цвета мордочки закрывает исходный рот, сверху — визема. В покое (X) — исходный рот. */
+const MouthOver: React.FC<{ sp: Sprites; f: Frame; box: MBox }> = ({ sp, f, box }) => {
+  if (!sp.mouths || f.face.viseme === 'X') return null;
   const m = sp.mouths[f.face.viseme] ?? sp.mouths.X; if (!m) return null;
-  const w = sp.mouth.w; const h = w / m.aspect;
-  return <image href={src(m.href)} x={sp.mouth.x - w / 2} y={sp.mouth.y - h / 2} width={w} height={h} preserveAspectRatio="none" />;
-}
+  const w = (m.w ?? sp.mouth?.w ?? box.w) * (m.scale ?? 1); const h = w / m.aspect;
+  // по центру нарисованного рта, но не выше его верха (под носом): большой открытый рот «опускает челюсть» вниз
+  const top = Math.max(-box.h / 2, -h / 2);
+  return (
+    <g transform={`translate(${r1(box.x)} ${r1(box.y)})${box.rot ? ` rotate(${box.rot})` : ''}`}>
+      {sp.patch ? <ellipse cx={0} cy={0} rx={r1(box.w * 0.58)} ry={r1(box.h * 0.6)} fill={sp.patch} /> : null}
+      <image href={src(m.href)} x={r1(-w / 2)} y={r1(top)} width={r1(w)} height={r1(h)} preserveAspectRatio="none" />
+    </g>
+  );
+};
 
 const PartView: React.FC<{ p: Part; m: M; mats: Record<string, M>; rig: Rig; shift: number; uid: string; ol: string; ow: number }> = ({ p, m, mats, rig, shift, uid, ol, ow }) => {
   const clipId = `clip-${uid}`;

@@ -1,0 +1,79 @@
+{
+ "tts": "RHVoice anna (LGPL), темп 108 %",
+ "wordTiming": "по фразам: 14 отрезков речи",
+ "voiceSec": 16.126168,
+ "renderMs": 58332,
+ "frames": 540,
+ "msPerFrame": 108,
+ "totalMs": 68343,
+ "words": 43,
+ "shots": [
+  {
+   "t": 0,
+   "dur": 1.347,
+   "frame": "medium",
+   "target": "cast:mira",
+   "transition": "cut"
+  },
+  {
+   "t": 1.347,
+   "dur": 2.373,
+   "frame": "close",
+   "target": "head:mira",
+   "transition": "cut"
+  },
+  {
+   "t": 3.72,
+   "dur": 1.769,
+   "frame": "medium",
+   "target": "cast:mira",
+   "transition": "cut"
+  },
+  {
+   "t": 5.489,
+   "dur": 1.751,
+   "frame": "wide",
+   "transition": "smooth"
+  },
+  {
+   "t": 7.24,
+   "dur": 0.89,
+   "frame": "medium",
+   "target": "cast:mira",
+   "transition": "cut"
+  },
+  {
+   "t": 8.13,
+   "dur": 1.787,
+   "frame": "custom",
+   "transition": "cut"
+  },
+  {
+   "t": 9.917,
+   "dur": 1.122,
+   "frame": "close",
+   "target": "head:mira",
+   "transition": "cut"
+  },
+  {
+   "t": 11.039,
+   "dur": 2.239,
+   "frame": "medium",
+   "target": "cast:mira",
+   "transition": "cut"
+  },
+  {
+   "t": 13.278,
+   "dur": 2.373,
+   "frame": "close",
+   "target": "head:mira",
+   "transition": "cut"
+  },
+  {
+   "t": 15.651,
+   "dur": 2.349,
+   "frame": "wide",
+   "transition": "cut"
+  }
+ ]
+}
