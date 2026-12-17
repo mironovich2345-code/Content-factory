@@ -34,7 +34,12 @@ export function fraction(t: number, e: Timing) {
   return e.ease === 'linear' ? k : e.ease === 'out' ? 1 - (1 - k) ** 3 : k * k * (3 - 2 * k);
 }
 const entrance = (type: string) => ['pop', 'scale', 'stagger', 'reveal'].includes(type);
-export function validateMotion(l: Layer) {
+export function contactTimes(e: NonNullable<Layer['cursor']>['events'][number], fps: number) {
+  const at = e.t + e.dur;
+  const frame = Math.ceil(at * fps) / fps;
+  return at === frame ? [at] : [at, frame];
+}
+export function validateMotion(l: Layer, fps = 30) {
   const m = l.motion;
   if (!m) return;
   const all = new Map(l.items.map((n) => [n.id, n]));
@@ -73,17 +78,18 @@ export function validateMotion(l: Layer) {
       (n) => n.id === e.target || (n.kind === 'browser' && n.children.some((child) => child.id === e.target)),
     );
     if (!n) throw Error('Unknown cursor target');
-    const at = e.t + e.dur,
-      fx = accents(l, n, at);
-    if (
-      Object.keys(sceneStyle(l, n.id, at)).length ||
-      !fx.opacity ||
-      fx.scale !== 1 ||
-      fx.dx ||
-      fx.dy ||
-      (fx.clipPath && fx.opacity < 1)
-    )
-      throw Error('Cursor contact during transition: ' + e.target);
+    for (const at of contactTimes(e, fps)) {
+      const fx = accents(l, n, at);
+      if (
+        Object.keys(sceneStyle(l, n.id, at)).length ||
+        !fx.opacity ||
+        fx.scale !== 1 ||
+        fx.dx ||
+        fx.dy ||
+        (fx.clipPath && fx.opacity < 1)
+      )
+        throw Error('Cursor contact during transition: ' + e.target);
+    }
   }
 }
 const vectors = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] } as const;
@@ -182,7 +188,11 @@ export function accents(l: Layer, n: Item, t: number) {
           .toString(16)
           .padStart(2, '0');
         shadows.push(
-          'inset 0 0 0 ' + (e.type === 'flash' ? Math.max(n.w, n.h) : 7) + 'px ' + (e.color ?? l.accent) + alpha,
+          'inset 0 0 0 ' +
+            (e.type === 'flash' ? Math.max(n.w, n.h) : 7) +
+            'px ' +
+            (e.color ?? l.accent) +
+            alpha,
         );
         break;
       }

@@ -2,12 +2,12 @@ import {bundle} from '@remotion/bundler';
 import {openBrowser,renderMedia,selectComposition} from '@remotion/renderer';
 import {readFileSync,appendFileSync,writeFileSync} from 'node:fs';
 import {resolve,join} from 'node:path';
-import {parseLayer} from '../mg/model.js';
+import {preflight} from '../mg/preflight.js';
 
 const dir=resolve(process.argv[2]!);
 const spec=JSON.parse(readFileSync(join(dir,'spec.json'),'utf8'));
 const {browser:browserExecutable,fps,seconds,level,workers,mode,width,workloads}=spec;
-const inputProps={fps,seconds,layer:parseLayer(JSON.parse(readFileSync('r2/examples/'+workloads[level]+'.json','utf8')))};
+const inputProps={fps,seconds,layer:preflight(JSON.parse(readFileSync('r2/examples/'+workloads[level]+'.json','utf8')),fps)};
 const stamp=(phase:string,pass:number,frames=0)=>appendFileSync(join(dir,'events.jsonl'),JSON.stringify({phase,pass,frames,ms:Date.now()})+'\n');
 let url:string|undefined;
 let browser:Awaited<ReturnType<typeof openBrowser>>|undefined;

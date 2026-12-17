@@ -1,4 +1,5 @@
-import { MotionSchema, validateMotion, fraction } from './presets.js';
+import { raster, RasterError } from './raster.js';
+import { MotionSchema, validateMotion, contactTimes, fraction } from './presets.js';
 export { fraction } from './presets.js';
 import { z } from 'zod';
 import { visual, themeName, safe, effect, hex as color, themes } from './graphics.js';
@@ -13,7 +14,9 @@ const transition = { t: time, dur: time.positive(), ease };
 const style = {
   color: color.optional(),
   fill: color.optional(),
-  font: z.enum(['Liberation Serif', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'DejaVu Sans Mono']).optional(),
+  font: z
+    .enum(['Liberation Serif', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'DejaVu Sans Mono'])
+    .optional(),
   size: size.optional(),
   radius: size.optional(),
 };
@@ -118,7 +121,9 @@ export type Layer = z.infer<typeof LayerSchema>;
 export type Item = Layer['items'][number];
 export type Leaf = z.infer<typeof leaf>;
 export const chromeHeight = 168;
-export function parseLayer(raw: unknown) {
+export function parseLayer(raw: unknown, fps = 30) {
+  if (!Number.isFinite(fps) || fps <= 0) throw Error('Invalid fps');
+  let remainingBytes = 8_000_000;
   const source = LayerSchema.parse(raw);
   const l = source.theme
     ? LayerSchema.parse({
@@ -146,6 +151,10 @@ export function parseLayer(raw: unknown) {
       throw Error('Outside safe area: ' + n.id);
     if (n.kind === 'graphic') {
       const v = n.visual;
+      if (v.type === 'image') {
+        remainingBytes -= raster(v.src, n.id).bytes.length;
+        if (remainingBytes < 0) throw new RasterError(n.id);
+      }
       if (v.type === 'chart' && v.mode === 'comparison' && v.points.length !== 2)
         throw Error('Comparison needs two values');
       if (v.type === 'heading' && v.highlight.some((i) => i >= v.text.split(/\s+/).length))
@@ -175,7 +184,7 @@ export function parseLayer(raw: unknown) {
     if (
       !target ||
       e.t < last ||
-      e.t + e.dur > l.duration ||
+      e.t + e.dur >= Math.min(l.duration, l.cursor?.end ?? Infinity) ||
       e.t + e.dur < target.t ||
       e.t + e.dur >= (target.end ?? Infinity)
     )
@@ -187,19 +196,34 @@ export function parseLayer(raw: unknown) {
       throw Error('Invalid drag');
     // Resolve the contact against the same geometry the player uses.
     const at = e.t + e.dur;
-    const { p, rects } = layout(l, at);
     const parent = l.items.find((n) => n.kind === 'browser' && n.children.some((c) => c.id === e.target));
-    if (parent) {
-      const r = rects.get(parent.id)!;
-      if (!pose(parent, at).opacity || p.x < r.x || p.x > r.x + r.w || p.y < r.y + chromeHeight || p.y > r.y + r.h)
-        throw Error('Target outside browser: ' + e.target);
+    for (const time of contactTimes(e, fps)) {
+      const { p, rects, click } = layout(l, time);
+      if (
+        time >= Math.min(l.duration, l.cursor?.end ?? Infinity) ||
+        (e.action === 'click' && (click !== time - at || click >= 0.36))
+      )
+        throw Error('No visible contact frame: ' + e.target);
+      if (pose(target, time).scale !== 1 || (parent && pose(parent, time).scale !== 1))
+        throw Error('Cursor contact during zoom: ' + e.target);
+      if (parent) {
+        const r = rects.get(parent.id)!;
+        if (
+          !pose(parent, time).opacity ||
+          p.x < r.x ||
+          p.x > r.x + r.w ||
+          p.y < r.y + chromeHeight ||
+          p.y > r.y + r.h
+        )
+          throw Error('Target outside browser: ' + e.target);
+      }
+      if (!pose(target, time).opacity || p.x < 0 || p.x > 1080 || p.y < 0 || p.y > 1920)
+        throw Error('Invisible target: ' + e.target);
     }
-    if (!pose(target, at).opacity || p.x < 0 || p.x > 1080 || p.y < 0 || p.y > 1920)
-      throw Error('Invisible target: ' + e.target);
     previous = e.target;
     last = at;
   }
-  validateMotion(l);
+  validateMotion(l, fps);
   return l;
 }
 export function typed(text: string, t: number, e?: z.infer<typeof progress>) {
@@ -246,8 +270,9 @@ export function layout(l: Layer, t: number) {
     click = -1,
     drag = '';
   for (const e of l.cursor?.events ?? []) {
-    if (t < e.t) break;
-    const k = fraction(t, e),
+    // Keep the contact on a shared boundary before the next movement.
+    if (t < e.t || (t === e.t && click === 0)) break;
+    const k = t >= e.t + e.dur ? 1 : fraction(t, e),
       dest = point(e.target, e.u, e.v);
     hover = '';
     click = -1;
