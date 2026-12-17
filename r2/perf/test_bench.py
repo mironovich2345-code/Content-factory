@@ -19,6 +19,25 @@ class TestBench(unittest.TestCase):
             self.assertCountEqual(expected, covered)
         self.assertEqual(sum(j['passes'] for tag,b in batches if tag!='smoke' for j in b),60)
 
+    def test_batch_integrity(self):
+        rows = read(ROOT/'results/results.json')
+        pair = [r for r in rows if r['tag']=='target']
+        self.assertEqual(by_batch(pair)[0]['observed_jobs_per_min'], .8338)
+        for bad in (pair+pair, pair[:1], [pair[0],dict(pair[1],batch_with_qc_s=111)],
+                    [pair[0],dict(pair[1],batch_wall_s=111)]):
+            with self.subTest(count=len(bad)), self.assertRaises(ValueError):
+                by_batch(bad)
+        with self.assertRaises(ValueError):
+            stats(pair+pair)
+
+    def test_reuse_integrity(self):
+        rows = [r for r in read(ROOT/'results/results.json') if r['tag']=='reuse']
+        self.assertEqual(len(by_batch(rows)),3)
+        with self.assertRaises(ValueError):
+            by_batch(rows[1:])
+        with self.assertRaises(ValueError):
+            by_batch([rows[0],rows[0]])
+
     def test_no_fake_tail(self):
         self.assertIsNone(distribution([3])['p50'])
         self.assertEqual(distribution([9,5,1,2,3])['p50'],3)
