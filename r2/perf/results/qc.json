@@ -1,0 +1,1218 @@
+[
+  {
+    "run": "run1",
+    "id": "000-solo-0",
+    "iteration": 1,
+    "sha256": "b3b36bcbb00431b9c85b3dab9b46d62fe61eec1ae95e75b4beffb077794fa1b0",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.382
+  },
+  {
+    "run": "run1",
+    "id": "001-solo-0",
+    "iteration": 1,
+    "sha256": "b19ed0767daff596a7ac59b23393b072a93eaf0c099d429a2acd951cde8d4267",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.586
+  },
+  {
+    "run": "run1",
+    "id": "002-solo-0",
+    "iteration": 1,
+    "sha256": "968033e2ab2bc0fd9721b5c8034c6cf78527c80fe6084813cd39bbad674778bd",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.41
+  },
+  {
+    "run": "run1",
+    "id": "003-solo-0",
+    "iteration": 1,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.573
+  },
+  {
+    "run": "run1",
+    "id": "004-solo-0",
+    "iteration": 1,
+    "sha256": "0a5d078aed38c16eee14134bfcf75942cf7745f69c0ef96c9c1c245131e262b1",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.474
+  },
+  {
+    "run": "run1",
+    "id": "005-solo-0",
+    "iteration": 1,
+    "sha256": "3a22da275a4a05a10a5d3f6a20e81c91dced8646ad506261b05d381716380b51",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.684
+  },
+  {
+    "run": "run1",
+    "id": "006-solo-0",
+    "iteration": 1,
+    "sha256": "cbf6d2be8e7dfcf138ec77cdab1d290cf296ecead2904e70330ff1e525b59a45",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 0.714
+  },
+  {
+    "run": "run1",
+    "id": "007-solo-0",
+    "iteration": 1,
+    "sha256": "6aef04690935896d308b9b8814c78529eb4b22f4606ef0a8709083f0714a6166",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 1.01
+  },
+  {
+    "run": "run1",
+    "id": "008-solo-0",
+    "iteration": 1,
+    "sha256": "73885ef0ccaddf619c46e9775758ba64778120cd2c4f548461ef4b334d73ec2e",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 0.61
+  },
+  {
+    "run": "run1",
+    "id": "009-solo-0",
+    "iteration": 1,
+    "sha256": "a69ada082f7d0e3d51074930a60dcf042e333d8ba86b283145d8faa15e53ee08",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 1.319
+  },
+  {
+    "run": "run1",
+    "id": "010-solo-0",
+    "iteration": 1,
+    "sha256": "5ec1e7c187ca88bbdf4b7b68dfb3981e5fe6fbb86af589fe3790080a7b865873",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 1.02
+  },
+  {
+    "run": "run1",
+    "id": "011-solo-0",
+    "iteration": 1,
+    "sha256": "8fe13e9dad98e45c766f56fd35f8fba49fb0a0a8fcf55402110ac76c362537c5",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 1.333
+  },
+  {
+    "run": "run1",
+    "id": "012-solo-0",
+    "iteration": 1,
+    "sha256": "34b5d509b04ad146715a1e80666a737c33b3108c063e7e8d42f69ee76d137a48",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 1.262
+  },
+  {
+    "run": "run1",
+    "id": "013-solo-0",
+    "iteration": 1,
+    "sha256": "c44e7fabb863b1338ccb82417663924a6e9b5c77236ab435e85cc8a07fadd55a",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 1.605
+  },
+  {
+    "run": "run1",
+    "id": "014-solo-0",
+    "iteration": 1,
+    "sha256": "81f2f4417a01291888b2870d9c44f9dac4215714cbcff04bfadf0d4d54f42d40",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 0.918
+  },
+  {
+    "run": "run1",
+    "id": "015-solo-0",
+    "iteration": 1,
+    "sha256": "93468e4bb37bf97635983631c6e741ccde3d5fd623fdbc7d7feb9bab229ffbdd",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 1.887
+  },
+  {
+    "run": "run1",
+    "id": "016-solo-0",
+    "iteration": 1,
+    "sha256": "99d0291449392b5e236199e716941cf30f02bcdb84bfeeaefec6883b8b636a1d",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 1.066
+  },
+  {
+    "run": "run1",
+    "id": "017-solo-0",
+    "iteration": 1,
+    "sha256": "b7ea8c819591eb00819a6e61dd3cbbc2349605042b2180b79ee792a33a92df63",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 2.098
+  },
+  {
+    "run": "run1",
+    "id": "018-solo-0",
+    "iteration": 1,
+    "sha256": "4927530de5fb01ceca171f187f4a20af6b1759d18a4e218374d3572488a75311",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 1.427
+  },
+  {
+    "run": "run1",
+    "id": "019-solo-0",
+    "iteration": 1,
+    "sha256": "ed6f13a641f8ec0af5929cbff0783080e29e063dfdc7f90f64a09fdc93fd7b11",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 2.557
+  },
+  {
+    "run": "run1",
+    "id": "020-solo-0",
+    "iteration": 1,
+    "sha256": "63383745f5c93c23ce91283b8dfe697f5142095f8f88c58389659e63458927f8",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 1.386
+  },
+  {
+    "run": "run1",
+    "id": "021-solo-0",
+    "iteration": 1,
+    "sha256": "9598440fd1a6594c71cea12a2bbf2012f9e2966f626186ee8efa95a1fe1a14ac",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 2.542
+  },
+  {
+    "run": "run1",
+    "id": "022-solo-0",
+    "iteration": 1,
+    "sha256": "78f1ebb0113d908d1c14280e02b5b64d27b2391fe73e477fa67f6df96552a1c8",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 1.581
+  },
+  {
+    "run": "run1",
+    "id": "023-solo-0",
+    "iteration": 1,
+    "sha256": "bf9bcc37c71e990e32c4bd5eb9a2e801c90f3adf029602c77461d982699675b4",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 2.629
+  },
+  {
+    "run": "run1",
+    "id": "024-pair-0",
+    "iteration": 1,
+    "sha256": "548cf2bd801164a6b26e58015c83def0832f66ccf8ccb1bd8362865ef2ca2451",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.807
+  },
+  {
+    "run": "run1",
+    "id": "024-pair-1",
+    "iteration": 1,
+    "sha256": "b19ed0767daff596a7ac59b23393b072a93eaf0c099d429a2acd951cde8d4267",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.679
+  },
+  {
+    "run": "run1",
+    "id": "025-pair-0",
+    "iteration": 1,
+    "sha256": "968033e2ab2bc0fd9721b5c8034c6cf78527c80fe6084813cd39bbad674778bd",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.503
+  },
+  {
+    "run": "run1",
+    "id": "025-pair-1",
+    "iteration": 1,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 1.139
+  },
+  {
+    "run": "run1",
+    "id": "026-pair-0",
+    "iteration": 1,
+    "sha256": "3fdbd20ade9c72cf8810a45114a5013ce3355e956f72c13a60cebaed1795eff0",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.939
+  },
+  {
+    "run": "run1",
+    "id": "026-pair-1",
+    "iteration": 1,
+    "sha256": "3a22da275a4a05a10a5d3f6a20e81c91dced8646ad506261b05d381716380b51",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.691
+  },
+  {
+    "run": "run1",
+    "id": "027-pair-0",
+    "iteration": 1,
+    "sha256": "84ef01f226536ec204eff84e0c7bb2419715aa566f016c2c1f2da56e0ca8948b",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 0.767
+  },
+  {
+    "run": "run1",
+    "id": "027-pair-1",
+    "iteration": 1,
+    "sha256": "6aef04690935896d308b9b8814c78529eb4b22f4606ef0a8709083f0714a6166",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 1.071
+  },
+  {
+    "run": "run1",
+    "id": "028-pair-0",
+    "iteration": 1,
+    "sha256": "73885ef0ccaddf619c46e9775758ba64778120cd2c4f548461ef4b334d73ec2e",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 0.751
+  },
+  {
+    "run": "run1",
+    "id": "028-pair-1",
+    "iteration": 1,
+    "sha256": "a69ada082f7d0e3d51074930a60dcf042e333d8ba86b283145d8faa15e53ee08",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 1.688
+  },
+  {
+    "run": "run1",
+    "id": "029-pair-0",
+    "iteration": 1,
+    "sha256": "5ec1e7c187ca88bbdf4b7b68dfb3981e5fe6fbb86af589fe3790080a7b865873",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 0.872
+  },
+  {
+    "run": "run1",
+    "id": "029-pair-1",
+    "iteration": 1,
+    "sha256": "8fe13e9dad98e45c766f56fd35f8fba49fb0a0a8fcf55402110ac76c362537c5",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 20,
+      "frames": 600
+    },
+    "status": "PASS",
+    "qc_s": 1.968
+  },
+  {
+    "run": "run1",
+    "id": "030-pair-0",
+    "iteration": 1,
+    "sha256": "6c300ced4086747f34d885d0905ef464a314ffb88f4c7de11394c973f425659a",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 1.648
+  },
+  {
+    "run": "run1",
+    "id": "030-pair-1",
+    "iteration": 1,
+    "sha256": "c44e7fabb863b1338ccb82417663924a6e9b5c77236ab435e85cc8a07fadd55a",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 1.797
+  },
+  {
+    "run": "run1",
+    "id": "031-pair-0",
+    "iteration": 1,
+    "sha256": "81f2f4417a01291888b2870d9c44f9dac4215714cbcff04bfadf0d4d54f42d40",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 1.609
+  },
+  {
+    "run": "run1",
+    "id": "031-pair-1",
+    "iteration": 1,
+    "sha256": "93468e4bb37bf97635983631c6e741ccde3d5fd623fdbc7d7feb9bab229ffbdd",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 2.156
+  },
+  {
+    "run": "run1",
+    "id": "032-pair-0",
+    "iteration": 1,
+    "sha256": "c715cd28876ecaea7125198f2a10543d0f08778db4609d1ae4df38fdd8e5e905",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 1.743
+  },
+  {
+    "run": "run1",
+    "id": "032-pair-1",
+    "iteration": 1,
+    "sha256": "b7ea8c819591eb00819a6e61dd3cbbc2349605042b2180b79ee792a33a92df63",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 2.441
+  },
+  {
+    "run": "run1",
+    "id": "033-pair-0",
+    "iteration": 1,
+    "sha256": "a2cdce21031099e3913f63efe3ed5003f519e3b2b8ae09ce63b3834259c59ccf",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 1.209
+  },
+  {
+    "run": "run1",
+    "id": "033-pair-1",
+    "iteration": 1,
+    "sha256": "ed6f13a641f8ec0af5929cbff0783080e29e063dfdc7f90f64a09fdc93fd7b11",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 2.626
+  },
+  {
+    "run": "run1",
+    "id": "034-pair-0",
+    "iteration": 1,
+    "sha256": "63383745f5c93c23ce91283b8dfe697f5142095f8f88c58389659e63458927f8",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 1.576
+  },
+  {
+    "run": "run1",
+    "id": "034-pair-1",
+    "iteration": 1,
+    "sha256": "9598440fd1a6594c71cea12a2bbf2012f9e2966f626186ee8efa95a1fe1a14ac",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 2.556
+  },
+  {
+    "run": "run1",
+    "id": "035-pair-0",
+    "iteration": 1,
+    "sha256": "78f1ebb0113d908d1c14280e02b5b64d27b2391fe73e477fa67f6df96552a1c8",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 1.708
+  },
+  {
+    "run": "run1",
+    "id": "035-pair-1",
+    "iteration": 1,
+    "sha256": "bf9bcc37c71e990e32c4bd5eb9a2e801c90f3adf029602c77461d982699675b4",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 45,
+      "frames": 1350
+    },
+    "status": "PASS",
+    "qc_s": 2.8
+  },
+  {
+    "run": "run1",
+    "id": "036-workers-0",
+    "iteration": 1,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.666
+  },
+  {
+    "run": "run1",
+    "id": "037-workers-0",
+    "iteration": 1,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 1.22
+  },
+  {
+    "run": "run1",
+    "id": "038-workers-0",
+    "iteration": 1,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.664
+  },
+  {
+    "run": "run1",
+    "id": "039-workers-0",
+    "iteration": 1,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.668
+  },
+  {
+    "run": "run1",
+    "id": "040-reuse-0",
+    "iteration": 1,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.672
+  },
+  {
+    "run": "run1",
+    "id": "040-reuse-0",
+    "iteration": 2,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.666
+  },
+  {
+    "run": "run1",
+    "id": "041-reuse-0",
+    "iteration": 1,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.791
+  },
+  {
+    "run": "run1",
+    "id": "041-reuse-0",
+    "iteration": 2,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.789
+  },
+  {
+    "run": "run1",
+    "id": "042-reuse-0",
+    "iteration": 1,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 1.073
+  },
+  {
+    "run": "run1",
+    "id": "042-reuse-0",
+    "iteration": 2,
+    "sha256": "30448aeffc7fba70228277cab8162c8a9f6992c9ca87d8f84f3e8d181d9970a7",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.737
+  },
+  {
+    "run": "run1",
+    "id": "043-target-0",
+    "iteration": 1,
+    "sha256": "b7ea8c819591eb00819a6e61dd3cbbc2349605042b2180b79ee792a33a92df63",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 2.493
+  },
+  {
+    "run": "run1",
+    "id": "043-target-1",
+    "iteration": 1,
+    "sha256": "b7ea8c819591eb00819a6e61dd3cbbc2349605042b2180b79ee792a33a92df63",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 35,
+      "frames": 1050
+    },
+    "status": "PASS",
+    "qc_s": 2.626
+  },
+  {
+    "run": "run2",
+    "id": "000-smoke-0",
+    "iteration": 1,
+    "sha256": "968033e2ab2bc0fd9721b5c8034c6cf78527c80fe6084813cd39bbad674778bd",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.508
+  },
+  {
+    "run": "run2",
+    "id": "001-smoke-0",
+    "iteration": 1,
+    "sha256": "968033e2ab2bc0fd9721b5c8034c6cf78527c80fe6084813cd39bbad674778bd",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.481
+  },
+  {
+    "run": "run2",
+    "id": "002-smoke-0",
+    "iteration": 1,
+    "sha256": "968033e2ab2bc0fd9721b5c8034c6cf78527c80fe6084813cd39bbad674778bd",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.5
+  },
+  {
+    "run": "run2",
+    "id": "003-smoke-0",
+    "iteration": 1,
+    "sha256": "968033e2ab2bc0fd9721b5c8034c6cf78527c80fe6084813cd39bbad674778bd",
+    "issues": [],
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "status": "PASS",
+    "qc_s": 0.871
+  }
+]

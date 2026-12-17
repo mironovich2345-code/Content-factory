@@ -1,0 +1,90 @@
+{
+  "run1": {
+    "utc": "2026-12-17T10:01:03Z",
+    "os": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "base": "1e297b4229341e043906e52d6a8cbd06f92a9098",
+    "platform": "x86_64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "logical": 5,
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "ramBytes": 35743723520,
+    "limits": {
+      "cpu.max": "400000 100000",
+      "memory.max": "34359738368",
+      "pids.max": "max"
+    },
+    "node": "v24.22.3",
+    "chromium": "Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)",
+    "ffmpeg": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "ffprobe": "ffprobe version 7.1.5-0+deb13u1 Copyright (c) 2007-2026 the FFmpeg developers",
+    "python": "3.12.14",
+    "psutil": "7.2.2",
+    "packages": {
+      "remotion": "4.0.547",
+      "@remotion/renderer": "4.0.547",
+      "@remotion/bundler": "4.0.547",
+      "tsx": "4.23.15"
+    },
+    "sha256": {
+      "r2/examples/cafe.json": "62ce00540cb2990bdbc86b6a4e1d151b5a8767a835251e3297661ac31b582d01",
+      "r2/examples/energy.json": "82f33d635de124b1da1b7c93c4f1fd1b19f41270e6456dd0a27157e6115deb7a",
+      "r2/examples/podcast.json": "98cc5d5acd9614fae9d02283d515aef7bf1a8eed886c26b8cdea5e7293035e1c",
+      "package-lock.json": "bfaaf9eae48a2306c7fb5892557d9947ba4d0d1db867678f39880b831a9d160c",
+      "r2/perf/matrix.json": "8376f3273afbed37e3b113264d38eb794345af86afc3657561ecba07c0a8f659",
+      "r2/perf/entry.tsx": "c63f8220f4d7ab56924d418d30b004763423eb7801dd8f3bbabed06b51566fd9",
+      "r2/perf/render.ts": "b9baf826d994003b5acd99592967782069b51e4ac163d5ba5be7c0832a7f9d03",
+      "r2/perf/qc.ts": "e94579add9c4b680aaab6b2fa2dde7ff63b6c4249b720d6c03efae631b8d6e57",
+      "r2/perf/run.py": "5abb35393bc58fafcbb8b16527fdb2355dc9c41b5a6dc4ae9f508abbdefce03a"
+    }
+  },
+  "run2": {
+    "utc": "2026-12-17T11:05:03Z",
+    "os": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "base": "1e297b4229341e043906e52d6a8cbd06f92a9098",
+    "platform": "x86_64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "logical": 5,
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "ramBytes": 35743723520,
+    "limits": {
+      "cpu.max": "400000 100000",
+      "memory.max": "34359738368",
+      "pids.max": "max"
+    },
+    "node": "v24.22.3",
+    "chromium": "Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)",
+    "ffmpeg": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "ffprobe": "ffprobe version 7.1.5-0+deb13u1 Copyright (c) 2007-2026 the FFmpeg developers",
+    "python": "3.12.14",
+    "psutil": "7.2.2",
+    "packages": {
+      "remotion": "4.0.547",
+      "@remotion/renderer": "4.0.547",
+      "@remotion/bundler": "4.0.547",
+      "tsx": "4.23.15"
+    },
+    "sha256": {
+      "r2/examples/cafe.json": "62ce00540cb2990bdbc86b6a4e1d151b5a8767a835251e3297661ac31b582d01",
+      "r2/examples/energy.json": "82f33d635de124b1da1b7c93c4f1fd1b19f41270e6456dd0a27157e6115deb7a",
+      "r2/examples/podcast.json": "98cc5d5acd9614fae9d02283d515aef7bf1a8eed886c26b8cdea5e7293035e1c",
+      "package-lock.json": "bfaaf9eae48a2306c7fb5892557d9947ba4d0d1db867678f39880b831a9d160c",
+      "r2/perf/matrix.json": "8376f3273afbed37e3b113264d38eb794345af86afc3657561ecba07c0a8f659",
+      "r2/perf/entry.tsx": "c63f8220f4d7ab56924d418d30b004763423eb7801dd8f3bbabed06b51566fd9",
+      "r2/perf/render.ts": "b9baf826d994003b5acd99592967782069b51e4ac163d5ba5be7c0832a7f9d03",
+      "r2/perf/qc.ts": "e94579add9c4b680aaab6b2fa2dde7ff63b6c4249b720d6c03efae631b8d6e57",
+      "r2/perf/run.py": "5abb35393bc58fafcbb8b16527fdb2355dc9c41b5a6dc4ae9f508abbdefce03a"
+    }
+  }
+}

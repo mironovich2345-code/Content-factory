@@ -1,0 +1,2217 @@
+[
+  [
+    "solo",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "solo",
+    [
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 20,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "simple",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "pair",
+    [
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 720,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 45,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "workers",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 1,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "workers",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 2,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "workers",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 4,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "workers",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ],
+  [
+    "reuse",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 2
+      }
+    ]
+  ],
+  [
+    "reuse",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "bundle",
+        "passes": 2
+      }
+    ]
+  ],
+  [
+    "reuse",
+    [
+      {
+        "seconds": 10,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "medium",
+        "width": 1080,
+        "mode": "browser",
+        "passes": 2
+      }
+    ]
+  ],
+  [
+    "target",
+    [
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      },
+      {
+        "seconds": 35,
+        "widths": [
+          720,
+          1080
+        ],
+        "workloads": {
+          "simple": "cafe",
+          "medium": "energy",
+          "high": "podcast"
+        },
+        "fps": 30,
+        "workers": 3,
+        "codec": "h264",
+        "crf": 16,
+        "pixelFormat": "yuv420p",
+        "sampleSeconds": 0.5,
+        "timeoutSeconds": 600,
+        "stallSeconds": 120,
+        "ablation": {
+          "seconds": 10,
+          "width": 1080,
+          "level": "medium",
+          "workers": [
+            1,
+            2,
+            4
+          ]
+        },
+        "browser": "/usr/bin/chromium",
+        "level": "high",
+        "width": 1080,
+        "mode": "fresh",
+        "passes": 1
+      }
+    ]
+  ]
+]
