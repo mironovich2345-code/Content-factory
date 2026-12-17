@@ -1,0 +1,118 @@
+{
+  "status": "FAIL",
+  "scene": "r2/qc/examples/invalid.json",
+  "config": {
+    "decorations": [],
+    "sceneThreshold": 0.35,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "requireAudio": false,
+    "fpsTolerance": 0.01,
+    "frameTolerance": 1,
+    "blackLevel": 12,
+    "uniformStd": 1.5,
+    "stillDelta": 0.28,
+    "black": [
+      0.16,
+      0.6
+    ],
+    "blank": [
+      0.5,
+      1.5
+    ],
+    "freeze": [
+      2.5,
+      5
+    ],
+    "silence": [
+      1.5,
+      4
+    ],
+    "silentDb": -50,
+    "clipLevel": 0.999,
+    "clipRatio": 0.005,
+    "clipping": [
+      0.05,
+      0.25
+    ],
+    "dcOffset": 0.12,
+    "audioDrift": 0.25,
+    "minFont": 28,
+    "overlap": 0.15,
+    "allow": [],
+    "duration": 4
+  },
+  "issues": [
+    {
+      "code": "ASSET",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 4,
+      "id": "photo",
+      "description": "Встроенное изображение не декодируется",
+      "fix": "Вставьте корректное растровое изображение в data URI."
+    },
+    {
+      "code": "SAFE_ZONE",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 4,
+      "id": "caption",
+      "description": "Рамка вне safe",
+      "fix": "Сдвиньте элемент или уменьшите его размер."
+    },
+    {
+      "code": "TEXT_OVERFLOW",
+      "severity": "WARNING",
+      "start": 0,
+      "end": 4,
+      "id": "caption",
+      "description": "Текст может не поместиться по ширине",
+      "fix": "Увеличьте ширину, сократите строку и измерьте её в Chromium."
+    },
+    {
+      "code": "SMALL_FONT",
+      "severity": "WARNING",
+      "start": 0,
+      "end": 4,
+      "id": "caption",
+      "description": "Задан кегль 16 px",
+      "fix": "Увеличьте шрифт или проверьте читаемость на телефоне."
+    },
+    {
+      "code": "TIMING",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 5,
+      "id": "action",
+      "description": "Элемент вне интервала показа",
+      "fix": "Сверьте t и end с родителем и длительностью."
+    },
+    {
+      "code": "REFERENCE",
+      "severity": "FAIL",
+      "start": 1,
+      "end": 2,
+      "id": "missing",
+      "description": "Нет цели курсора",
+      "fix": "Укажите существующий id."
+    },
+    {
+      "code": "SCENE_INVALID",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 4,
+      "id": "caption",
+      "description": "Error: Outside safe area: caption",
+      "fix": "Проверьте межэлементные ограничения parseLayer."
+    }
+  ],
+  "chromium": [
+    "Точные размеры шрифта и глифов после загрузки шрифтов",
+    "Переносы, обрезка и многоточия в DOM, SVG getBBox",
+    "Маски, фильтры, реальная видимость, контраст и наложения при анимации"
+  ],
+  "sheets": []
+}

@@ -1,0 +1,170 @@
+{
+  "status": "PASS",
+  "video": "r2/artifacts/signal.mp4",
+  "scene": "r2/examples/signal.json",
+  "config": {
+    "decorations": [
+      "front",
+      "base"
+    ],
+    "sceneThreshold": 0.35,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "requireAudio": false,
+    "fpsTolerance": 0.01,
+    "frameTolerance": 1,
+    "blackLevel": 12,
+    "uniformStd": 1.5,
+    "stillDelta": 0.28,
+    "black": [
+      0.16,
+      0.6
+    ],
+    "blank": [
+      0.5,
+      1.5
+    ],
+    "freeze": [
+      2.5,
+      5
+    ],
+    "silence": [
+      1.5,
+      4
+    ],
+    "silentDb": -50,
+    "clipLevel": 0.999,
+    "clipRatio": 0.005,
+    "clipping": [
+      0.05,
+      0.25
+    ],
+    "dcOffset": 0.12,
+    "audioDrift": 0.25,
+    "minFont": 28,
+    "overlap": 0.15,
+    "allow": [],
+    "duration": 13
+  },
+  "metrics": {
+    "audio": false,
+    "container": "isom",
+    "width": 1080,
+    "height": 1920,
+    "codec": "h264",
+    "fps": 30,
+    "duration": 13,
+    "frames": 390
+  },
+  "issues": [],
+  "chromium": [
+    "Точные размеры шрифта и глифов после загрузки шрифтов",
+    "Переносы, обрезка и многоточия в DOM, SVG getBBox",
+    "Маски, фильтры, реальная видимость, контраст и наложения при анимации"
+  ],
+  "sheets": [
+    {
+      "name": "contact-1.png",
+      "frames": [
+        {
+          "frame": 0,
+          "labels": [
+            "Начало"
+          ]
+        },
+        {
+          "frame": 8,
+          "labels": [
+            "Браузер web"
+          ]
+        },
+        {
+          "frame": 25,
+          "labels": [
+            "Начало движения → query"
+          ]
+        },
+        {
+          "frame": 47,
+          "labels": [
+            "click query"
+          ]
+        },
+        {
+          "frame": 58,
+          "labels": [
+            "Начало движения → find"
+          ]
+        },
+        {
+          "frame": 72,
+          "labels": [
+            "hover find"
+          ]
+        },
+        {
+          "frame": 105,
+          "labels": [
+            "Начало движения → find"
+          ]
+        },
+        {
+          "frame": 123,
+          "labels": [
+            "click find"
+          ]
+        },
+        {
+          "frame": 152,
+          "labels": [
+            "Начало движения → night"
+          ]
+        },
+        {
+          "frame": 165,
+          "labels": [
+            "hover night"
+          ]
+        },
+        {
+          "frame": 188,
+          "labels": [
+            "Начало движения → arctic"
+          ]
+        },
+        {
+          "frame": 205,
+          "labels": [
+            "click arctic"
+          ]
+        },
+        {
+          "frame": 215,
+          "labels": [
+            "Начало движения → base"
+          ]
+        },
+        {
+          "frame": 224,
+          "labels": [
+            "Терминал console"
+          ]
+        },
+        {
+          "frame": 235,
+          "labels": [
+            "hover base"
+          ]
+        },
+        {
+          "frame": 389,
+          "labels": [
+            "Конец"
+          ]
+        }
+      ]
+    }
+  ]
+}
