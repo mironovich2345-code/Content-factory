@@ -114,9 +114,9 @@ it('14 clips overlap to the browser lifetime before thresholding', () => {
 });
 it('15 exported image alt rejects whitespace just like Zod', () => {
   const schema = JSON.parse(readFileSync('r2/layer.schema.json', 'utf8'));
-  const props = schema.properties.items.items.anyOf.find(
+  const props = schema.properties.items.items.oneOf.find(
     (x: { properties: { visual?: unknown } }) => x.properties.visual,
-  ).properties.visual.anyOf;
+  ).properties.visual.oneOf;
   const alt = props.find((x: { properties: { alt?: unknown } }) => x.properties.alt).properties.alt;
   expect(new RegExp(alt.pattern).test(' \t')).toBe(false);
   expect(new RegExp(alt.pattern).test(' Фото ')).toBe(true);
