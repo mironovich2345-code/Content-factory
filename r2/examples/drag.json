@@ -1,0 +1,13 @@
+{
+ "duration":5,"background":"#151524",
+ "items":[
+ {"kind":"label","id":"title","x":80,"y":360,"w":900,"h":150,"size":76,"color":"#ffffff","text":"Сортировка файлов"},
+ {"kind":"button","id":"folder","x":120,"y":1120,"w":840,"h":240,"text":"Перенесите сюда","fill":"#9184ff","size":60},
+ {"kind":"card","id":"track","x":170,"y":650,"w":740,"h":180,"text":"Трек 01","detail":"Запись студии","fill":"#ceff52"},
+ {"kind":"notice","id":"error","x":120,"y":1470,"w":840,"h":130,"text":"Нет доступа к папке","state":"error","fill":"#ffffff","t":3.15}
+ ],
+ "cursor":{"x":900,"y":430,"events":[
+ {"t":0.5,"dur":0.8,"target":"track"},
+ {"t":1.65,"dur":1.4,"action":"drag","from":"track","target":"folder"}
+ ]}
+}

@@ -1,0 +1,226 @@
+import { z } from 'zod';
+
+const time = z.number().min(0).max(3600);
+const size = z.number().positive().max(5000);
+const color = z.string().regex(/^#[a-fA-F0-9]{6}$/);
+const id = z.string().regex(/^[a-zA-Z][\w-]{0,63}$/);
+const text = z.string().max(256);
+const ease = z.enum(['linear', 'smooth', 'out']).default('smooth');
+const transition = { t: time, dur: time.positive(), ease };
+const style = {
+  color: color.optional(),
+  fill: color.optional(),
+  font: z.enum(['Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'DejaVu Sans Mono']).optional(),
+  size: size.optional(),
+  radius: size.optional(),
+};
+const box = {
+  id,
+  x: z.number().min(-5000).max(5000),
+  y: z.number().min(-5000).max(5000),
+  w: size,
+  h: size,
+  ...style,
+  t: time.default(0),
+  end: time.optional(),
+  enter: time.default(0.35),
+  exit: time.default(0.25),
+};
+const state = z.enum(['idle', 'loading', 'success', 'error']).default('idle');
+const progress = z.strictObject(transition);
+const leaf = z.strictObject({
+  ...box,
+  kind: z.enum(['label', 'input', 'button', 'card', 'notice', 'progress', 'wave']),
+  text: text.default(''),
+  detail: text.default(''),
+  typing: progress.optional(),
+  progress: progress.optional(),
+  state,
+  seed: z.int().min(1).max(999).default(1),
+});
+const browser = z.strictObject({
+  ...box,
+  kind: z.literal('browser'),
+  navigation: z
+    .array(z.strictObject({ t: time, active: z.int().nonnegative(), address: text }))
+    .max(100)
+    .default([]),
+  address: text,
+  tabs: z.array(text).min(1).max(4),
+  active: z.int().nonnegative().default(0),
+  scroll: z.array(z.strictObject({ ...transition, to: z.number().nonnegative().max(10000) })).default([]),
+  children: z.array(leaf).max(100),
+});
+const terminal = z.strictObject({
+  ...box,
+  kind: z.literal('terminal'),
+  title: text,
+  gap: size.default(88),
+  lines: z
+    .array(z.strictObject({ t: time, text, typing: time.default(0), state, progress: progress.optional() }))
+    .min(1)
+    .max(50),
+});
+const cursor = z.strictObject({
+  end: time.optional(),
+  x: z.number(),
+  y: z.number(),
+  size: size.default(66),
+  events: z
+    .array(
+      z.strictObject({
+        ...transition,
+        target: id,
+        action: z.enum(['hover', 'click', 'drag']).default('hover'),
+        from: id.optional(),
+        u: z.number().min(0).max(1).default(0.5),
+        v: z.number().min(0).max(1).default(0.5),
+      }),
+    )
+    .max(200),
+});
+export const LayerSchema = z.strictObject({
+  duration: time.positive(),
+  background: color.optional(),
+  accent: color.default('#c2ff5b'),
+  ink: color.default('#151524'),
+  success: color.default('#75ffba'),
+  error: color.default('#ff705e'),
+  font: style.font.default('Noto Sans'),
+  size: size.default(40),
+  radius: size.default(32),
+  items: z
+    .array(z.discriminatedUnion('kind', [leaf, browser, terminal]))
+    .min(1)
+    .max(100),
+  cursor: cursor.optional(),
+});
+export type Layer = z.infer<typeof LayerSchema>;
+export type Item = Layer['items'][number];
+export type Leaf = z.infer<typeof leaf>;
+export const chromeHeight = 168;
+export function parseLayer(raw: unknown) {
+  const l = LayerSchema.parse(raw);
+  const ids = new Map<string, Item>();
+  function add(n: Item) {
+    if (ids.has(n.id) || n.t >= l.duration || (n.end ?? l.duration) <= n.t)
+      throw Error('Invalid id or interval: ' + n.id);
+    ids.set(n.id, n);
+  }
+  for (const n of l.items) {
+    add(n);
+    if (n.kind === 'browser') {
+      if (
+        n.navigation.some((v, i) => v.active >= n.tabs.length || (i > 0 && v.t < n.navigation[i - 1]!.t)) ||
+        n.active >= n.tabs.length ||
+        n.h <= chromeHeight
+      )
+        throw Error('Invalid browser');
+      let last = 0;
+      for (const e of n.scroll) {
+        if (e.t < last) throw Error('Overlapping scroll');
+        last = e.t + e.dur;
+      }
+      for (const c of n.children) add(c);
+    }
+    if (n.kind === 'terminal' && n.lines.some((line, i) => i > 0 && line.t < n.lines[i - 1]!.t))
+      throw Error('Unordered terminal');
+  }
+  let last = 0;
+  let previous = '';
+  for (const e of l.cursor?.events ?? []) {
+    const target = ids.get(e.target);
+    if (
+      !target ||
+      e.t < last ||
+      e.t + e.dur > l.duration ||
+      e.t + e.dur < target.t ||
+      e.t + e.dur >= (target.end ?? Infinity)
+    )
+      throw Error('Invalid cursor target or timing: ' + e.target);
+    if (
+      e.action === 'drag' &&
+      (!e.from || previous !== e.from || ids.get(e.from)?.kind === 'browser' || e.from === e.target)
+    )
+      throw Error('Invalid drag');
+    // Resolve the contact against the same geometry the player uses.
+    const at = e.t + e.dur;
+    const { p, rects } = layout(l, at);
+    const parent = l.items.find((n) => n.kind === 'browser' && n.children.some((c) => c.id === e.target));
+    if (parent) {
+      const r = rects.get(parent.id)!;
+      if (!pose(parent, at).opacity || p.x < r.x || p.x > r.x + r.w || p.y < r.y + chromeHeight || p.y > r.y + r.h)
+        throw Error('Target outside browser: ' + e.target);
+    }
+    if (!pose(target, at).opacity || p.x < 0 || p.x > 1080 || p.y < 0 || p.y > 1920)
+      throw Error('Invisible target: ' + e.target);
+    previous = e.target;
+    last = at;
+  }
+  return l;
+}
+export function fraction(t: number, e: z.infer<typeof progress>) {
+  const k = Math.max(0, Math.min(1, (t - e.t) / e.dur));
+  return e.ease === 'linear' ? k : e.ease === 'out' ? 1 - (1 - k) ** 3 : k * k * (3 - 2 * k);
+}
+export function typed(text: string, t: number, e?: z.infer<typeof progress>) {
+  const chars = Array.from(text);
+  return e ? chars.slice(0, Math.floor(chars.length * fraction(t, e))).join('') : text;
+}
+export function pose(n: Item, t: number) {
+  const a = n.enter ? fraction(t, { t: n.t, dur: n.enter, ease: 'out' }) : 1;
+  const b = n.end !== undefined && n.exit ? fraction(t, { t: n.end - n.exit, dur: n.exit, ease: 'smooth' }) : 0;
+  return { opacity: t < n.t || t >= (n.end ?? Infinity) ? 0 : a * (1 - b), dy: 72 * (1 - a) - 90 * b };
+}
+export function scrollAt(n: z.infer<typeof browser>, t: number) {
+  return n.scroll.reduce((y, e) => y + (e.to - y) * fraction(t, e), 0);
+}
+// One geometry pass drives both DOM placement and cursor hit points.
+export function layout(l: Layer, t: number) {
+  const rects = new Map<string, { x: number; y: number; w: number; h: number }>();
+  const offsets = new Map<string, { x: number; y: number }>();
+  for (const n of l.items) {
+    const y = n.y + pose(n, t).dy;
+    rects.set(n.id, { x: n.x, y, w: n.w, h: n.h });
+    if (n.kind === 'browser')
+      for (const c of n.children)
+        rects.set(c.id, {
+          x: n.x + c.x,
+          y: y + chromeHeight - scrollAt(n, t) + c.y + pose(c, t).dy,
+          w: c.w,
+          h: c.h,
+        });
+  }
+  function point(id: string, u = 0.5, v = 0.5) {
+    const r = rects.get(id)!;
+    return { x: r.x + r.w * u, y: r.y + r.h * v };
+  }
+  let p = { x: l.cursor?.x ?? 0, y: l.cursor?.y ?? 0 },
+    hover = '',
+    click = -1,
+    drag = '';
+  for (const e of l.cursor?.events ?? []) {
+    if (t < e.t) break;
+    const k = fraction(t, e),
+      dest = point(e.target, e.u, e.v);
+    hover = '';
+    click = -1;
+    drag = '';
+    if (e.action === 'drag') {
+      const start = point(e.from!);
+      const delta = { x: (dest.x - start.x) * k, y: (dest.y - start.y) * k };
+      const prior = offsets.get(e.from!);
+      offsets.set(e.from!, { x: delta.x + (prior?.x ?? 0), y: delta.y + (prior?.y ?? 0) });
+      const r = rects.get(e.from!)!;
+      r.x += delta.x;
+      r.y += delta.y;
+      p = point(e.from!);
+      if (k < 1) drag = e.from!;
+    } else p = { x: p.x + (dest.x - p.x) * k, y: p.y + (dest.y - p.y) * k };
+    if (k === 1) {
+      hover = e.target;
+      if (e.action === 'click') click = Math.max(0, t - (e.t + e.dur));
+    }
+  }
+  return { p, hover, click, drag, offsets, rects };
+}
