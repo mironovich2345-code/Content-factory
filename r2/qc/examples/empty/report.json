@@ -1,0 +1,67 @@
+{
+  "status": "FAIL",
+  "video": "r2/qc/examples/fixtures/empty.mp4",
+  "config": {
+    "decorations": [],
+    "sceneThreshold": 0.35,
+    "width": 180,
+    "height": 320,
+    "fps": 30,
+    "codec": "h264",
+    "duration": 2,
+    "requireAudio": false,
+    "fpsTolerance": 0.01,
+    "frameTolerance": 1,
+    "blackLevel": 12,
+    "uniformStd": 1.5,
+    "stillDelta": 0.28,
+    "black": [
+      0.16,
+      0.6
+    ],
+    "blank": [
+      0.5,
+      1.5
+    ],
+    "freeze": [
+      0.45,
+      1
+    ],
+    "silence": [
+      0.4,
+      1
+    ],
+    "silentDb": -50,
+    "clipLevel": 0.999,
+    "clipRatio": 0.005,
+    "clipping": [
+      0.05,
+      0.25
+    ],
+    "dcOffset": 0.12,
+    "audioDrift": 0.25,
+    "minFont": 28,
+    "overlap": 0.15,
+    "allow": []
+  },
+  "metrics": {
+    "audio": true,
+    "container": "isom"
+  },
+  "issues": [
+    {
+      "code": "VIDEO_EMPTY",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 0,
+      "description": "Нет видеопотока",
+      "fix": "Проверьте экспорт видеодорожки."
+    }
+  ],
+  "chromium": [
+    "Точные размеры шрифта и глифов после загрузки шрифтов",
+    "Переносы, обрезка и многоточия в DOM, SVG getBBox",
+    "Маски, фильтры, реальная видимость, контраст и наложения при анимации"
+  ],
+  "sheets": []
+}
