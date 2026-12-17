@@ -53,3 +53,65 @@ vitest run tests/r1-*.test.ts tests/r2-mg.test.ts
 - Переход состоит из t, dur и ease (smooth, linear или out). Такой объект используется в typing простых компонентов, progress, scroll и cursor.events. Длительность положительная. Шаги прокрутки и движения курсора не должны пересекаться внутри одного трека.
 - cursor задаёт начальные x, y, размер size, необязательный end и события. target ссылается на id. u и v — доли ширины и высоты, по умолчанию центр. action принимает hover, click или drag. Клик происходит при t + dur. Движок сам учитывает смещения браузера и прокрутку. Перед drag наведите курсор в центр from, затем укажите target места назначения. Переносите элементы внутри одного контейнера. Перенос не меняет родителя DOM и не снимает обрезку браузера.
 - Все состояния рассчитываются от времени кадра. Ввод JSON проходит строгую схему Zod и проверки ссылок и геометрии до сборки. Генерация структурной схемы выполняется через node_modules/.bin/tsx r2/mg/schema.ts > r2/layer.schema.json. Межэлементные ограничения проверяет parseLayer. Интерфейс не запускает команды, не исполняет HTML и не загружает адреса из JSON.
+
+## R2-MG-02 · Библиотека графики
+
+[Результаты и артефакты](../docs/R2-MG-02-REPORT.md) · [Предложение для cf-scene/1](../docs/R2-MG-02-INTEGRATION.md) · [Аудит R1](../docs/R2-MG-01-R1-CHANGES.md)
+
+### Выбор темы и размещение
+
+В том же файле слоя можно смешивать старые элементы с kind=graphic. Тема editorial задаёт бумажный фон и Liberation Serif, technology — тёмный фон и Noto Sans, education — кремовый фон и DejaVu Sans. Цвета ink, accent, background, шрифт font и радиус radius можно переопределить. transparent=true убирает фон при наложении. MP4 H.264 не сохраняет альфа-канал. Для последующего композитинга используйте компонент в React либо PNG.
+
+~~~json
+{
+  "theme":"editorial","duration":5,"safe":{"x":72,"top":110,"bottom":180},
+  "items":[
+    {"id":"heading","kind":"graphic","x":80,"y":240,"w":920,"h":340,
+     "t":0,"end":4.8,"entrance":"zoom","departure":"fade","enter":0.4,"exit":0.35,
+     "size":108,"animate":1.2,"easing":"out","z":2,
+     "visual":{"type":"heading","text":"От идеи до запуска","highlight":[1,3]}}
+  ]
+}
+~~~
+
+safe проверяет итоговые прямоугольники верхнего уровня в логических пикселях. Слева и справа откладывается x. Движение во время slide и drag проверяйте отдельно. Размер полотна в стандартном CLI 1080×1920. SVG подстраивается под w и h. Для адаптации всего холста к другому разрешению сохраните его пропорции. Порядок по возрастанию z, при равенстве решает порядок в массиве. Внутри окна браузера действует исходный список простых компонентов.
+
+t, end, enter, exit измеряются в секундах. Появление и уход задаются независимо через entrance и departure (fade, zoom, slide). animate задаёт время внутренней анимации с момента t. easing принимает smooth, out или linear. Начинайте соседние элементы в одном t для синхронизации. Внутри graphic доступны цвет color, заливка fill, accent, font, верхняя граница размера текста size и строковое weight (400 или 700). Для SVG, где шрифт становится слишком мелким, увеличьте бокс или сократите строку.
+
+### Содержимое visual
+
+| type | Поля и поведение |
+| --- | --- |
+| heading | text, highlight (индексы слов от нуля), align — left, center, right. Слова появляются последовательно. Используйте переносы строк для ручной разбивки. Длинные заголовки в высоких блоках переносятся автоматически. |
+| counter | from, to, decimals (0–3), unit и align. Поддерживаются отрицательные значения и десятичная запятая. |
+| chart | mode — bar, line или comparison. points содержит от 2 до 8 объектов label, value и необязательный color. Для comparison нужны ровно две точки. Общая шкала от нуля до максимума, без отрицательных значений. unit добавляется к подписям. |
+| sequence | mode — горизонтальный timeline, вертикальный process или checklist. В steps от 1 до 8 объектов title и необязательный detail. Для process можно задать icon вместо номера. |
+| compare | before и after содержат title и необязательный detail. labels переименовывает обе колонки. |
+| info | title, необязательные detail и icon. Появление карточки настраивается полями элемента. |
+| connection | direction — left, right, up, down. arrow и dashed управляют наконечником и пунктиром. Позицию и длину определяет рамка. |
+| icon | name — cup, ticket, check, sun, moon, clock или spark. Для moon доля видимого освещённого диска задаётся через fromPhase и phase от 0 до 1. |
+| image | src — встроенный data URI PNG, JPEG или WebP в base64 длиной до 1 000 000 символов. alt обязателен. fit — contain или cover. zoom от 1 до 2. Декодирование выполняет Chromium. |
+
+Повторно используйте kind=progress из MG-01 для шкалы времени. Примеры [кофейни](examples/cafe.json), [сравнения](examples/latency.json), [фаз Луны](examples/luna.json) и [прозрачного слоя](examples/overlay.json) независимо меняются без правок TSX.
+
+### Проверка и воспроизведение
+
+~~~bash
+set -e
+export PATH="$PWD/node_modules/.bin:$PATH"
+export MG_CHECK_TEXT=1
+for film in cafe latency luna; do
+  tsx r2/mg/render.ts "r2/examples/$film.json" "out/$film.mp4"
+  bash r2/sheet.sh "out/$film.mp4" "out/$film.png"
+  ffprobe -v error -count_frames -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames,duration "out/$film.mp4"
+done
+tsx r2/mg/render.ts r2/examples/overlay.json out/overlay 100 15
+vitest run tests/r1-*.test.ts tests/r2-*.test.ts
+tsc -p r1
+tsc -p r2
+npm run typecheck
+npm run lint
+npm run secrets:scan
+~~~
+
+MG_CHECK_TEXT=1 включает проверку SVG через getBBox в Chromium с допуском 2 px и минимальным кеглем 30 px. Эта проверка не оценивает художественную читаемость и контраст. Для корректного воспроизведения нужны те же системные шрифты. В Node без DOM функция подбора использует приближение. Проверка в Chromium остаётся обязательной для визуальной приёмки.

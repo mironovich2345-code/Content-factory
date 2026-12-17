@@ -1,3 +1,4 @@
+import { Graphic } from './Graphic.js';
 import React from 'react';
 import {
   chromeHeight,
@@ -59,6 +60,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
     );
   }
   function content(n: Item) {
+    if (n.kind === 'graphic') return <Graphic n={n} layer={l} time={t} />;
     const fg = n.color ?? l.ink;
     if (n.kind === 'browser') {
       const nav = n.navigation.filter((v) => v.t <= t).at(-1) ?? n;
@@ -203,7 +205,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
     );
   }
   function draw(n: Item) {
-    const { dy, opacity } = pose(n, t);
+    const { dy, opacity, scale } = pose(n, t);
     if (!opacity) return null;
     const hover = a.hover === n.id && n.kind !== 'wave' && n.kind !== 'label',
       d = a.offsets.get(n.id);
@@ -225,7 +227,12 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
           background: n.fill ?? (n.kind === 'browser' ? '#fafafa' : n.kind === 'terminal' ? '#141321' : undefined),
           fontSize: n.size ?? l.size,
           fontFamily: n.font ?? l.font,
-          borderRadius: n.kind === 'label' || n.kind === 'wave' ? 0 : (n.radius ?? l.radius),
+          borderRadius:
+            n.kind === 'label' ||
+            n.kind === 'wave' ||
+            (n.kind === 'graphic' && !n.fill && n.visual.type !== 'image')
+              ? 0
+              : (n.radius ?? l.radius),
           boxShadow: panel
             ? '0 35px 85px #05051b66'
             : hover
@@ -237,7 +244,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
           transformOrigin: press
             ? a.p.x - a.rects.get(n.id)!.x + 'px ' + (a.p.y - a.rects.get(n.id)!.y) + 'px'
             : undefined,
-          transform: press ? 'scale(' + (1 - 0.045 * press) + ')' : undefined,
+          transform: press || scale !== 1 ? 'scale(' + scale * (1 - 0.045 * press) + ')' : undefined,
         }}
       >
         {content(n)}
@@ -247,7 +254,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
   const pulse = a.click / 0.36;
   return (
     <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: l.background }}>
-      {l.background && (
+      {l.background && !l.theme && (
         <div
           style={{
             position: 'absolute',
@@ -256,7 +263,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
           }}
         />
       )}
-      {l.items.map(draw)}
+      {[...l.items].sort((a, b) => a.z - b.z).map(draw)}
       {l.cursor && (
         <div
           style={{

@@ -23,7 +23,7 @@ try {
   });
   const options = {
     serveUrl,
-    inputProps: { layer },
+    inputProps: { layer, checkText: process.env.MG_CHECK_TEXT === '1' },
     browserExecutable: process.env.R1_BROWSER ?? '/usr/bin/chromium',
   };
   const composition = await selectComposition({ ...options, id: 'MotionUI' });

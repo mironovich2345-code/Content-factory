@@ -1,0 +1,316 @@
+{
+  "duration": 14,
+  "theme": "technology",
+  "safe": {
+    "x": 72,
+    "top": 110,
+    "bottom": 180
+  },
+  "items": [
+    {
+      "kind": "graphic",
+      "id": "tag",
+      "x": 80,
+      "y": 130,
+      "w": 920,
+      "h": 72,
+      "t": 0,
+      "size": 37,
+      "visual": {
+        "type": "heading",
+        "text": "ДЕМО  /  УСЛОВНЫЕ ДАННЫЕ",
+        "highlight": [],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "font": "DejaVu Sans Mono",
+      "color": "#59e5cf",
+      "animate": 0.5
+    },
+    {
+      "kind": "graphic",
+      "id": "question",
+      "x": 80,
+      "y": 295,
+      "w": 920,
+      "h": 271,
+      "t": 0,
+      "size": 106,
+      "visual": {
+        "type": "heading",
+        "text": "Сколько ждать\nответа?",
+        "highlight": [
+          1
+        ],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 6,
+      "animate": 0.96
+    },
+    {
+      "kind": "graphic",
+      "id": "teams",
+      "x": 80,
+      "y": 700,
+      "w": 920,
+      "h": 532,
+      "t": 1,
+      "size": 51,
+      "visual": {
+        "type": "chart",
+        "mode": "comparison",
+        "points": [
+          {
+            "label": "Вручную",
+            "value": 12,
+            "color": "#94b8ff"
+          },
+          {
+            "label": "С шаблоном",
+            "value": 6,
+            "color": "#59e5cf"
+          }
+        ],
+        "unit": " мин"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 6,
+      "animate": 2
+    },
+    {
+      "kind": "graphic",
+      "id": "gain",
+      "x": 80,
+      "y": 1340,
+      "w": 920,
+      "h": 205,
+      "t": 3,
+      "size": 174,
+      "visual": {
+        "type": "counter",
+        "to": -50,
+        "unit": " %"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "color": "#59e5cf",
+      "animate": 1.7
+    },
+    {
+      "kind": "graphic",
+      "id": "note",
+      "x": 80,
+      "y": 1555,
+      "w": 920,
+      "h": 80,
+      "t": 3.2,
+      "size": 43,
+      "visual": {
+        "type": "heading",
+        "text": "к исходному времени ответа",
+        "highlight": [],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "color": "#94b8ff",
+      "weight": "400"
+    },
+    {
+      "kind": "graphic",
+      "id": "trend",
+      "x": 80,
+      "y": 296,
+      "w": 920,
+      "h": 282,
+      "t": 6,
+      "size": 102,
+      "visual": {
+        "type": "heading",
+        "text": "Как менялось\nвремя ответа",
+        "highlight": [
+          2
+        ],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 10,
+      "animate": 0.8
+    },
+    {
+      "kind": "graphic",
+      "id": "unit",
+      "x": 80,
+      "y": 628,
+      "w": 920,
+      "h": 70,
+      "t": 6,
+      "size": 38,
+      "visual": {
+        "type": "heading",
+        "text": "МИНУТЫ   /   ПО НЕДЕЛЯМ",
+        "highlight": [],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 10,
+      "color": "#94b8ff",
+      "font": "DejaVu Sans Mono"
+    },
+    {
+      "kind": "graphic",
+      "id": "line",
+      "x": 80,
+      "y": 749,
+      "w": 920,
+      "h": 480,
+      "t": 6.4,
+      "size": 51,
+      "visual": {
+        "type": "chart",
+        "mode": "line",
+        "points": [
+          {
+            "label": "01",
+            "value": 12,
+            "color": "#59e5cf"
+          },
+          {
+            "label": "02",
+            "value": 10,
+            "color": "#59e5cf"
+          },
+          {
+            "label": "03",
+            "value": 7,
+            "color": "#59e5cf"
+          },
+          {
+            "label": "04",
+            "value": 6,
+            "color": "#59e5cf"
+          }
+        ],
+        "unit": ""
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 10,
+      "animate": 2
+    },
+    {
+      "kind": "graphic",
+      "id": "result",
+      "x": 80,
+      "y": 305,
+      "w": 920,
+      "h": 268,
+      "t": 10,
+      "size": 110,
+      "visual": {
+        "type": "heading",
+        "text": "За час — вдвое\nбольше ответов",
+        "highlight": [
+          3
+        ],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 1
+    },
+    {
+      "kind": "graphic",
+      "id": "rate",
+      "x": 80,
+      "y": 661,
+      "w": 920,
+      "h": 515,
+      "t": 10.55,
+      "size": 51,
+      "visual": {
+        "type": "chart",
+        "mode": "bar",
+        "points": [
+          {
+            "label": "Было",
+            "value": 5,
+            "color": "#94b8ff"
+          },
+          {
+            "label": "Стало",
+            "value": 10,
+            "color": "#59e5cf"
+          }
+        ],
+        "unit": ""
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 2
+    },
+    {
+      "kind": "graphic",
+      "id": "assumption",
+      "x": 80,
+      "y": 1190,
+      "w": 920,
+      "h": 83,
+      "t": 11.45,
+      "size": 42,
+      "visual": {
+        "type": "heading",
+        "text": "Если отвечать без перерывов",
+        "highlight": [],
+        "align": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "weight": "400",
+      "color": "#94b8ff"
+    },
+    {
+      "id": "time",
+      "entrance": "fade",
+      "kind": "progress",
+      "x": 80,
+      "y": 1690,
+      "w": 920,
+      "h": 24,
+      "color": "#59e5cf",
+      "progress": {
+        "t": 0,
+        "dur": 14,
+        "ease": "linear"
+      }
+    }
+  ]
+}

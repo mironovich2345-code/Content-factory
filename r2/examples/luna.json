@@ -1,0 +1,400 @@
+{
+  "duration": 14,
+  "theme": "education",
+  "safe": {
+    "x": 72,
+    "top": 110,
+    "bottom": 180
+  },
+  "items": [
+    {
+      "kind": "graphic",
+      "id": "tag",
+      "x": 80,
+      "y": 122,
+      "w": 920,
+      "h": 87,
+      "t": 0,
+      "size": 37,
+      "visual": {
+        "type": "heading",
+        "text": "АСТРОНОМИЯ   /   ЛУНА",
+        "highlight": [],
+        "align": "center"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "color": "#643acc",
+      "animate": 0.42
+    },
+    {
+      "kind": "graphic",
+      "id": "why",
+      "x": 80,
+      "y": 275,
+      "w": 920,
+      "h": 280,
+      "t": 0,
+      "size": 109,
+      "visual": {
+        "type": "heading",
+        "text": "Почему Луна\nменяет форму?",
+        "highlight": [
+          1
+        ],
+        "align": "center"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 5.25,
+      "animate": 1
+    },
+    {
+      "kind": "graphic",
+      "id": "sky",
+      "x": 80,
+      "y": 645,
+      "w": 920,
+      "h": 660,
+      "t": 0,
+      "size": 40,
+      "visual": {
+        "type": "icon",
+        "name": "moon",
+        "fromPhase": 0.07,
+        "phase": 1
+      },
+      "entrance": "zoom",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 5.25,
+      "color": "#ffd75b",
+      "fill": "#25234d",
+      "animate": 4.8
+    },
+    {
+      "kind": "graphic",
+      "id": "fact",
+      "x": 80,
+      "y": 1380,
+      "w": 920,
+      "h": 211,
+      "t": 2.6,
+      "size": 70,
+      "visual": {
+        "type": "heading",
+        "text": "Сам шар остаётся\nкруглым.",
+        "highlight": [
+          3
+        ],
+        "align": "center"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 5.25,
+      "animate": 1
+    },
+    {
+      "kind": "graphic",
+      "id": "light",
+      "x": 80,
+      "y": 287,
+      "w": 920,
+      "h": 260,
+      "t": 5.25,
+      "size": 98,
+      "visual": {
+        "type": "heading",
+        "text": "Луна отражает\nсолнечный свет",
+        "highlight": [
+          2,
+          3
+        ],
+        "align": "center"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 9.95,
+      "animate": 1
+    },
+    {
+      "kind": "graphic",
+      "id": "sun",
+      "x": 625,
+      "y": 708,
+      "w": 355,
+      "h": 355,
+      "t": 5.6,
+      "size": 40,
+      "visual": {
+        "type": "icon",
+        "name": "sun"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 9.95,
+      "color": "#ed762d",
+      "animate": 4
+    },
+    {
+      "kind": "graphic",
+      "id": "half",
+      "x": 86,
+      "y": 694,
+      "w": 377,
+      "h": 377,
+      "t": 5.6,
+      "size": 40,
+      "visual": {
+        "type": "icon",
+        "name": "moon",
+        "phase": 0.5
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 9.95,
+      "color": "#ffd75b"
+    },
+    {
+      "kind": "graphic",
+      "id": "beam",
+      "x": 469,
+      "y": 826,
+      "w": 150,
+      "h": 110,
+      "t": 6,
+      "size": 40,
+      "visual": {
+        "type": "connection",
+        "direction": "left"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 9.95,
+      "color": "#643acc",
+      "animate": 1.2
+    },
+    {
+      "kind": "graphic",
+      "id": "explain",
+      "x": 80,
+      "y": 1240,
+      "w": 920,
+      "h": 309,
+      "t": 7.08,
+      "size": 61,
+      "visual": {
+        "type": "info",
+        "title": "Солнце освещает",
+        "detail": "половину лунного шара",
+        "icon": "spark"
+      },
+      "entrance": "slide",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "end": 9.95,
+      "fill": "#ffffff"
+    },
+    {
+      "kind": "graphic",
+      "id": "phases",
+      "x": 80,
+      "y": 300,
+      "w": 920,
+      "h": 272,
+      "t": 9.95,
+      "size": 102,
+      "visual": {
+        "type": "heading",
+        "text": "С Земли видна\nразная часть",
+        "highlight": [
+          3
+        ],
+        "align": "center"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 0.82
+    },
+    {
+      "kind": "graphic",
+      "id": "phase0",
+      "x": 80,
+      "y": 738,
+      "w": 284,
+      "h": 284,
+      "t": 10.4,
+      "size": 40,
+      "visual": {
+        "type": "icon",
+        "name": "moon",
+        "phase": 0.15
+      },
+      "entrance": "zoom",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "color": "#ffd75b"
+    },
+    {
+      "kind": "graphic",
+      "id": "name0",
+      "x": 80,
+      "y": 1055,
+      "w": 284,
+      "h": 80,
+      "t": 10.7,
+      "size": 40,
+      "visual": {
+        "type": "heading",
+        "text": "Серп",
+        "highlight": [],
+        "align": "center"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 0.45
+    },
+    {
+      "kind": "graphic",
+      "id": "phase1",
+      "x": 397,
+      "y": 738,
+      "w": 284,
+      "h": 284,
+      "t": 10.76,
+      "size": 40,
+      "visual": {
+        "type": "icon",
+        "name": "moon",
+        "phase": 0.5
+      },
+      "entrance": "zoom",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "color": "#ffd75b"
+    },
+    {
+      "kind": "graphic",
+      "id": "name1",
+      "x": 397,
+      "y": 1055,
+      "w": 284,
+      "h": 80,
+      "t": 11.059999999999999,
+      "size": 40,
+      "visual": {
+        "type": "heading",
+        "text": "Четверть",
+        "highlight": [],
+        "align": "center"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 0.45
+    },
+    {
+      "kind": "graphic",
+      "id": "phase2",
+      "x": 714,
+      "y": 738,
+      "w": 284,
+      "h": 284,
+      "t": 11.120000000000001,
+      "size": 40,
+      "visual": {
+        "type": "icon",
+        "name": "moon",
+        "phase": 1
+      },
+      "entrance": "zoom",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "color": "#ffd75b"
+    },
+    {
+      "kind": "graphic",
+      "id": "name2",
+      "x": 714,
+      "y": 1055,
+      "w": 284,
+      "h": 80,
+      "t": 11.42,
+      "size": 40,
+      "visual": {
+        "type": "heading",
+        "text": "Полнолуние",
+        "highlight": [],
+        "align": "center"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 0.45
+    },
+    {
+      "kind": "graphic",
+      "id": "end",
+      "x": 80,
+      "y": 1310,
+      "w": 920,
+      "h": 243,
+      "t": 11.9,
+      "size": 80,
+      "visual": {
+        "type": "heading",
+        "text": "Так сменяются\nфазы Луны.",
+        "highlight": [
+          2,
+          3
+        ],
+        "align": "center"
+      },
+      "entrance": "fade",
+      "departure": "fade",
+      "enter": 0.36,
+      "exit": 0.36,
+      "animate": 1
+    },
+    {
+      "id": "time",
+      "entrance": "fade",
+      "kind": "progress",
+      "x": 80,
+      "y": 1690,
+      "w": 920,
+      "h": 24,
+      "color": "#643acc",
+      "progress": {
+        "t": 0,
+        "dur": 14,
+        "ease": "linear"
+      }
+    }
+  ]
+}

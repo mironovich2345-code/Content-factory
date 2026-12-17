@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { visual, themeName, safe, effect, hex as color, themes } from './graphics.js';
 
 const time = z.number().min(0).max(3600);
 const size = z.number().positive().max(5000);
-const color = z.string().regex(/^#[a-fA-F0-9]{6}$/);
+
 const id = z.string().regex(/^[a-zA-Z][\w-]{0,63}$/);
 const text = z.string().max(256);
 const ease = z.enum(['linear', 'smooth', 'out']).default('smooth');
@@ -10,7 +11,7 @@ const transition = { t: time, dur: time.positive(), ease };
 const style = {
   color: color.optional(),
   fill: color.optional(),
-  font: z.enum(['Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'DejaVu Sans Mono']).optional(),
+  font: z.enum(['Liberation Serif', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'DejaVu Sans Mono']).optional(),
   size: size.optional(),
   radius: size.optional(),
 };
@@ -21,6 +22,10 @@ const box = {
   w: size,
   h: size,
   ...style,
+  z: z.int().min(-999).max(999).default(0),
+  entrance: effect.default('slide'),
+  departure: effect.default('slide'),
+  easing: z.enum(['linear', 'smooth', 'out']).optional(),
   t: time.default(0),
   end: time.optional(),
   enter: time.default(0.35),
@@ -79,8 +84,19 @@ const cursor = z.strictObject({
     )
     .max(200),
 });
+const graphic = z.strictObject({
+  ...box,
+  kind: z.literal('graphic'),
+  visual,
+  animate: time.positive().default(1),
+  accent: color.optional(),
+  weight: z.enum(['400', '700']).default('700'),
+});
 export const LayerSchema = z.strictObject({
   duration: time.positive(),
+  theme: themeName.optional(),
+  safe: safe.optional(),
+  transparent: z.boolean().default(false),
   background: color.optional(),
   accent: color.default('#c2ff5b'),
   ink: color.default('#151524'),
@@ -90,7 +106,7 @@ export const LayerSchema = z.strictObject({
   size: size.default(40),
   radius: size.default(32),
   items: z
-    .array(z.discriminatedUnion('kind', [leaf, browser, terminal]))
+    .array(z.discriminatedUnion('kind', [leaf, browser, terminal, graphic]))
     .min(1)
     .max(100),
   cursor: cursor.optional(),
@@ -100,7 +116,18 @@ export type Item = Layer['items'][number];
 export type Leaf = z.infer<typeof leaf>;
 export const chromeHeight = 168;
 export function parseLayer(raw: unknown) {
-  const l = LayerSchema.parse(raw);
+  const source = LayerSchema.parse(raw);
+  const l = source.theme
+    ? LayerSchema.parse({
+        ink: themes[source.theme].ink,
+        accent: themes[source.theme].accent,
+        font: themes[source.theme].font,
+        radius: themes[source.theme].radius,
+        background: themes[source.theme].paper,
+        ...(raw as object),
+      })
+    : source;
+  if (l.transparent) delete l.background;
   const ids = new Map<string, Item>();
   function add(n: Item) {
     if (ids.has(n.id) || n.t >= l.duration || (n.end ?? l.duration) <= n.t)
@@ -109,6 +136,18 @@ export function parseLayer(raw: unknown) {
   }
   for (const n of l.items) {
     add(n);
+    if (
+      l.safe &&
+      (n.x < l.safe.x || n.y < l.safe.top || n.x + n.w > 1080 - l.safe.x || n.y + n.h > 1920 - l.safe.bottom)
+    )
+      throw Error('Outside safe area: ' + n.id);
+    if (n.kind === 'graphic') {
+      const v = n.visual;
+      if (v.type === 'chart' && v.mode === 'comparison' && v.points.length !== 2)
+        throw Error('Comparison needs two values');
+      if (v.type === 'heading' && v.highlight.some((i) => i >= v.text.split(/\s+/).length))
+        throw Error('Unknown word');
+    }
     if (n.kind === 'browser') {
       if (
         n.navigation.some((v, i) => v.active >= n.tabs.length || (i > 0 && v.t < n.navigation[i - 1]!.t)) ||
@@ -168,9 +207,16 @@ export function typed(text: string, t: number, e?: z.infer<typeof progress>) {
   return e ? chars.slice(0, Math.floor(chars.length * fraction(t, e))).join('') : text;
 }
 export function pose(n: Item, t: number) {
-  const a = n.enter ? fraction(t, { t: n.t, dur: n.enter, ease: 'out' }) : 1;
-  const b = n.end !== undefined && n.exit ? fraction(t, { t: n.end - n.exit, dur: n.exit, ease: 'smooth' }) : 0;
-  return { opacity: t < n.t || t >= (n.end ?? Infinity) ? 0 : a * (1 - b), dy: 72 * (1 - a) - 90 * b };
+  const a = n.enter ? fraction(t, { t: n.t, dur: n.enter, ease: n.easing ?? 'out' }) : 1;
+  const b =
+    n.end !== undefined && n.exit
+      ? fraction(t, { t: n.end - n.exit, dur: n.exit, ease: n.easing ?? 'smooth' })
+      : 0;
+  return {
+    opacity: t < n.t || t >= (n.end ?? Infinity) ? 0 : a * (1 - b),
+    dy: (n.entrance === 'slide' ? 72 * (1 - a) : 0) - (n.departure === 'slide' ? 90 * b : 0),
+    scale: 1 - (n.entrance === 'zoom' ? 0.16 * (1 - a) : 0) - (n.departure === 'zoom' ? 0.16 * b : 0),
+  };
 }
 export function scrollAt(n: z.infer<typeof browser>, t: number) {
   return n.scroll.reduce((y, e) => y + (e.to - y) * fraction(t, e), 0);
