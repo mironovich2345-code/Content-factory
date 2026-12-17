@@ -4,8 +4,8 @@ import {MotionLayer} from '../mg/Layer.js';
 import {parseLayer} from '../mg/model.js';
 
 const data=getInputProps();
-const layer=parseLayer(data.layer);
 const fps=Number(data.fps);
+const layer=parseLayer(data.layer,fps);
 const period=Math.round(fps*layer.duration);
 function Bench(){
  const frame=useCurrentFrame();

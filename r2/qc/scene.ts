@@ -1,14 +1,16 @@
-import { LayerSchema, parseLayer, pose, type Layer, type Item } from '../mg/model.js';
+import { LayerSchema, pose, layout, type Layer, type Item } from '../mg/model.js';
 import { accents, sceneStyle } from '../mg/presets.js';
 import { issue, type Finding, type Settings } from './config.js';
-import { run } from './media.js';
+import { preflight } from '../mg/preflight.js';
+import { RasterError } from '../mg/raster.js';
 
 export interface Mark {
   time: number;
   label: string;
 }
 type Box = { id: string; x: number; y: number; w: number; h: number; group: number };
-function overlap(a: Box, b: Box) {
+type Rect = Pick<Box, 'x' | 'y' | 'w' | 'h'>;
+function overlap(a: Rect, b: Rect) {
   const x = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const y = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   return (Math.max(0, x) * Math.max(0, y)) / Math.min(a.w * a.h, b.w * b.h);
@@ -25,9 +27,11 @@ function geometry(layer: Layer, c: Settings, issues: Finding[]) {
     else hits.set(key, { id, other, first: t, last: t });
   }
   // Sample the continuous layout, before intentional cuts, clipping and viewport scroll.
+  const hasDrag = layer.cursor?.events.some((e) => e.action === 'drag');
   const hz = Math.min(c.fps, 10, 6000 / layer.duration);
   for (let i = 0; i < layer.duration * hz; i++) {
     const t = i / hz;
+    const movement = hasDrag ? layout(layer, t) : undefined;
     const boxes: Box[] = [];
     for (const n of layer.items) {
       if (c.decorations.includes(n.id)) continue;
@@ -37,8 +41,19 @@ function geometry(layer: Layer, c: Settings, issues: Finding[]) {
       if (fx.opacity < 0.5) continue;
       const w = n.w * p.scale * fx.scale,
         h = n.h * p.scale * fx.scale;
-      const x = n.x + fx.dx + (n.w - w) / 2,
-        y = n.y + p.dy + fx.dy + (n.h - h) / 2;
+      if (movement?.offsets.size && n.kind === 'browser') {
+        for (const child of n.children) {
+          if (!movement.offsets.has(child.id) || pose(child, t).opacity < 0.5) continue;
+          const r = movement.rects.get(child.id)!;
+          for (const sibling of n.children) {
+            if (child === sibling || pose(sibling, t).opacity < 0.5) continue;
+            if (overlap(r, movement.rects.get(sibling.id)!) > c.overlap) record(child.id, t, sibling.id);
+          }
+        }
+      }
+      const d = movement?.offsets.get(n.id);
+      const x = n.x + (d?.x ?? 0) + fx.dx + (n.w - w) / 2,
+        y = n.y + (d?.y ?? 0) + p.dy + fx.dy + (n.h - h) / 2;
       const b = { id: n.id, x, y, w, h, group: groups.get(n.id) ?? -1 };
       if (x < safe.x - 1 || y < safe.top - 1 || x + w > 1081 - safe.x || y + h > 1921 - safe.bottom)
         record(n.id, t);
@@ -131,40 +146,7 @@ export function inspectScene(raw: unknown, c: Settings) {
       if (n.t + n.animate > end + 1e-7)
         warn('ANIMATION_END', 'Анимация дольше показа элемента', 'Сократите animate или продлите показ.');
       const v = n.visual;
-      if (v.type === 'image') {
-        try {
-          const bytes = Buffer.from(v.src.split(',')[1]!, 'base64');
-          if (!bytes.length) throw Error();
-          const decoded = run(
-            'ffmpeg',
-            [
-              '-xerror',
-              '-protocol_whitelist',
-              'pipe',
-              '-f',
-              'image2pipe',
-              '-i',
-              'pipe:0',
-              '-frames:v',
-              '1',
-              '-vf',
-              'scale=1:1',
-              '-f',
-              'rawvideo',
-              'pipe:1',
-            ],
-            bytes,
-          );
-          if (!decoded.length) throw Error();
-        } catch {
-          fail(
-            'ASSET',
-            'Встроенное изображение не декодируется',
-            'Вставьте корректное растровое изображение в data URI.',
-          );
-        }
-        return;
-      }
+      if (v.type === 'image') return;
       if (v.type === 'icon' || v.type === 'connection') return;
       if (v.type === 'heading') {
         text(v.text, n.w);
@@ -198,7 +180,7 @@ export function inspectScene(raw: unknown, c: Settings) {
         for (const previous of n.children.slice(0, i)) {
           const start = Math.max(child.t, previous.t),
             finish = Math.min(child.end ?? end, previous.end ?? end);
-          if (finish - start > 0.3 && overlap({ ...child, group: 0 }, { ...previous, group: 0 }) > c.overlap)
+          if (finish - start > 0.3 && overlap(child, previous) > c.overlap)
             issues.push(
               issue(
                 'OVERLAP',
@@ -259,15 +241,15 @@ export function inspectScene(raw: unknown, c: Settings) {
       if (!top.has(id))
         issues.push(issue('REFERENCE', 'Нет цели события', 'Проверьте targets.', e.t, e.t + e.dur, 'FAIL', id));
   try {
-    parseLayer(raw);
+    preflight(raw, c.fps);
   } catch (e) {
-    const id = String(e).split(': ').at(-1);
+    const id = e instanceof RasterError ? e.id : String(e).split(': ').at(-1);
     const target = l.items.find((n) => n.id === id);
     issues.push(
       issue(
-        'SCENE_INVALID',
+        e instanceof RasterError ? 'ASSET' : 'SCENE_INVALID',
         String(e),
-        'Проверьте межэлементные ограничения parseLayer.',
+        e instanceof RasterError ? 'Проверьте формат, размер и содержимое растра.' : 'Проверьте межэлементные ограничения parseLayer.',
         target?.t ?? 0,
         target?.end ?? l.duration,
         'FAIL',

@@ -3,11 +3,11 @@ import { resolve, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { bundle } from '@remotion/bundler';
 import { selectComposition, renderMedia, renderStill } from '@remotion/renderer';
-import { parseLayer } from './model.js';
+import { preflight } from './preflight.js';
 
 const [file, out, ...frames] = process.argv.slice(2);
 if (!file || !out) throw Error('Usage: tsx r2/mg/render.ts layer.json out.mp4 [frame ...]');
-const layer = parseLayer(JSON.parse(readFileSync(file, 'utf8')));
+const layer = preflight(JSON.parse(readFileSync(file, 'utf8')));
 const start = performance.now();
 mkdirSync(dirname(out), { recursive: true });
 const dir = mkdtempSync(join(tmpdir(), 'motion-ui-'));
