@@ -1,3 +1,4 @@
+import { before, contactTimes } from './timing.js';
 import { z } from 'zod';
 import { hex } from './graphics.js';
 import type { Layer, Item } from './model.js';
@@ -30,16 +31,23 @@ export const MotionSchema = z.strictObject({
 type Cut = z.infer<typeof cut>;
 type Timing = Pick<Cut, 't' | 'dur' | 'ease'>;
 export function fraction(t: number, e: Timing) {
-  const k = Math.max(0, Math.min(1, (t - e.t) / e.dur));
+  if (t <= e.t) return 0;
+  if (!before(t, e.t + e.dur)) return 1;
+  const k = (t - e.t) / e.dur;
   return e.ease === 'linear' ? k : e.ease === 'out' ? 1 - (1 - k) ** 3 : k * k * (3 - 2 * k);
 }
 const entrance = (type: string) => ['pop', 'scale', 'stagger', 'reveal'].includes(type);
-export function contactTimes(e: NonNullable<Layer['cursor']>['events'][number], fps: number) {
-  const at = e.t + e.dur;
-  const frame = Math.ceil(at * fps) / fps;
-  return at === frame ? [at] : [at, frame];
+function eventStart(e: z.infer<typeof event>, index: number) {
+  return e.t + (e.type === 'stagger' ? index * e.gap : 0);
 }
-export function validateMotion(l: Layer, fps = 30) {
+export function entranceTimes(l: Layer) {
+  const starts = new Map<string, number>();
+  for (const e of l.motion?.events ?? []) {
+    if (entrance(e.type)) e.targets.forEach((id, i) => starts.set(id, eventStart(e, i)));
+  }
+  return starts;
+}
+export function validateMotion(l: Layer, fps = 30, phase = 0) {
   const m = l.motion;
   if (!m) return;
   const all = new Map(l.items.map((n) => [n.id, n]));
@@ -47,7 +55,7 @@ export function validateMotion(l: Layer, fps = 30) {
   let last = 0;
   for (const [i, s] of m.scenes.entries()) {
     const c = s.transition;
-    if ((i === 0 && c) || (i > 0 && !c) || (c && (c.t < last || c.t + c.dur > l.duration)))
+    if ((i === 0 && c) || (i > 0 && !c) || (c && (before(c.t, last) || before(l.duration, c.t + c.dur))))
       throw Error('Invalid scene transition order');
     last = c ? c.t + c.dur : 0;
     const next = m.scenes[i + 1]?.transition;
@@ -61,9 +69,9 @@ export function validateMotion(l: Layer, fps = 30) {
     if (new Set(e.targets).size !== e.targets.length) throw Error('Duplicate event target');
     for (const [i, id] of e.targets.entries()) {
       const n = all.get(id);
-      const start = e.t + (e.type === 'stagger' ? i * e.gap : 0);
+      const start = eventStart(e, i);
       const [a, b] = groups.get(id) ?? [0, l.duration];
-      if (!n || start < Math.max(n.t, a) || start + e.dur > Math.min(b, n.end ?? l.duration) + 1e-9)
+      if (!n || before(start, Math.max(n.t, a)) || start + e.dur > Math.min(b, n.end ?? l.duration) + 1e-9)
         throw Error('Invalid event target or timing: ' + id);
       if (entrance(e.type)) {
         if (entered.has(id)) throw Error('Multiple preset entrances: ' + id);
@@ -78,7 +86,20 @@ export function validateMotion(l: Layer, fps = 30) {
       (n) => n.id === e.target || (n.kind === 'browser' && n.children.some((child) => child.id === e.target)),
     );
     if (!n) throw Error('Unknown cursor target');
-    for (const at of contactTimes(e, fps)) {
+    const times = contactTimes(e, fps, phase);
+    if (e.action === 'drag') {
+      const source = l.items.find(
+        (item) =>
+          item.id === e.from || (item.kind === 'browser' && item.children.some((child) => child.id === e.from)),
+      );
+      if (!source) throw Error('Invalid drag');
+      const drop = times.at(-1)!;
+      for (const t of [e.t, drop]) {
+        if (Object.keys(sceneStyle(l, source.id, t)).length || !accents(l, source, t).opacity)
+          throw Error('Invisible drag source: ' + e.from);
+      }
+    }
+    for (const at of times) {
       const fx = accents(l, n, at);
       if (
         Object.keys(sceneStyle(l, n.id, at)).length ||
@@ -142,8 +163,8 @@ export function sceneStyle(l: Layer, id: string, t: number): CSSProperties {
   if (!scenes || i < 0) return {};
   const start = scenes[i]!.transition,
     end = scenes[i + 1]?.transition;
-  if (start && t < start.t + start.dur) return transitionStyle(start, t, true);
-  if (end && t >= end.t) return transitionStyle(end, t, false);
+  if (start && before(t, start.t + start.dur)) return transitionStyle(start, t, true);
+  if (end && !before(t, end.t)) return transitionStyle(end, t, false);
   return {};
 }
 export function accents(l: Layer, n: Item, t: number) {
@@ -156,7 +177,7 @@ export function accents(l: Layer, n: Item, t: number) {
   for (const e of l.motion?.events ?? []) {
     const i = e.targets.indexOf(n.id);
     if (i < 0 && e.type !== 'focus') continue;
-    const k = fraction(t, { ...e, t: e.t + (e.type === 'stagger' ? i * e.gap : 0) });
+    const k = fraction(t, { ...e, t: eventStart(e, i) });
     if (entrance(e.type)) opacity *= k;
     const pulse = k === 1 ? 0 : Math.sin(Math.PI * k) ** 2;
     switch (e.type) {
@@ -173,7 +194,7 @@ export function accents(l: Layer, n: Item, t: number) {
         scale *= 1 + (k - 1) ** 2 * (2.5 * k - 0.55);
         break;
       case 'reveal':
-        clipPath = wipe(e.direction, k, true);
+        if (k < 1) clipPath = wipe(e.direction, k, true);
         break;
       case 'focus':
         if (i < 0) opacity *= 1 - pulse * e.strength;
@@ -188,11 +209,7 @@ export function accents(l: Layer, n: Item, t: number) {
           .toString(16)
           .padStart(2, '0');
         shadows.push(
-          'inset 0 0 0 ' +
-            (e.type === 'flash' ? Math.max(n.w, n.h) : 7) +
-            'px ' +
-            (e.color ?? l.accent) +
-            alpha,
+          'inset 0 0 0 ' + (e.type === 'flash' ? Math.max(n.w, n.h) : 7) + 'px ' + (e.color ?? l.accent) + alpha,
         );
         break;
       }

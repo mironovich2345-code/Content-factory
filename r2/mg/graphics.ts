@@ -88,7 +88,7 @@ export const visual = z.discriminatedUnion('type', [
       .string()
       .max(1000000)
       .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
-    alt: label,
+    alt: label.regex(/\S/),
     fit: z.enum(['cover', 'contain']).default('cover'),
     zoom: z.number().min(1).max(2).default(1),
   }),

@@ -1876,7 +1876,8 @@
                       "alt": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 180
+                        "maxLength": 180,
+                        "pattern": "\\S"
                       },
                       "fit": {
                         "default": "cover",

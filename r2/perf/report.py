@@ -43,7 +43,73 @@ def distribution(values):
                 p95=sorted(values)[math.ceil(.95*n)-1] if n>=30 else None)
 
 
+def validate_rows(rows):
+    seen=set()
+    groups=defaultdict(list)
+    # Aggregate-only samples lack process keys. A pair is identifiable by width.
+    if not any('id' in r or 'iteration' in r for r in rows):
+        for r in rows:
+            if 'batch' not in r:
+                continue
+            key=(r['run'],r['batch'])
+            groups[key].append(r)
+        for key,jobs in groups.items():
+            tag=jobs[0]['tag']
+            if tag=='pair':
+                if sorted(j['width'] for j in jobs)!=[720,1080]:
+                    raise ValueError(f'Invalid pair: {key}')
+            elif len(jobs)!=1 or tag in ('target','reuse'):
+                raise ValueError(f'Missing process identities: {key}')
+            if len({(j['batch_wall_s'],j['batch_with_qc_s']) for j in jobs})!=1:
+                raise ValueError(f'Conflicting batch time: {key}')
+        return
+    for r in rows:
+        if not {'run','id','iteration','batch','parallel','passes'} <= r.keys():
+            raise ValueError('Incomplete job identity')
+        key=(r['run'],r['id'],r['iteration'])
+        if key in seen:
+            raise ValueError(f'Duplicate result: {key}')
+        seen.add(key)
+        groups[(r['run'],r['batch'])].append(r)
+    for key,jobs in groups.items():
+        first=jobs[0]
+        for field in ('tag','level','seconds','parallel','batch_wall_s','batch_with_qc_s','oom_kills'):
+            if any(j[field]!=first[field] for j in jobs):
+                raise ValueError(f'Inconsistent {field}: {key}')
+        seconds=first['batch_with_qc_s']
+        if not math.isfinite(seconds) or not 0 < first['batch_wall_s'] <= seconds:
+            raise ValueError(f'Invalid batch time: {key}')
+        lanes=defaultdict(list)
+        for j in jobs:
+            lanes[j['id']].append(j)
+        if len(lanes)!=first['parallel']:
+            raise ValueError(f'Incomplete parallel batch: {key}')
+        for lane,passes in lanes.items():
+            if any(p['passes']!=len(passes) or not 1<=p['iteration']<=len(passes) for p in passes):
+                raise ValueError(f'Incomplete passes: {key} {lane}')
+
+
+def validate_plan(rows, plan):
+    expected={}
+    for i,(tag,specs) in enumerate(plan):
+        batch=f'{i:03}'
+        for lane,spec in enumerate(specs):
+            for iteration in range(1,spec['passes']+1):
+                expected[(f'{batch}-{tag}-{lane}',iteration)]=(batch,tag,len(specs),spec)
+    for row in rows:
+        key=(row['id'],row['iteration'])
+        if key not in expected:
+            raise ValueError(f'Duplicate or unexpected job: {key}')
+        batch,tag,count,spec=expected.pop(key)
+        if ((row['batch'],row['tag'],row['parallel'])!=(batch,tag,count)
+            or any(row[k]!=spec[k] for k in ('passes','level','seconds','width','mode','workers'))):
+            raise ValueError(f'Job disagrees with plan: {key}')
+    if expected:
+        raise ValueError(f'Missing job: {next(iter(expected))}')
+
+
 def stats(rows):
+    validate_rows(rows)
     groups=defaultdict(list)
     for r in rows:
         if r['error'] or r['passes']!=1:continue
@@ -55,6 +121,7 @@ def stats(rows):
 
 
 def by_batch(rows):
+    validate_rows(rows)
     groups=defaultdict(list)
     for r in rows:groups[(r['run'],r['batch'])].append(r)
     result=[]
@@ -127,11 +194,20 @@ def main():
     out=args.out
     out.mkdir(exist_ok=True,parents=True)
     rows,checks,env,traces=[],[],{},{}
+    if len({p.resolve() for p in args.inputs})!=len(args.inputs):
+        raise ValueError('Repeated input directory')
+    inputs_seen=set()
     for j,folder in enumerate(args.inputs):
         name=f'run{j+1}'
         env[name]=read(folder/'environment.json')
-        for line in (folder/'runs.jsonl').read_text().splitlines():
-            r=dict(run=name,**json.loads(line))
+        series=[dict(run=name,**json.loads(line)) for line in (folder/'runs.jsonl').read_text().splitlines()]
+        validate_plan(series,read(folder/'plan.json'))
+        validate_rows(series)
+        identity=tuple(sorted((r['id'],r['iteration'],r['epoch'],r['sha256']) for r in series))
+        if identity in inputs_seen:
+            raise ValueError('Duplicate measurement series')
+        inputs_seen.add(identity)
+        for r in series:
             key=(name,r['id'])
             sub=folder/r['id']
             if key not in traces:traces[key]=read(sub/'trace.json')

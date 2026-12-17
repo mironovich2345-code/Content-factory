@@ -4,21 +4,30 @@
 
 ## Адаптер без изменений R1
 
-При загрузке данных разобрать JSON через parseLayer из r2/mg/model.ts. Для прозрачного слоя требуется transparent: true. Компонент MotionLayer принимает проверенный layer и time в секундах. Внешний контейнер позиционирует и ограничивает слой. Не включать слой в преобразования камеры и не полагаться на состояние предыдущего кадра.
+В Node перед сборкой вычислите границы по абсолютному интервалу [start, start + duration). Для обеих границ берите первый кадр с временем не раньше границы. Пустой интервал отклоняется. Выполните проверку слоя с учётом смещения первого кадра. В Remotion передайте уже проверенные данные.
+
+~~~ts
+import { sequenceWindow } from '../r2/mg/timing.js';
+import { preflight } from '../r2/mg/preflight.js';
+
+const windowFrames = sequenceWindow(start, raw.duration, fps);
+const layer = preflight(raw, fps, windowFrames.phase);
+if (!layer.transparent) throw Error('Expected transparent overlay');
+~~~
 
 ~~~tsx
-<Sequence from={Math.round(start * fps)} durationInFrames={Math.ceil(layer.duration * fps)}>
-  <Overlay layer={layer} />
+<Sequence from={windowFrames.from} durationInFrames={windowFrames.durationInFrames}>
+  <Overlay layer={layer} phase={windowFrames.phase} />
 </Sequence>
 
-function Overlay({layer}: {layer: Layer}) {
+function Overlay({layer, phase}: {layer: Layer; phase: number}) {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  return <MotionLayer layer={layer} time={frame / fps} />;
+  return <MotionLayer layer={layer} time={phase + frame / fps} />;
 }
 ~~~
 
-Используется локальный кадр Sequence. При работе по абсолютному времени вместо Sequence передать time = sceneTime - g.t и рисовать только на интервале [g.t, g.t + g.dur). Импортировать компонент из Layer.tsx. Файл index.tsx регистрирует самостоятельную композицию и не нужен хосту.
+При старте в 0,01 с и длительности 1 с на 30 FPS используются кадры 1…30. Первый локальный момент равен 1/30 − 0,01 с. При работе по абсолютному времени передавайте sceneTime − start. Внешний контейнер позиционирует слой вне камеры. Импортируйте MotionLayer из Layer.tsx без регистрации композиции index.tsx.
 
 ## Предлагаемое расширение после согласования
 

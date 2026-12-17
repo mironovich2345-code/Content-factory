@@ -1,5 +1,6 @@
+import { before, contactTimes, timingErrors, epsilon } from './timing.js';
 import { raster, RasterError } from './raster.js';
-import { MotionSchema, validateMotion, contactTimes, fraction } from './presets.js';
+import { MotionSchema, validateMotion, fraction } from './presets.js';
 export { fraction } from './presets.js';
 import { z } from 'zod';
 import { visual, themeName, safe, effect, hex as color, themes } from './graphics.js';
@@ -14,9 +15,7 @@ const transition = { t: time, dur: time.positive(), ease };
 const style = {
   color: color.optional(),
   fill: color.optional(),
-  font: z
-    .enum(['Liberation Serif', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'DejaVu Sans Mono'])
-    .optional(),
+  font: z.enum(['Liberation Serif', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'DejaVu Sans Mono']).optional(),
   size: size.optional(),
   radius: size.optional(),
 };
@@ -121,8 +120,9 @@ export type Layer = z.infer<typeof LayerSchema>;
 export type Item = Layer['items'][number];
 export type Leaf = z.infer<typeof leaf>;
 export const chromeHeight = 168;
-export function parseLayer(raw: unknown, fps = 30) {
-  if (!Number.isFinite(fps) || fps <= 0) throw Error('Invalid fps');
+export function parseLayer(raw: unknown, fps = 30, phase = 0) {
+  if (!Number.isFinite(fps) || fps <= 0 || !Number.isFinite(phase) || phase < 0 || phase >= 1 / fps)
+    throw Error('Invalid fps');
   let remainingBytes = 8_000_000;
   const source = LayerSchema.parse(raw);
   const l = source.theme
@@ -137,8 +137,10 @@ export function parseLayer(raw: unknown, fps = 30) {
     : source;
   if (l.transparent) delete l.background;
   const ids = new Map<string, Item>();
-  function add(n: Item) {
-    if (ids.has(n.id) || n.t >= l.duration || (n.end ?? l.duration) <= n.t)
+  const parents = new Map<string, Item>();
+  function add(n: Item, parent?: Item) {
+    if (parent) parents.set(n.id, parent);
+    if (ids.has(n.id) || timingErrors(n, l.duration, parent).length)
       throw Error('Invalid id or interval: ' + n.id);
     ids.set(n.id, n);
   }
@@ -169,39 +171,52 @@ export function parseLayer(raw: unknown, fps = 30) {
         throw Error('Invalid browser');
       let last = 0;
       for (const e of n.scroll) {
-        if (e.t < last) throw Error('Overlapping scroll');
+        if (before(e.t, last)) throw Error('Overlapping scroll');
         last = e.t + e.dur;
       }
-      for (const c of n.children) add(c);
+      for (const c of n.children) add(c, n);
     }
     if (n.kind === 'terminal' && n.lines.some((line, i) => i > 0 && line.t < n.lines[i - 1]!.t))
       throw Error('Unordered terminal');
   }
   let last = 0;
-  let previous = '';
+  let previous: NonNullable<Layer['cursor']>['events'][number] | undefined;
   for (const e of l.cursor?.events ?? []) {
     const target = ids.get(e.target);
     if (
       !target ||
-      e.t < last ||
+      before(e.t, last) ||
       e.t + e.dur >= Math.min(l.duration, l.cursor?.end ?? Infinity) ||
-      e.t + e.dur < target.t ||
+      before(e.t + e.dur, target.t) ||
       e.t + e.dur >= (target.end ?? Infinity)
     )
       throw Error('Invalid cursor target or timing: ' + e.target);
-    if (
-      e.action === 'drag' &&
-      (!e.from || previous !== e.from || ids.get(e.from)?.kind === 'browser' || e.from === e.target)
-    )
-      throw Error('Invalid drag');
-    // Resolve the contact against the same geometry the player uses.
     const at = e.t + e.dur;
-    const parent = l.items.find((n) => n.kind === 'browser' && n.children.some((c) => c.id === e.target));
-    for (const time of contactTimes(e, fps)) {
+    const parent = parents.get(e.target);
+    const times = contactTimes(e, fps, phase);
+    if (e.action === 'drag') {
+      const source = e.from && ids.get(e.from);
+      const drop = times.at(-1)!;
+      if (
+        !source ||
+        source.kind === 'browser' ||
+        source.id === target.id ||
+        previous?.target !== source.id ||
+        previous.u !== 0.5 ||
+        previous.v !== 0.5 ||
+        parents.get(source.id) !== parent ||
+        !pose(source, e.t).opacity ||
+        !pose(source, drop).opacity ||
+        (parent && (!pose(parent, e.t).opacity || !pose(parent, drop).opacity))
+      )
+        throw Error('Invalid drag');
+    }
+    // Check both the continuous endpoint and its first sampled frame.
+    for (const time of times) {
       const { p, rects, click } = layout(l, time);
       if (
         time >= Math.min(l.duration, l.cursor?.end ?? Infinity) ||
-        (e.action === 'click' && (click !== time - at || click >= 0.36))
+        (e.action === 'click' && (Math.abs(click - (time - at)) > epsilon || click >= 0.36))
       )
         throw Error('No visible contact frame: ' + e.target);
       if (pose(target, time).scale !== 1 || (parent && pose(parent, time).scale !== 1))
@@ -220,10 +235,10 @@ export function parseLayer(raw: unknown, fps = 30) {
       if (!pose(target, time).opacity || p.x < 0 || p.x > 1080 || p.y < 0 || p.y > 1920)
         throw Error('Invisible target: ' + e.target);
     }
-    previous = e.target;
+    previous = e;
     last = at;
   }
-  validateMotion(l, fps);
+  validateMotion(l, fps, phase);
   return l;
 }
 export function typed(text: string, t: number, e?: z.infer<typeof progress>) {
@@ -271,8 +286,8 @@ export function layout(l: Layer, t: number) {
     drag = '';
   for (const e of l.cursor?.events ?? []) {
     // Keep the contact on a shared boundary before the next movement.
-    if (t < e.t || (t === e.t && click === 0)) break;
-    const k = t >= e.t + e.dur ? 1 : fraction(t, e),
+    if (before(t, e.t) || (Math.abs(t - e.t) <= epsilon && click === 0)) break;
+    const k = fraction(t, e),
       dest = point(e.target, e.u, e.v);
     hover = '';
     click = -1;
@@ -290,7 +305,7 @@ export function layout(l: Layer, t: number) {
     } else p = { x: p.x + (dest.x - p.x) * k, y: p.y + (dest.y - p.y) * k };
     if (k === 1) {
       hover = e.target;
-      if (e.action === 'click') click = Math.max(0, t - (e.t + e.dur));
+      if (e.action === 'click') click = before(e.t + e.dur, t) ? t - (e.t + e.dur) : 0;
     }
   }
   return { p, hover, click, drag, offsets, rects };

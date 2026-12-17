@@ -42,8 +42,8 @@ function decodeImages(layer: Layer) {
   }
 }
 
-export function preflight(raw: unknown, fps = 30) {
-  const layer = parseLayer(raw, fps);
+export function preflight(raw: unknown, fps = 30, phase = 0) {
+  const layer = parseLayer(raw, fps, phase);
   decodeImages(layer);
   return layer;
 }

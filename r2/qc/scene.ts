@@ -1,5 +1,6 @@
-import { LayerSchema, pose, layout, type Layer, type Item } from '../mg/model.js';
-import { accents, sceneStyle } from '../mg/presets.js';
+import { timingErrors, epsilon, before } from '../mg/timing.js';
+import { LayerSchema, pose, layout, scrollAt, chromeHeight, type Layer, type Item } from '../mg/model.js';
+import { accents, sceneStyle, entranceTimes } from '../mg/presets.js';
 import { issue, type Finding, type Settings } from './config.js';
 import { preflight } from '../mg/preflight.js';
 import { RasterError } from '../mg/raster.js';
@@ -19,14 +20,20 @@ function geometry(layer: Layer, c: Settings, issues: Finding[]) {
   const groups = new Map<string, number>();
   layer.motion?.scenes.forEach((s, i) => s.items.forEach((id) => groups.set(id, i)));
   const safe = layer.safe ?? { x: 0, top: 0, bottom: 0 };
-  const hits = new Map<string, { id: string; other?: string; first: number; last: number }>();
+  type Hit = { id: string; other?: string; first: number; last: number };
+  const hits = new Map<string, Hit>();
+  const visible = new Set<string>();
+  const sampled = new Set<string>();
   function record(id: string, t: number, other?: string) {
     const key = id + ':' + (other ?? '');
     const h = hits.get(key);
-    if (h) h.last = t;
-    else hits.set(key, { id, other, first: t, last: t });
+    if (h && t - h.last <= 1 / hz + epsilon) h.last = t;
+    else {
+      if (h) finish(h);
+      hits.set(key, { id, other, first: t, last: t });
+    }
   }
-  // Sample the continuous layout, before intentional cuts, clipping and viewport scroll.
+  // Sample top-level geometry before clipping and children in the scrolling viewport.
   const hasDrag = layer.cursor?.events.some((e) => e.action === 'drag');
   const hz = Math.min(c.fps, 10, 6000 / layer.duration);
   for (let i = 0; i < layer.duration * hz; i++) {
@@ -41,6 +48,18 @@ function geometry(layer: Layer, c: Settings, issues: Finding[]) {
       if (fx.opacity < 0.5) continue;
       const w = n.w * p.scale * fx.scale,
         h = n.h * p.scale * fx.scale;
+      if (n.kind === 'browser') {
+        const scroll = scrollAt(n, t);
+        for (const child of n.children) {
+          if (visible.has(child.id)) continue;
+          const cp = pose(child, t);
+          if (!cp.opacity) continue;
+          sampled.add(child.id);
+          const y =
+            child.y + cp.dy - scroll + (movement?.offsets.get(child.id)?.y ?? 0) + (child.h * (1 - cp.scale)) / 2;
+          if (y < n.h - chromeHeight && y + child.h * cp.scale > 0) visible.add(child.id);
+        }
+      }
       if (movement?.offsets.size && n.kind === 'browser') {
         for (const child of n.children) {
           if (!movement.offsets.has(child.id) || pose(child, t).opacity < 0.5) continue;
@@ -64,8 +83,26 @@ function geometry(layer: Layer, c: Settings, issues: Finding[]) {
       boxes.push(b);
     }
   }
-  for (const h of hits.values()) {
-    if (h.last - h.first < 0.2) continue;
+  for (const n of layer.items) {
+    if (n.kind !== 'browser') continue;
+    for (const child of n.children) {
+      if (sampled.has(child.id) && !visible.has(child.id))
+        issues.push(
+          issue(
+            'BROWSER_CLIP',
+            'Элемент не виден по вертикали ни в одной пробе окна',
+            'Проверьте координаты и прокрутку.',
+            Math.max(child.t, n.t),
+            Math.min(child.end ?? layer.duration, n.end ?? layer.duration),
+            'WARNING',
+            child.id,
+          ),
+        );
+    }
+  }
+  for (const h of hits.values()) finish(h);
+  function finish(h: Hit) {
+    if (before(h.last - h.first, 0.2)) return;
     issues.push(
       issue(
         h.other ? 'OVERLAP' : 'SAFE_MOTION',
@@ -119,8 +156,8 @@ export function inspectScene(raw: unknown, c: Settings) {
       issues.push(issue(code, text, fix, n.t, end, 'WARNING', n.id));
     if (seen.has(n.id)) fail('DUPLICATE_ID', 'Идентификатор повторяется', 'Задайте уникальный id.');
     seen.add(n.id);
-    if (n.t >= end || end > l.duration || (parent && (end <= parent.t || n.t >= (parent.end ?? l.duration))))
-      fail('TIMING', 'Элемент вне интервала показа', 'Сверьте t и end с родителем и длительностью.');
+    for (const error of timingErrors(n, l.duration, parent))
+      fail('TIMING', error, 'Сверьте время элемента и событий с родителем и длительностью.');
     if (
       !parent &&
       l.safe &&
@@ -128,10 +165,6 @@ export function inspectScene(raw: unknown, c: Settings) {
     )
       fail('SAFE_ZONE', 'Рамка вне safe', 'Сдвиньте элемент или уменьшите его размер.');
     const size = n.size ?? l.size;
-    const checkTime = (at: number, dur: number) => {
-      if (at < n.t || at + dur > end + 1e-7)
-        fail('TIMING', 'Событие выходит за интервал элемента', 'Скорректируйте начало и длительность события.');
-    };
     function text(value: string, w: number, font = size) {
       if (!value) return;
       const longest = Math.max(...value.split('\n').map((s) => Array.from(s).length));
@@ -158,9 +191,7 @@ export function inspectScene(raw: unknown, c: Settings) {
         warn('TEXT_OVERFLOW', 'Мало места для шагов', 'Увеличьте высоту блока.');
     } else if (n.kind === 'browser') {
       mark(n.t, 'Браузер ' + n.id);
-      n.scroll.forEach((s) => checkTime(s.t, s.dur));
       for (const v of n.navigation) {
-        checkTime(v.t, 0);
         mark(v.t, 'Вкладка ' + n.id);
       }
       for (const [i, child] of n.children.entries()) {
@@ -172,15 +203,15 @@ export function inspectScene(raw: unknown, c: Settings) {
               'Рамка обрезана по ширине окна',
               'Проверьте координаты дочернего элемента.',
               Math.max(child.t, n.t),
-              child.end ?? end,
+              Math.min(child.end ?? end, end),
               'WARNING',
               child.id,
             ),
           );
         for (const previous of n.children.slice(0, i)) {
-          const start = Math.max(child.t, previous.t),
-            finish = Math.min(child.end ?? end, previous.end ?? end);
-          if (finish - start > 0.3 && overlap(child, previous) > c.overlap)
+          const start = Math.max(n.t, child.t, previous.t),
+            finish = Math.min(end, child.end ?? end, previous.end ?? end);
+          if (before(0.3, finish - start) && overlap(child, previous) > c.overlap)
             issues.push(
               issue(
                 'OVERLAP',
@@ -197,15 +228,11 @@ export function inspectScene(raw: unknown, c: Settings) {
     } else if (n.kind === 'terminal') {
       mark(n.t, 'Терминал ' + n.id);
       for (const [i, row] of n.lines.entries()) {
-        checkTime(row.t, row.typing);
-        if (row.progress) checkTime(row.progress.t, row.progress.dur);
         text(row.text, n.w - 84);
         if (154 + i * n.gap + size > n.h)
           warn('TEXT_OVERFLOW', 'Строка выходит за терминал', 'Увеличьте высоту терминала.');
       }
     } else {
-      if (n.progress) checkTime(n.progress.t, n.progress.dur);
-      if (n.typing) checkTime(n.typing.t, n.typing.dur);
       if (n.kind === 'wave' || n.kind === 'progress') return;
       text(n.text, n.w - (n.kind === 'card' ? 200 : 0));
       text(n.detail, n.w, size * 0.73);
@@ -236,10 +263,28 @@ export function inspectScene(raw: unknown, c: Settings) {
           issue('REFERENCE', 'Нет участника сцены', 'Проверьте items.', cut?.t ?? 0, l.duration, 'FAIL', id),
         );
   }
-  for (const e of l.motion?.events ?? [])
-    for (const id of e.targets)
+  const entrances = entranceTimes(l);
+  for (const e of l.motion?.events ?? []) {
+    for (const id of e.targets) {
       if (!top.has(id))
         issues.push(issue('REFERENCE', 'Нет цели события', 'Проверьте targets.', e.t, e.t + e.dur, 'FAIL', id));
+      else if (
+        ['flash', 'highlight', 'enlarge', 'focus'].includes(e.type) &&
+        !before(entrances.get(id) ?? 0, e.t + e.dur)
+      )
+        issues.push(
+          issue(
+            'HIDDEN_ACCENT',
+            'Акцент заканчивается до появления цели',
+            'Сдвиньте акцент с учётом задержки stagger.',
+            e.t,
+            e.t + e.dur,
+            'WARNING',
+            id,
+          ),
+        );
+    }
+  }
   try {
     preflight(raw, c.fps);
   } catch (e) {
@@ -249,7 +294,9 @@ export function inspectScene(raw: unknown, c: Settings) {
       issue(
         e instanceof RasterError ? 'ASSET' : 'SCENE_INVALID',
         String(e),
-        e instanceof RasterError ? 'Проверьте формат, размер и содержимое растра.' : 'Проверьте межэлементные ограничения parseLayer.',
+        e instanceof RasterError
+          ? 'Проверьте формат, размер и содержимое растра.'
+          : 'Проверьте межэлементные ограничения parseLayer.',
         target?.t ?? 0,
         target?.end ?? l.duration,
         'FAIL',
