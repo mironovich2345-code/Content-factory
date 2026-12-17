@@ -1,3 +1,5 @@
+import { MotionSchema, validateMotion, fraction } from './presets.js';
+export { fraction } from './presets.js';
 import { z } from 'zod';
 import { visual, themeName, safe, effect, hex as color, themes } from './graphics.js';
 
@@ -95,6 +97,7 @@ const graphic = z.strictObject({
 export const LayerSchema = z.strictObject({
   duration: time.positive(),
   theme: themeName.optional(),
+  motion: MotionSchema.optional(),
   safe: safe.optional(),
   transparent: z.boolean().default(false),
   background: color.optional(),
@@ -196,11 +199,8 @@ export function parseLayer(raw: unknown) {
     previous = e.target;
     last = at;
   }
+  validateMotion(l);
   return l;
-}
-export function fraction(t: number, e: z.infer<typeof progress>) {
-  const k = Math.max(0, Math.min(1, (t - e.t) / e.dur));
-  return e.ease === 'linear' ? k : e.ease === 'out' ? 1 - (1 - k) ** 3 : k * k * (3 - 2 * k);
 }
 export function typed(text: string, t: number, e?: z.infer<typeof progress>) {
   const chars = Array.from(text);

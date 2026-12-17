@@ -1,3 +1,4 @@
+import { sceneStyle, accents } from './presets.js';
 import { Graphic } from './Graphic.js';
 import React from 'react';
 import {
@@ -207,6 +208,9 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
   function draw(n: Item) {
     const { dy, opacity, scale } = pose(n, t);
     if (!opacity) return null;
+    const fx = l.motion && l.items.includes(n) ? accents(l, n, t) : undefined;
+    if (fx?.opacity === 0) return null;
+    const zoom = scale * (fx?.scale ?? 1);
     const hover = a.hover === n.id && n.kind !== 'wave' && n.kind !== 'label',
       d = a.offsets.get(n.id);
     const press = hover && a.click >= 0 && a.click < 0.22 ? Math.sin((a.click / 0.22) * Math.PI) : 0;
@@ -217,11 +221,12 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
         data-id={n.id}
         style={{
           position: 'absolute',
-          left: n.x + (d?.x ?? 0),
-          top: n.y + dy + (d?.y ?? 0),
+          left: n.x + (d?.x ?? 0) + (fx?.dx ?? 0),
+          top: n.y + dy + (d?.y ?? 0) + (fx?.dy ?? 0),
           width: n.w,
           height: n.h,
-          opacity,
+          opacity: opacity * (fx?.opacity ?? 1),
+          clipPath: fx?.clipPath,
           overflow: 'hidden',
           color: n.color ?? l.ink,
           background: n.fill ?? (n.kind === 'browser' ? '#fafafa' : n.kind === 'terminal' ? '#141321' : undefined),
@@ -234,7 +239,9 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
               ? 0
               : (n.radius ?? l.radius),
           boxShadow: panel
-            ? '0 35px 85px #05051b66'
+            ? l.motion
+              ? '0 14px 22px #05051b26'
+              : '0 35px 85px #05051b66'
             : hover
               ? '0 0 0 6px ' + l.accent
               : n.kind === 'input'
@@ -244,10 +251,31 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
           transformOrigin: press
             ? a.p.x - a.rects.get(n.id)!.x + 'px ' + (a.p.y - a.rects.get(n.id)!.y) + 'px'
             : undefined,
-          transform: press || scale !== 1 ? 'scale(' + scale * (1 - 0.045 * press) + ')' : undefined,
+          transform: press || zoom !== 1 ? 'scale(' + zoom * (1 - 0.045 * press) + ')' : undefined,
         }}
       >
         {content(n)}
+        {fx?.shadows.length ? (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              borderRadius: 'inherit',
+              boxShadow: fx.shadows.join(','),
+              pointerEvents: 'none',
+            }}
+          />
+        ) : null}
+      </div>
+    );
+  }
+  function compose(n: Item) {
+    if (!l.motion) return draw(n);
+    const style = sceneStyle(l, n.id, t);
+    if (style.opacity === 0) return null;
+    return (
+      <div key={n.id} style={{ position: 'absolute', inset: 0, isolation: 'isolate', ...style }}>
+        {draw(n)}
       </div>
     );
   }
@@ -263,56 +291,67 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
           }}
         />
       )}
-      {[...l.items].sort((a, b) => a.z - b.z).map(draw)}
-      {l.cursor && (
-        <div
-          style={{
-            opacity:
-              l.cursor.end === undefined
-                ? 1
-                : 1 - fraction(t, { t: l.cursor.end - 0.25, dur: 0.25, ease: 'smooth' }),
-            position: 'absolute',
-            left: a.p.x,
-            top: a.p.y,
-            zIndex: 10,
-          }}
-        >
-          {pulse >= 0 && pulse < 1 && (
-            <div
-              style={{
-                position: 'absolute',
-                width: 140,
-                height: 140,
-                left: -70,
-                top: -70,
-                opacity: 1 - pulse,
-                border: '7px solid ' + l.accent,
-                borderRadius: '50%',
-                transform: 'scale(' + pulse + ')',
-              }}
-            />
-          )}
-          <svg
-            width={l.cursor.size}
-            height={l.cursor.size * 1.2}
-            viewBox="0 0 60 72"
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          clipPath:
+            l.motion && l.safe
+              ? 'inset(' + l.safe.top + 'px ' + l.safe.x + 'px ' + l.safe.bottom + 'px)'
+              : undefined,
+        }}
+      >
+        {[...l.items].sort((a, b) => a.z - b.z).map(compose)}
+        {l.cursor && (
+          <div
             style={{
+              opacity:
+                l.cursor.end === undefined
+                  ? 1
+                  : 1 - fraction(t, { t: l.cursor.end - 0.25, dur: 0.25, ease: 'smooth' }),
               position: 'absolute',
-              left: -l.cursor.size / 15,
-              top: -l.cursor.size / 15,
-              filter: 'drop-shadow(0 5px 6px #0006)',
+              left: a.p.x,
+              top: a.p.y,
+              zIndex: 10,
             }}
           >
-            <path
-              d="M4 4 L54 37 L33 40 L45 62 L33 68 L21 46 L6 60 Z"
-              fill={l.ink}
-              stroke="white"
-              strokeWidth="5"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
-      )}
+            {pulse >= 0 && pulse < 1 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  width: 140,
+                  height: 140,
+                  left: -70,
+                  top: -70,
+                  opacity: 1 - pulse,
+                  border: '7px solid ' + l.accent,
+                  borderRadius: '50%',
+                  transform: 'scale(' + pulse + ')',
+                }}
+              />
+            )}
+            <svg
+              width={l.cursor.size}
+              height={l.cursor.size * 1.2}
+              viewBox="0 0 60 72"
+              style={{
+                position: 'absolute',
+                left: -l.cursor.size / 15,
+                top: -l.cursor.size / 15,
+                filter: 'drop-shadow(0 5px 6px #0006)',
+              }}
+            >
+              <path
+                d="M4 4 L54 37 L33 40 L45 62 L33 68 L21 46 L6 60 Z"
+                fill={l.ink}
+                stroke="white"
+                strokeWidth="5"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

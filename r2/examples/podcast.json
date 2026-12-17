@@ -1,0 +1,358 @@
+{
+  "duration": 12,
+  "theme": "education",
+  "background": "#fff3dc",
+  "ink": "#242039",
+  "accent": "#ac3221",
+  "safe": {
+    "x": 66,
+    "top": 100,
+    "bottom": 160
+  },
+  "items": [
+    {
+      "id": "badge",
+      "kind": "button",
+      "x": 88,
+      "y": 136,
+      "w": 440,
+      "h": 86,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ЗВУК   /   МОНТАЖ",
+      "fill": "#ac3221",
+      "color": "#fff3dc",
+      "size": 36,
+      "radius": 44,
+      "z": 5
+    },
+    {
+      "id": "clock",
+      "kind": "progress",
+      "x": 595,
+      "y": 162,
+      "w": 390,
+      "h": 36,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "color": "#ac3221",
+      "progress": {
+        "t": 0,
+        "dur": 12,
+        "ease": "linear"
+      },
+      "z": 5
+    },
+    {
+      "id": "start",
+      "kind": "graphic",
+      "x": 92,
+      "y": 322,
+      "w": 896,
+      "h": 305,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Как собрать\nподкаст?",
+        "highlight": [
+          2
+        ],
+        "align": "left"
+      },
+      "size": 112,
+      "animate": 0.68
+    },
+    {
+      "id": "tape",
+      "kind": "wave",
+      "x": 113,
+      "y": 730,
+      "w": 854,
+      "h": 404,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "color": "#ac3221",
+      "seed": 3
+    },
+    {
+      "id": "record",
+      "kind": "notice",
+      "x": 92,
+      "y": 1280,
+      "w": 896,
+      "h": 234,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "fill": "#ffce60",
+      "text": "Сначала — голос",
+      "detail": "Запишите рассказ в тишине",
+      "size": 58,
+      "radius": 43
+    },
+    {
+      "id": "tracks",
+      "kind": "graphic",
+      "x": 92,
+      "y": 354,
+      "w": 896,
+      "h": 176,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Три дорожки",
+        "highlight": [
+          0
+        ],
+        "align": "left"
+      },
+      "size": 101,
+      "animate": 0.68
+    },
+    {
+      "id": "voice",
+      "kind": "graphic",
+      "x": 92,
+      "y": 632,
+      "w": 896,
+      "h": 238,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "info",
+        "title": "Голос",
+        "detail": "Основа истории",
+        "icon": "ticket"
+      },
+      "fill": "#292240",
+      "color": "#fff3dc",
+      "accent": "#ffce60",
+      "radius": 42,
+      "size": 58
+    },
+    {
+      "id": "sounds",
+      "kind": "graphic",
+      "x": 92,
+      "y": 914,
+      "w": 896,
+      "h": 238,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "info",
+        "title": "Шумы",
+        "detail": "Передают атмосферу",
+        "icon": "spark"
+      },
+      "fill": "#ffce60",
+      "color": "#242039",
+      "accent": "#ac3221",
+      "radius": 42,
+      "size": 58
+    },
+    {
+      "id": "music",
+      "kind": "graphic",
+      "x": 92,
+      "y": 1196,
+      "w": 896,
+      "h": 238,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "info",
+        "title": "Музыка",
+        "detail": "Задаёт ритм",
+        "icon": "clock"
+      },
+      "fill": "#f8c8b6",
+      "color": "#242039",
+      "accent": "#ac3221",
+      "radius": 42,
+      "size": 58
+    },
+    {
+      "id": "listen",
+      "kind": "graphic",
+      "x": 92,
+      "y": 307,
+      "w": 896,
+      "h": 292,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Проверьте\nбаланс",
+        "highlight": [
+          1
+        ],
+        "align": "left"
+      },
+      "size": 113,
+      "animate": 0.68
+    },
+    {
+      "id": "mix",
+      "kind": "wave",
+      "x": 112,
+      "y": 712,
+      "w": 856,
+      "h": 264,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "seed": 7,
+      "color": "#ac3221"
+    },
+    {
+      "id": "test",
+      "kind": "graphic",
+      "x": 92,
+      "y": 1070,
+      "w": 896,
+      "h": 463,
+      "t": 8.36,
+      "enter": 0,
+      "entrance": "fade",
+      "visual": {
+        "type": "sequence",
+        "mode": "checklist",
+        "steps": [
+          {
+            "title": "Слова слышны"
+          },
+          {
+            "title": "Музыка тише речи"
+          }
+        ]
+      },
+      "size": 63,
+      "animate": 2.3
+    }
+  ],
+  "motion": {
+    "scenes": [
+      {
+        "items": [
+          "start",
+          "tape",
+          "record"
+        ]
+      },
+      {
+        "items": [
+          "tracks",
+          "voice",
+          "sounds",
+          "music"
+        ],
+        "transition": {
+          "type": "slide",
+          "t": 3.33,
+          "dur": 0.82,
+          "direction": "left"
+        }
+      },
+      {
+        "items": [
+          "listen",
+          "mix",
+          "test"
+        ],
+        "transition": {
+          "type": "mask",
+          "t": 7.65,
+          "dur": 1,
+          "direction": "up"
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "reveal",
+        "targets": [
+          "tape"
+        ],
+        "t": 0.48,
+        "dur": 1.15
+      },
+      {
+        "type": "pop",
+        "targets": [
+          "record"
+        ],
+        "t": 1.18,
+        "dur": 0.72
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "tape"
+        ],
+        "t": 2.05,
+        "dur": 1.27,
+        "factor": 1.085
+      },
+      {
+        "type": "stagger",
+        "targets": [
+          "voice",
+          "sounds",
+          "music"
+        ],
+        "t": 3.91,
+        "dur": 0.68,
+        "direction": "up",
+        "gap": 0.52
+      },
+      {
+        "type": "focus",
+        "targets": [
+          "voice"
+        ],
+        "t": 5.89,
+        "dur": 1.64,
+        "strength": 0.68
+      },
+      {
+        "type": "highlight",
+        "targets": [
+          "voice"
+        ],
+        "t": 5.89,
+        "dur": 1.64,
+        "color": "#ffce60"
+      },
+      {
+        "type": "scale",
+        "targets": [
+          "mix"
+        ],
+        "t": 7.65,
+        "dur": 0.9
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "mix",
+          "test"
+        ],
+        "t": 10.62,
+        "dur": 1.23,
+        "factor": 1.036
+      }
+    ]
+  }
+}

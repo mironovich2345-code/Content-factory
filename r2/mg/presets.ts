@@ -1,0 +1,206 @@
+import { z } from 'zod';
+import { hex } from './graphics.js';
+import type { Layer, Item } from './model.js';
+import type { CSSProperties } from 'react';
+
+const direction = z.enum(['left', 'right', 'up', 'down']).default('right');
+const timing = {
+  t: z.number().nonnegative(),
+  dur: z.number().positive(),
+  ease: z.enum(['linear', 'out', 'smooth']).default('smooth'),
+};
+const targets = z.array(z.string().min(1)).min(1).max(100);
+const cut = z.strictObject({ ...timing, type: z.enum(['fade', 'slide', 'wipe', 'zoom', 'mask']), direction });
+const common = { ...timing, targets };
+const event = z.discriminatedUnion('type', [
+  z.strictObject({ ...common, type: z.literal('stagger'), gap: z.number().positive(), direction }),
+  z.strictObject({ ...common, type: z.literal('reveal'), direction }),
+  z.strictObject({ ...common, type: z.enum(['scale', 'pop']) }),
+  z.strictObject({ ...common, type: z.enum(['highlight', 'flash']), color: hex.optional() }),
+  z.strictObject({ ...common, type: z.literal('focus'), strength: z.number().min(0).max(1).default(0.7) }),
+  z.strictObject({ ...common, type: z.literal('enlarge'), factor: z.number().min(1).max(2).default(1.08) }),
+]);
+export const MotionSchema = z.strictObject({
+  scenes: z
+    .array(z.strictObject({ items: targets, transition: cut.optional() }))
+    .max(50)
+    .default([]),
+  events: z.array(event).max(200).default([]),
+});
+type Cut = z.infer<typeof cut>;
+type Timing = Pick<Cut, 't' | 'dur' | 'ease'>;
+export function fraction(t: number, e: Timing) {
+  const k = Math.max(0, Math.min(1, (t - e.t) / e.dur));
+  return e.ease === 'linear' ? k : e.ease === 'out' ? 1 - (1 - k) ** 3 : k * k * (3 - 2 * k);
+}
+const entrance = (type: string) => ['pop', 'scale', 'stagger', 'reveal'].includes(type);
+export function validateMotion(l: Layer) {
+  const m = l.motion;
+  if (!m) return;
+  const all = new Map(l.items.map((n) => [n.id, n]));
+  const groups = new Map<string, [number, number]>();
+  let last = 0;
+  for (const [i, s] of m.scenes.entries()) {
+    const c = s.transition;
+    if ((i === 0 && c) || (i > 0 && !c) || (c && (c.t < last || c.t + c.dur > l.duration)))
+      throw Error('Invalid scene transition order');
+    last = c ? c.t + c.dur : 0;
+    const next = m.scenes[i + 1]?.transition;
+    for (const id of s.items) {
+      if (!all.has(id) || groups.has(id)) throw Error('Invalid scene member: ' + id);
+      groups.set(id, [c?.t ?? 0, next ? next.t + next.dur : l.duration]);
+    }
+  }
+  const entered = new Set<string>();
+  for (const e of m.events) {
+    if (new Set(e.targets).size !== e.targets.length) throw Error('Duplicate event target');
+    for (const [i, id] of e.targets.entries()) {
+      const n = all.get(id);
+      const start = e.t + (e.type === 'stagger' ? i * e.gap : 0);
+      const [a, b] = groups.get(id) ?? [0, l.duration];
+      if (!n || start < Math.max(n.t, a) || start + e.dur > Math.min(b, n.end ?? l.duration) + 1e-9)
+        throw Error('Invalid event target or timing: ' + id);
+      if (entrance(e.type)) {
+        if (entered.has(id)) throw Error('Multiple preset entrances: ' + id);
+        entered.add(id);
+      }
+    }
+  }
+  // Cursor positions are in screen space. Contacts must happen after
+  // the element has settled, including its containing browser.
+  for (const e of l.cursor?.events ?? []) {
+    const n = l.items.find(
+      (n) => n.id === e.target || (n.kind === 'browser' && n.children.some((child) => child.id === e.target)),
+    );
+    if (!n) throw Error('Unknown cursor target');
+    const at = e.t + e.dur,
+      fx = accents(l, n, at);
+    if (
+      Object.keys(sceneStyle(l, n.id, at)).length ||
+      !fx.opacity ||
+      fx.scale !== 1 ||
+      fx.dx ||
+      fx.dy ||
+      (fx.clipPath && fx.opacity < 1)
+    )
+      throw Error('Cursor contact during transition: ' + e.target);
+  }
+}
+const vectors = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] } as const;
+function wipe(direction: Cut['direction'], k: number, incoming: boolean) {
+  // Insets follow CSS top/right/bottom/left order.
+  const edge = { up: 0, right: 1, down: 2, left: 3 }[direction];
+  const inset = ['0%', '0%', '0%', '0%'];
+  inset[incoming ? edge : (edge + 2) % 4] = 100 * (incoming ? 1 - k : k) + '%';
+  return 'inset(' + inset.join(' ') + ')';
+}
+// Complementary masks cut the outgoing layer too, including when the host is transparent.
+export function transitionStyle(c: Cut, t: number, incoming: boolean): CSSProperties {
+  const k = fraction(t, c),
+    p = incoming ? k : 1 - k;
+  const [dx, dy] = vectors[c.direction];
+  if (p === 0) return { opacity: 0 };
+  if (p === 1) return {};
+  switch (c.type) {
+    case 'fade':
+      return { opacity: p };
+    case 'slide': {
+      const shift = incoming ? k - 1 : k;
+      return { transform: `translate(${dx * shift * 100}%,${dy * shift * 100}%)` };
+    }
+    case 'zoom': {
+      // Two beats keep titles from being superimposed and stay inside the canvas.
+      const visible = Math.max(0, 2 * p - 1);
+      return {
+        opacity: visible * visible * (3 - 2 * visible),
+        transform: 'scale(' + (0.78 + 0.22 * visible) + ')',
+        transformOrigin: `${50 - 50 * dx}% ${50 - 50 * dy}%`,
+      };
+    }
+    case 'wipe':
+      return { clipPath: wipe(c.direction, k, incoming) };
+    case 'mask': {
+      const x = 540 - 540 * dx,
+        y = 960 - 960 * dy,
+        r = k * Math.hypot(Math.max(x, 1080 - x), Math.max(y, 1920 - y));
+      const outer = incoming ? '' : 'M0 0H1080V1920H0Z ';
+      return {
+        clipPath: `path(evenodd, "${outer}M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z")`,
+      };
+    }
+  }
+}
+export function sceneStyle(l: Layer, id: string, t: number): CSSProperties {
+  const scenes = l.motion?.scenes;
+  const i = scenes?.findIndex((s) => s.items.includes(id)) ?? -1;
+  if (!scenes || i < 0) return {};
+  const start = scenes[i]!.transition,
+    end = scenes[i + 1]?.transition;
+  if (start && t < start.t + start.dur) return transitionStyle(start, t, true);
+  if (end && t >= end.t) return transitionStyle(end, t, false);
+  return {};
+}
+export function accents(l: Layer, n: Item, t: number) {
+  let opacity = 1,
+    scale = 1,
+    dx = 0,
+    dy = 0;
+  let clipPath: string | undefined;
+  const shadows: string[] = [];
+  for (const e of l.motion?.events ?? []) {
+    const i = e.targets.indexOf(n.id);
+    if (i < 0 && e.type !== 'focus') continue;
+    const k = fraction(t, { ...e, t: e.t + (e.type === 'stagger' ? i * e.gap : 0) });
+    if (entrance(e.type)) opacity *= k;
+    const pulse = k === 1 ? 0 : Math.sin(Math.PI * k) ** 2;
+    switch (e.type) {
+      case 'stagger': {
+        const v = vectors[e.direction];
+        dx = -v[0] * 44 * (1 - k);
+        dy = -v[1] * 44 * (1 - k);
+        break;
+      }
+      case 'scale':
+        scale *= 0.55 + 0.45 * k;
+        break;
+      case 'pop':
+        scale *= 1 + (k - 1) ** 2 * (2.5 * k - 0.55);
+        break;
+      case 'reveal':
+        clipPath = wipe(e.direction, k, true);
+        break;
+      case 'focus':
+        if (i < 0) opacity *= 1 - pulse * e.strength;
+        break;
+      case 'enlarge':
+        scale *= 1 + pulse * (e.factor - 1);
+        break;
+      case 'highlight':
+      case 'flash': {
+        if (!pulse) break;
+        const alpha = Math.round(255 * pulse * (e.type === 'flash' ? 0.34 : 1))
+          .toString(16)
+          .padStart(2, '0');
+        shadows.push(
+          'inset 0 0 0 ' + (e.type === 'flash' ? Math.max(n.w, n.h) : 7) + 'px ' + (e.color ?? l.accent) + alpha,
+        );
+        break;
+      }
+    }
+  }
+  if (l.safe) {
+    const safe = l.safe;
+    scale = Math.min(
+      scale,
+      1 +
+        2 *
+          Math.min(
+            (n.x - safe.x) / n.w,
+            (1080 - safe.x - n.x - n.w) / n.w,
+            (n.y - safe.top) / n.h,
+            (1920 - safe.bottom - n.y - n.h) / n.h,
+          ),
+    );
+  }
+  return { opacity, scale, dx, dy, clipPath, shadows };
+}
