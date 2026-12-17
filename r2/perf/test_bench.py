@@ -1,5 +1,5 @@
 import unittest
-from report import by_batch, distribution, stats
+from report import by_batch, distribution, stats, validate_plan
 from run import ROOT, plan, read
 
 
@@ -37,6 +37,16 @@ class TestBench(unittest.TestCase):
             by_batch(rows[1:])
         with self.assertRaises(ValueError):
             by_batch([rows[0],rows[0]])
+
+    def test_plan_integrity(self):
+        rows=[r for r in read(ROOT/'results/results.json') if r['run']=='run1']
+        original=read(ROOT/'results/plan.json')
+        validate_plan(rows,original)
+        for bad in (rows[:-2], rows+rows[:1], [dict(rows[0],width=999)]+rows[1:]):
+            with self.assertRaises(ValueError):
+                validate_plan(bad,original)
+        other=[dict(r,run='another') for r in rows]
+        self.assertEqual(len(by_batch(rows+other)),2*len(original))
 
     def test_no_fake_tail(self):
         self.assertIsNone(distribution([3])['p50'])

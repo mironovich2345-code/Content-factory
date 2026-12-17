@@ -76,7 +76,7 @@ it('prints untrusted text literally', () => {
 it('switches tabs and addresses at a declared time without opening a URL', () => {
   const web = demo.items.find((n) => n.kind === 'browser')!;
   const layer = parseLayer({
-    duration: 6,
+    duration: demo.duration,
     items: [{ ...web, navigation: [{ t: 2, active: 1, address: 'signal.local/saved' }] }],
   });
   expect(frame(1, layer)).toContain('signal.local / звуки');

@@ -1,3 +1,4 @@
+import { sequenceWindow } from '../r2/mg/timing.js';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { parseLayer, layout } from '../r2/mg/model.js';
@@ -88,12 +89,12 @@ it('11 splits disjoint excursions before applying the duration threshold', () =>
 it('13 aligns both Sequence boundaries and local time', () => {
   expect(readFileSync('docs/R2-MG-02-INTEGRATION.md', 'utf8')).toContain('sequenceWindow(');
   for (const fps of [24, 25, 30, 60]) {
-    const w = motion.sequenceWindow(0.01, 1, fps);
+    const w = sequenceWindow(0.01, 1, fps);
     expect(w.from).toBe(1);
     expect(w.durationInFrames).toBe(fps);
     expect(w.phase).toBeCloseTo(1 / fps - 0.01);
   }
-  expect(motion.sequenceWindow(0.1, 0.2, 30)).toMatchObject({ from: 3, durationInFrames: 6 });
+  expect(sequenceWindow(0.1, 0.2, 30)).toMatchObject({ from: 3, durationInFrames: 6 });
 });
 it('14 clips overlap to the browser lifetime before thresholding', () => {
   const scene = (end: number) => ({
@@ -113,6 +114,11 @@ it('14 clips overlap to the browser lifetime before thresholding', () => {
   expect(Q(scene(3)).find((i) => i.code === 'OVERLAP')?.start).toBe(1);
 });
 it('15 exported image alt rejects whitespace just like Zod', () => {
+  const sample = JSON.parse(readFileSync('r2/examples/overlay.json', 'utf8'));
+  sample.items[1].visual.alt = ' \t';
+  expect(() => parseLayer(sample)).toThrow();
+  sample.items[1].visual.alt = ' Фото ';
+  expect(() => parseLayer(sample)).not.toThrow();
   const schema = JSON.parse(readFileSync('r2/layer.schema.json', 'utf8'));
   const props = schema.properties.items.items.oneOf.find(
     (x: { properties: { visual?: unknown } }) => x.properties.visual,
@@ -120,4 +126,44 @@ it('15 exported image alt rejects whitespace just like Zod', () => {
   const alt = props.find((x: { properties: { alt?: unknown } }) => x.properties.alt).properties.alt;
   expect(new RegExp(alt.pattern).test(' \t')).toBe(false);
   expect(new RegExp(alt.pattern).test(' Фото ')).toBe(true);
+});
+it('05 refuses a scene that hides the dragged source before release', () => {
+  const scenes = [{ items: ['b'] }, { items: ['a'], transition: { type: 'fade', t: 1.2, dur: 0.4 } }];
+  expect(() => parseLayer({ ...L, motion: { scenes }, cursor: C({ ...E, target: 'b' }, drag) })).toThrow(/drag/i);
+});
+it('07 reports the original pre-stagger flash without showing either target early', () => {
+  const raw = { ...L, motion: { events: [S, { type: 'flash', t: 0, dur: 0.5, targets: ['a'] }] } };
+  expect(Q(raw)).toMatchObject([{ code: 'HIDDEN_ACCENT', severity: 'WARNING', id: 'a', start: 0, end: 0.5 }]);
+  const l = parseLayer(raw);
+  for (const n of l.items) expect(motion.accents(l, n, 0.25).opacity).toBe(0);
+});
+it('08 rejects a track extending past a browser and a window beyond the layer', () => {
+  for (const item of [
+    { ...win, end: 4, children: [] },
+    { ...win, end: 2, children: [{ ...a, typing: { t: 1, dur: 1.5 } }] },
+  ]) {
+    expect(() => parseLayer({ ...L, items: [item] })).toThrow();
+    expect(Q({ ...L, items: [item] }).some((x) => x.code === 'TIMING')).toBe(true);
+  }
+});
+it('09 allows decimal scroll and cut boundaries without rounding away real overlaps', () => {
+  const scroll = [
+    { t: 0.1, dur: 0.2, to: 15 },
+    { t: 0.3, dur: 0.1, to: 0 },
+  ];
+  const items = [{ ...win, children: [], scroll }];
+  expect(() => parseLayer({ ...L, items })).not.toThrow();
+  const scenes = [
+    { items: ['a'] },
+    { items: ['b'], transition: { t: 0.1, dur: 0.2, type: 'wipe' } },
+    { items: ['win'], transition: { t: 0.3, dur: 0.2, type: 'fade' } },
+  ];
+  expect(() => parseLayer({ ...L, items: [a, b, ...items], motion: { scenes } })).not.toThrow();
+});
+it('13 preflight checks the actual host frame grid', () => {
+  const phase = sequenceWindow(0.01, 1, 30).phase;
+  const raw = { ...L, duration: 1, cursor: C({ ...E, dur: 0.98 }) };
+  expect(() => parseLayer(raw, 30)).toThrow();
+  expect(() => parseLayer(raw, 30, phase)).not.toThrow();
+  expect(() => sequenceWindow(0.01, 0.005, 30)).toThrow();
 });
