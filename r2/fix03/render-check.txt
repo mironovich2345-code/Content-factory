@@ -1,0 +1,4 @@
+stress/probes/padding Error: TEXT_CLIPPED at frame 60: [["seat69","40×39 / 17×39"]]
+stress/probes/wide Error: TEXT_CLIPPED at frame 60: [["row1","969×71 / 844×71"]]
+fix03/24-fonts OK 111113
+fix03/26-seats OK 177905

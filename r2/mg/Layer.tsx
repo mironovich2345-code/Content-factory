@@ -92,6 +92,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
             <div style={{ ...row, padding: '0 32px', fontSize: 39 }}>
               ‹&emsp;›&emsp;↻
               <div
+                data-address=""
                 style={{
                   ...line,
                   background: 'white',

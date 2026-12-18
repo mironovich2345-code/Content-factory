@@ -1,0 +1,7 @@
+ ❯ |light| tests/r2-fix-03.test.ts (5 tests | 5 failed) 65ms
+   × QC rejects padding 36ms
+   × QC rejects wide 5ms
+   × rejects focus inside drag before render 10ms
+   × checks non-linear extrema between frames and allows partial focus 2ms
+   × measures actual room after icons and padding for prices, percentages and IDs 9ms
+      Tests  5 failed (5)

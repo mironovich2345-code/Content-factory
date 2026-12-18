@@ -1,3 +1,6 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseLayer } from '../mg/model.js';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Config, chromium, issue, status, type Finding } from './config.js';
@@ -15,7 +18,8 @@ function contacts(video: string, dir: string, frames: number, fps: number, marks
     'null',
     '-',
   ]).toString();
-  for (const m of changes.matchAll(/pts_time:([\d.]+)/g)) marks.push({ time: Number(m[1]), label: 'Смена кадра' });
+  for (const m of changes.matchAll(/pts_time:([\d.]+)/g))
+    marks.push({ time: Number(m[1]), label: 'Смена кадра' });
   const index = new Map<number, Set<string>>();
   for (const { time, label } of marks) {
     const frame = Math.max(0, Math.min(frames - 1, Math.ceil(time * fps - 1e-7)));
@@ -60,9 +64,43 @@ export function check(job: Job) {
     marks: Mark[] = [];
   mkdirSync(job.out, { recursive: true });
   if (!job.scene && !job.video) throw Error('Укажите сцену или видео');
+  let measured = false;
   if (job.scene) {
     try {
-      const scene = inspectScene(JSON.parse(readFileSync(job.scene, 'utf8')), config);
+      const raw = JSON.parse(readFileSync(job.scene, 'utf8'));
+      const scene = inspectScene(raw, config);
+      if (status(scene.issues) !== 'FAIL') {
+        const layer = parseLayer(raw, config.fps);
+        try {
+          const result = spawnSync(
+            process.execPath,
+            ['--import', 'tsx', fileURLToPath(new URL('./text-worker.ts', import.meta.url))],
+            {
+              input: JSON.stringify(layer),
+              encoding: 'utf8',
+              timeout: 60000,
+              maxBuffer: 4 * 1024 * 1024,
+            },
+          );
+          if (result.status !== 0) throw result.error ?? Error(result.stderr.slice(0, 500));
+          const hits: [string, string][] = JSON.parse(result.stdout);
+          for (const [id, detail] of hits)
+            issues.push(
+              issue(
+                'TEXT_CLIPPED',
+                'Текст не помещается: ' + detail,
+                'Проверьте размеры блока и шрифт.',
+                0,
+                layer.duration,
+                'FAIL',
+                id,
+              ),
+            );
+          measured = true;
+        } catch (error) {
+          issues.push(issue('TEXT_CHECK_FAILED', String(error), 'Проверьте Chromium и зависимости стенда.'));
+        }
+      }
       issues.push(...scene.issues);
       marks.push(...scene.marks);
       if (scene.duration) {
@@ -83,7 +121,11 @@ export function check(job: Job) {
       }
     } catch (e) {
       issues.push(
-        issue('SCENE_READ', 'Не удалось проверить JSON: ' + String(e), 'Проверьте путь, синтаксис и кодировку.'),
+        issue(
+          'SCENE_READ',
+          'Не удалось проверить JSON: ' + String(e),
+          'Проверьте путь, синтаксис и кодировку.',
+        ),
       );
     }
   }
@@ -120,7 +162,8 @@ export function check(job: Job) {
     config,
     metrics: m,
     issues,
-    chromium,
+    chromium: measured ? chromium.slice(2) : chromium,
+    textMeasured: measured,
     sheets,
   };
   const lines = [
@@ -150,7 +193,7 @@ export function check(job: Job) {
       '',
       ...config.allow.map((a) => `- ${a.type} · ${a.start}–${a.end} с — ${a.reason}`),
     );
-  lines.push('', '## Требуют Chromium, не проверялись', '', ...chromium.map((v) => '- ' + v));
+  lines.push('', '## Требуют Chromium, не проверялись', '', ...report.chromium.map((v) => '- ' + v));
   for (const sheet of sheets)
     lines.push(
       '',
