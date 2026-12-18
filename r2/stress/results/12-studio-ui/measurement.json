@@ -1,0 +1,15 @@
+{
+  "scene": "12-studio-ui",
+  "seconds": 15,
+  "prep_s": 1.644,
+  "render_s": 43.205,
+  "qc_s": 5.145,
+  "wall_s": 51.128,
+  "peak_mib": 1546.0,
+  "bytes": 686585,
+  "frames": 450,
+  "qc": "WARNING",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

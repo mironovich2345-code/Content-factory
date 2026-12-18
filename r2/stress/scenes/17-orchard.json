@@ -1,0 +1,160 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#102F28",
+  "ink": "#F9F5DC",
+  "accent": "#E9D771",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "САД     /     УРОЖАЙ",
+      "color": "#E9D771"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#E9D771",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Урожай яблок\nза пять лет",
+        "highlight": [
+          4
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "line",
+      "kind": "graphic",
+      "x": 90,
+      "y": 558,
+      "w": 900,
+      "h": 530,
+      "size": 44,
+      "t": 1.23,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "chart",
+        "mode": "line",
+        "points": [
+          {
+            "label": "2021",
+            "value": 18
+          },
+          {
+            "label": "2022",
+            "value": 24
+          },
+          {
+            "label": "2023",
+            "value": 15
+          },
+          {
+            "label": "2024",
+            "value": 34
+          },
+          {
+            "label": "2025",
+            "value": 40
+          }
+        ],
+        "unit": ""
+      },
+      "animate": 8.81
+    },
+    {
+      "id": "gain",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1103,
+      "w": 900,
+      "h": 258,
+      "size": 152,
+      "t": 6.2,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 22,
+        "unit": " кг",
+        "align": "center"
+      },
+      "animate": 5,
+      "color": "#E9D771"
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 11.8,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#E9D771",
+      "color": "#102F28",
+      "text": "Прибавка к 2021 году"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

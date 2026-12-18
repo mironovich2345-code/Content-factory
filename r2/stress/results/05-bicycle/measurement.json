@@ -1,0 +1,15 @@
+{
+  "scene": "05-bicycle",
+  "seconds": 15,
+  "prep_s": 1.844,
+  "render_s": 43.531,
+  "qc_s": 3.495,
+  "wall_s": 49.988,
+  "peak_mib": 1583.8,
+  "bytes": 1181081,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

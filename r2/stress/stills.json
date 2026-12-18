@@ -1,0 +1,2594 @@
+[
+  {
+    "file": "scenes/01-ridge.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "43bc955089367f07fbc3893fb965811f35e074750c56c8f8b407acd3131bf4f8",
+      "54d90e1c7eb3e0ebc486364729255f348661a76557a642d6e698b6ec6cfe8af2",
+      "07e108f324301c394ae03dbefb5f633ffdd9282ab4628bd95d7515cc2c6d8572",
+      "43bc955089367f07fbc3893fb965811f35e074750c56c8f8b407acd3131bf4f8"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/02-records.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "7edf75c62e780515d21315ac227aa28da300f9897bd6b3cb0ec53eabbd292081",
+      "bb16fac4d0f5c67f7520d120f9a12e6e000ea16830240f5fe639a7ad0fa608e0",
+      "effff27fc4229b426fa46c439c10cfd406f9773e3395bd57b699d99526777475",
+      "7edf75c62e780515d21315ac227aa28da300f9897bd6b3cb0ec53eabbd292081"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/03-sun.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "62e8782f83176db68b9ef8e710c4e4c70974b7750707b7e6498b3f26fb2820e9",
+      "b47a52a4352f78048d8419af2363af0f97385fd7b38b18ea79bbbf3373c13b32",
+      "f8b4df1dcbee4b1563059857b8c3d6bb4dde0417bab7b010953fa1164f449277",
+      "62e8782f83176db68b9ef8e710c4e4c70974b7750707b7e6498b3f26fb2820e9"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/04-library.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "dd035c76f3b19350ea2a68215ae98b2cea543d977339bd069060d1780ac53581",
+      "1c3ecd2f8a2a9358c1af4e2b6588189fbb7fde0c793e0228192856373a08b7c8",
+      "b3a71a786cbdba712dfda2e045e59dd6fd59ce2118e24b20874c857b5c316926",
+      "dd035c76f3b19350ea2a68215ae98b2cea543d977339bd069060d1780ac53581"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/05-bicycle.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "f14117c8f7088c3737d29e485dccd3996e72c8a6e602a28b942f573f17cc452c",
+      "f3cba3bbea39b4c57b3f29a7a1349af99695cd1fa962fb3663885aaabf90bc37",
+      "53922b59dcda9c07c030f701b059fa555fb359ec5c169c8534f3c76635eb4a96",
+      "f14117c8f7088c3737d29e485dccd3996e72c8a6e602a28b942f573f17cc452c"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/06-shadow.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "b5b69b5c788cbca7a1ccdd017cc85b7be77845e50198659bc0b1154c7e406435",
+      "dc6f6dc8e91ff8eaaad91de2400ca1116ce8b00f1e25ef7a93863da6a701503e",
+      "dbda286b8e21c41cf792db026f978c6e9596bf05bdd2f8a125cad8882c41e394",
+      "b5b69b5c788cbca7a1ccdd017cc85b7be77845e50198659bc0b1154c7e406435"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/07-density.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "5684f39e2e3d8e28980fede376fb0afa113ff9f1cab11938b6da08bcc73dc7bb",
+      "d69b67cb5a8d0049d1e55449f8e44ee74469e53f38f2b6144ba273e96405fb5c",
+      "588ad72c2a633f8b1b477bf420e3946c8cedb93e365dac3cfefc18ca99eb86f4",
+      "5684f39e2e3d8e28980fede376fb0afa113ff9f1cab11938b6da08bcc73dc7bb"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/08-syntax.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "ec6b30a3b5582705f2dd36ab03c25be481ddccc816c3ee35a864dd74e3382fc8",
+      "58fcfda296e8e8edd9189d55d87579c567a5716cc5c09677ce1e43b9a5d588e1",
+      "fe6324e95d35c286b5effc563b387d7f1dbc9a802e2254e34fb178e877999be0",
+      "ec6b30a3b5582705f2dd36ab03c25be481ddccc816c3ee35a864dd74e3382fc8"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/09-echo.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "bb063faee0d89aaeba4d703275e57676bc9530a650b032484285847f91924a07",
+      "8c60f41ae5f85a5a11c6271d94275374323acce252773d3302f37ba52216e9be",
+      "143c6ea0c9ace830be2d629d3402b039ba582bce0a8f9a4b44b5998d90be8c6c",
+      "bb063faee0d89aaeba4d703275e57676bc9530a650b032484285847f91924a07"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/10-logic.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "9f03c3418c92868c009da92729533efed0039676a6f4fb3d9e52ee9bfc652953",
+      "e05c077431cdada57c414522de66dcd583151b3f35c209034856eb5791eacea6",
+      "e6c457817395ebaf82735045a6f9d7f17394a1aba2160039f2b29b1189b244b9",
+      "9f03c3418c92868c009da92729533efed0039676a6f4fb3d9e52ee9bfc652953"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/11-library-ui.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "3babd76e59d25b302647b7cb292a8433901567a75f7824dcd497895bbd57f99e",
+      "984a513acf7fcd86063d7725f9a7a005be6a3b2b77d94289f7b1fe0efebc007c",
+      "92614d606c81e6f6881f9d0b70e77c02cf54a2c6e56ce8ce443dae7407d0cd56",
+      "3babd76e59d25b302647b7cb292a8433901567a75f7824dcd497895bbd57f99e"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/12-studio-ui.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "d7eccb3966298eb5c724ec3f89e9fbadd344021d92feaef2e2f43204d4da06fd",
+      "c55ed00fa5615713783b5ee798b71a97f27b297420611b27610e2a1886ce75c9",
+      "6937bce859517e9f846956dca1e38e62d1cd963c9ebdb11ae87095ea452d5168",
+      "d7eccb3966298eb5c724ec3f89e9fbadd344021d92feaef2e2f43204d4da06fd"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/13-export-ui.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "a434fd424e69b1f42d0858cb3ef92452b2658338aa0b77276e5a6865fcae8a42",
+      "b151685069b76db4c89ff9d272e01ad09e11e57e91e8316a23fa72e22fdc26b5",
+      "331bc0f174490c14542ffbcbaa7a3166eee3d0d2d79f84b0df43db8f8bfe6af6",
+      "a434fd424e69b1f42d0858cb3ef92452b2658338aa0b77276e5a6865fcae8a42"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/14-travel-ui.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "4845fe294686861020fc7a727e2c57646f13dcbdbceb5248254f8eee40227369",
+      "68ec3ec95eeb72e1428d7da3552507b3a728b642b537a873980a927847ae3618",
+      "b246380f8268d57dfff1fdd6614c59a039d53dd47a387d281ebf99a8ecd704a2",
+      "4845fe294686861020fc7a727e2c57646f13dcbdbceb5248254f8eee40227369"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/15-tasks-ui.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "95c2e5de40996b82b8f7a641701a803316959757b4de0300ab2386976e80655a",
+      "8bc6cc9062bb5abb8afb354b0163a9ed4bb80765dc6da3a1b78d4ac1c2e12c3d",
+      "906cf3a712e2fbed67d06c55eb06454ab12a2f9164f10a8451dba4a4d5428a43",
+      "95c2e5de40996b82b8f7a641701a803316959757b4de0300ab2386976e80655a"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/16-rain.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "d57df4bdd5dc7f1dc99fa76cdf28da3735cb2687cb1700fdef633fb33e100325",
+      "d0344c251a4d6bd1523674d547dfe6aeb1e5d102cd9891d09ccd6a257267f19d",
+      "3cc2e8ee3b748ad35d46799e91312f78207ea121312f6d153f43e8b42ef47aef",
+      "d57df4bdd5dc7f1dc99fa76cdf28da3735cb2687cb1700fdef633fb33e100325"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/17-orchard.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "d2bc6c11f53cefcff6671b2119085b4736aeecbcf93d07f4afe4e97c05dee7f4",
+      "7eb2441bf1fc79bf451a5b16c37b06f7916b372adddf85706977ddda0f231a35",
+      "822317f392e817d24fad9eb572c53e76d1cb4e65a06e2992ca272173c6c3ced2",
+      "d2bc6c11f53cefcff6671b2119085b4736aeecbcf93d07f4afe4e97c05dee7f4"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/18-recycle.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "da8748d34216f5f4188b17a4d16cdc06b15f675c34d7062176d428c8e7c95ffd",
+      "2c6a230134e3edd50a10d88aa27aafb5ec0f4c70c7f0c2b5438866397652c264",
+      "dd12bd5832d843c01e044150cf6a8385343cb6a61e640423acf37d3215bb45d8",
+      "da8748d34216f5f4188b17a4d16cdc06b15f675c34d7062176d428c8e7c95ffd"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/19-metro.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "eece978d59c872a28bf0490ee760a895a1731a91cbc0d598941341c401893867",
+      "6fa0f44cfe0d16624fbe142418e7e410d3afc79ef8b6c265d3817f5ce6c41054",
+      "76dcd842cc7fde58ec706128d6706d5a91e0a4b924c0ba131b71de6f52bf06d0",
+      "eece978d59c872a28bf0490ee760a895a1731a91cbc0d598941341c401893867"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/20-forest.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "52751f55d0317dc2d4dd1e80f0e3ab28b5bd69c0b721960eaca9fff7d0fb34ab",
+      "4efaaa4dba97a5d0ff96b3bd4f0f8794060d13038830d3e0fd1494d81fd6aeec",
+      "9b22f8a2f552885ee840aa5e9815aa31ae3a2a0ae9cd604909fd480498757524",
+      "52751f55d0317dc2d4dd1e80f0e3ab28b5bd69c0b721960eaca9fff7d0fb34ab"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/21-rail.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "12fc55cb2694d03814e2ffcddc41c871f93ab1c5fca4071d8a4a8689cf496f6c",
+      "c7b0a987b82cce5d242d0a1fbb34f871e4e71f974e49a87aca0acb1e5c61a4d4",
+      "21232edfd5e8df68a90518504275ef6b9c183c29cf9b735753fd7340ae1ac389",
+      "12fc55cb2694d03814e2ffcddc41c871f93ab1c5fca4071d8a4a8689cf496f6c"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/22-cloud.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "9ca67fd9b7d4b9ab4c47511ad0ecedd97c13f4a581f32c903e7c87ad23caaa4a",
+      "9280597d10598911c3c2ca5867d3d7b263a64819facb68b25c9e4b88b645d5ab",
+      "3ae38b8474c146b75a1fa5d5498ef3a66ece93a088f728a429ed57a7684ec367",
+      "9ca67fd9b7d4b9ab4c47511ad0ecedd97c13f4a581f32c903e7c87ad23caaa4a"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/23-laundry.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "e22d9efea4de0177a97c4a986326df04f7edde7fc3663aefe672fec230924a9d",
+      "39e823e46c27fdaf30369a9ea63a3f4e9c1e92377f791a89d5520f62f4cc6662",
+      "aed08a26f7c97f2c03ec0dccecfde34a1e0a59b94cdff55fa0e8a1d95675dd9b",
+      "e22d9efea4de0177a97c4a986326df04f7edde7fc3663aefe672fec230924a9d"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/24-fonts.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "c03902e0f8b46d2849dbbfe8c0c8c22a29c4447cd342c3bed2cbe681059cb105",
+      "230ab378278dbf5db0ec25bfa7d0547a71e06c7e053f76f8d3e41f19d4eda4ed",
+      "5fb709536279bcf32271f651ef055abf3bd97c8f12d6dd88451f3711fc496b47",
+      "c03902e0f8b46d2849dbbfe8c0c8c22a29c4447cd342c3bed2cbe681059cb105"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [
+          {
+            "id": "row0",
+            "width": 844,
+            "needed": 1162,
+            "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ"
+          }
+        ],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [
+          {
+            "id": "row0",
+            "width": 844,
+            "needed": 1162,
+            "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ"
+          },
+          {
+            "id": "row1",
+            "width": 844,
+            "needed": 969,
+            "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ"
+          }
+        ],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [
+          {
+            "id": "row0",
+            "width": 844,
+            "needed": 1162,
+            "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ"
+          },
+          {
+            "id": "row1",
+            "width": 844,
+            "needed": 969,
+            "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ"
+          }
+        ],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/25-courier.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "14a16ca238be2177e125cb4b23cb3f5d67061e8aecd62c3a162808df3aefea86",
+      "f5fd0530931e9571eb524eaf66d389b2cf9ea9e933250f4a719aa06a9030a565",
+      "4c787f6b9d68265b8114aa964a8b8d9de6bfc39be67f44229a91e67601d4dedf",
+      "14a16ca238be2177e125cb4b23cb3f5d67061e8aecd62c3a162808df3aefea86"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/26-seats.json",
+    "frames": [
+      130,
+      306,
+      445
+    ],
+    "pixels": [
+      "99b339cd9a9979501b9be7d3ed033be3130a835bf048f51eaba88f1fec911c1f",
+      "e41c6c53a61b9c6ba9013e792078aec9eecc3ad1d2822f0770b18c0f8866b6ba",
+      "920b352aeb620a7751fd2180c873ca5a4d77fd43d2c926a51b691ee2c9c6f226",
+      "99b339cd9a9979501b9be7d3ed033be3130a835bf048f51eaba88f1fec911c1f"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 130,
+        "clipped": [
+          {
+            "id": "seat9",
+            "width": 17,
+            "needed": 40,
+            "text": "10"
+          },
+          {
+            "id": "seat10",
+            "width": 17,
+            "needed": 40,
+            "text": "11"
+          },
+          {
+            "id": "seat11",
+            "width": 17,
+            "needed": 40,
+            "text": "12"
+          },
+          {
+            "id": "seat12",
+            "width": 17,
+            "needed": 40,
+            "text": "13"
+          },
+          {
+            "id": "seat13",
+            "width": 17,
+            "needed": 40,
+            "text": "14"
+          },
+          {
+            "id": "seat14",
+            "width": 17,
+            "needed": 40,
+            "text": "15"
+          },
+          {
+            "id": "seat15",
+            "width": 17,
+            "needed": 40,
+            "text": "16"
+          },
+          {
+            "id": "seat16",
+            "width": 17,
+            "needed": 40,
+            "text": "17"
+          },
+          {
+            "id": "seat17",
+            "width": 17,
+            "needed": 40,
+            "text": "18"
+          },
+          {
+            "id": "seat18",
+            "width": 17,
+            "needed": 40,
+            "text": "19"
+          },
+          {
+            "id": "seat19",
+            "width": 17,
+            "needed": 40,
+            "text": "20"
+          },
+          {
+            "id": "seat20",
+            "width": 17,
+            "needed": 40,
+            "text": "21"
+          },
+          {
+            "id": "seat21",
+            "width": 17,
+            "needed": 40,
+            "text": "22"
+          },
+          {
+            "id": "seat22",
+            "width": 17,
+            "needed": 40,
+            "text": "23"
+          },
+          {
+            "id": "seat23",
+            "width": 17,
+            "needed": 40,
+            "text": "24"
+          },
+          {
+            "id": "seat24",
+            "width": 17,
+            "needed": 40,
+            "text": "25"
+          },
+          {
+            "id": "seat25",
+            "width": 17,
+            "needed": 40,
+            "text": "26"
+          },
+          {
+            "id": "seat26",
+            "width": 17,
+            "needed": 40,
+            "text": "27"
+          },
+          {
+            "id": "seat27",
+            "width": 17,
+            "needed": 40,
+            "text": "28"
+          },
+          {
+            "id": "seat28",
+            "width": 17,
+            "needed": 40,
+            "text": "29"
+          },
+          {
+            "id": "seat29",
+            "width": 17,
+            "needed": 40,
+            "text": "30"
+          },
+          {
+            "id": "seat30",
+            "width": 17,
+            "needed": 40,
+            "text": "31"
+          },
+          {
+            "id": "seat31",
+            "width": 17,
+            "needed": 40,
+            "text": "32"
+          },
+          {
+            "id": "seat32",
+            "width": 17,
+            "needed": 40,
+            "text": "33"
+          },
+          {
+            "id": "seat33",
+            "width": 17,
+            "needed": 40,
+            "text": "34"
+          },
+          {
+            "id": "seat34",
+            "width": 17,
+            "needed": 40,
+            "text": "35"
+          },
+          {
+            "id": "seat35",
+            "width": 17,
+            "needed": 40,
+            "text": "36"
+          },
+          {
+            "id": "seat36",
+            "width": 17,
+            "needed": 40,
+            "text": "37"
+          },
+          {
+            "id": "seat37",
+            "width": 17,
+            "needed": 40,
+            "text": "38"
+          },
+          {
+            "id": "seat38",
+            "width": 17,
+            "needed": 40,
+            "text": "39"
+          },
+          {
+            "id": "seat39",
+            "width": 17,
+            "needed": 40,
+            "text": "40"
+          },
+          {
+            "id": "seat40",
+            "width": 17,
+            "needed": 40,
+            "text": "41"
+          },
+          {
+            "id": "seat41",
+            "width": 17,
+            "needed": 40,
+            "text": "42"
+          },
+          {
+            "id": "seat42",
+            "width": 17,
+            "needed": 40,
+            "text": "43"
+          },
+          {
+            "id": "seat43",
+            "width": 17,
+            "needed": 40,
+            "text": "44"
+          },
+          {
+            "id": "seat44",
+            "width": 17,
+            "needed": 40,
+            "text": "45"
+          },
+          {
+            "id": "seat45",
+            "width": 17,
+            "needed": 40,
+            "text": "46"
+          },
+          {
+            "id": "seat46",
+            "width": 17,
+            "needed": 40,
+            "text": "47"
+          },
+          {
+            "id": "seat47",
+            "width": 17,
+            "needed": 40,
+            "text": "48"
+          },
+          {
+            "id": "seat48",
+            "width": 17,
+            "needed": 40,
+            "text": "49"
+          },
+          {
+            "id": "seat49",
+            "width": 17,
+            "needed": 40,
+            "text": "50"
+          },
+          {
+            "id": "seat50",
+            "width": 17,
+            "needed": 40,
+            "text": "51"
+          },
+          {
+            "id": "seat51",
+            "width": 17,
+            "needed": 40,
+            "text": "52"
+          },
+          {
+            "id": "seat52",
+            "width": 17,
+            "needed": 40,
+            "text": "53"
+          },
+          {
+            "id": "seat53",
+            "width": 17,
+            "needed": 40,
+            "text": "54"
+          },
+          {
+            "id": "seat54",
+            "width": 17,
+            "needed": 40,
+            "text": "55"
+          },
+          {
+            "id": "seat55",
+            "width": 17,
+            "needed": 40,
+            "text": "56"
+          },
+          {
+            "id": "seat56",
+            "width": 17,
+            "needed": 40,
+            "text": "57"
+          },
+          {
+            "id": "seat57",
+            "width": 17,
+            "needed": 40,
+            "text": "58"
+          },
+          {
+            "id": "seat58",
+            "width": 17,
+            "needed": 40,
+            "text": "59"
+          },
+          {
+            "id": "seat59",
+            "width": 17,
+            "needed": 40,
+            "text": "60"
+          },
+          {
+            "id": "seat60",
+            "width": 17,
+            "needed": 40,
+            "text": "61"
+          },
+          {
+            "id": "seat61",
+            "width": 17,
+            "needed": 40,
+            "text": "62"
+          },
+          {
+            "id": "seat62",
+            "width": 17,
+            "needed": 40,
+            "text": "63"
+          },
+          {
+            "id": "seat63",
+            "width": 17,
+            "needed": 40,
+            "text": "64"
+          },
+          {
+            "id": "seat64",
+            "width": 17,
+            "needed": 40,
+            "text": "65"
+          },
+          {
+            "id": "seat65",
+            "width": 17,
+            "needed": 40,
+            "text": "66"
+          },
+          {
+            "id": "seat66",
+            "width": 17,
+            "needed": 40,
+            "text": "67"
+          },
+          {
+            "id": "seat67",
+            "width": 17,
+            "needed": 40,
+            "text": "68"
+          },
+          {
+            "id": "seat68",
+            "width": 17,
+            "needed": 40,
+            "text": "69"
+          },
+          {
+            "id": "seat69",
+            "width": 17,
+            "needed": 40,
+            "text": "70"
+          },
+          {
+            "id": "seat70",
+            "width": 17,
+            "needed": 40,
+            "text": "71"
+          },
+          {
+            "id": "seat71",
+            "width": 17,
+            "needed": 40,
+            "text": "72"
+          },
+          {
+            "id": "seat72",
+            "width": 17,
+            "needed": 40,
+            "text": "73"
+          },
+          {
+            "id": "seat73",
+            "width": 17,
+            "needed": 40,
+            "text": "74"
+          },
+          {
+            "id": "seat74",
+            "width": 17,
+            "needed": 40,
+            "text": "75"
+          },
+          {
+            "id": "seat75",
+            "width": 17,
+            "needed": 40,
+            "text": "76"
+          },
+          {
+            "id": "seat76",
+            "width": 17,
+            "needed": 40,
+            "text": "77"
+          },
+          {
+            "id": "seat77",
+            "width": 17,
+            "needed": 40,
+            "text": "78"
+          },
+          {
+            "id": "seat78",
+            "width": 17,
+            "needed": 40,
+            "text": "79"
+          },
+          {
+            "id": "seat79",
+            "width": 17,
+            "needed": 40,
+            "text": "80"
+          },
+          {
+            "id": "seat80",
+            "width": 17,
+            "needed": 40,
+            "text": "81"
+          },
+          {
+            "id": "seat81",
+            "width": 17,
+            "needed": 40,
+            "text": "82"
+          },
+          {
+            "id": "seat82",
+            "width": 17,
+            "needed": 40,
+            "text": "83"
+          },
+          {
+            "id": "seat83",
+            "width": 17,
+            "needed": 40,
+            "text": "84"
+          },
+          {
+            "id": "seat84",
+            "width": 17,
+            "needed": 40,
+            "text": "85"
+          },
+          {
+            "id": "seat85",
+            "width": 17,
+            "needed": 40,
+            "text": "86"
+          },
+          {
+            "id": "seat86",
+            "width": 17,
+            "needed": 40,
+            "text": "87"
+          },
+          {
+            "id": "seat87",
+            "width": 17,
+            "needed": 40,
+            "text": "88"
+          },
+          {
+            "id": "seat88",
+            "width": 17,
+            "needed": 40,
+            "text": "89"
+          },
+          {
+            "id": "seat89",
+            "width": 17,
+            "needed": 40,
+            "text": "90"
+          }
+        ],
+        "svg": []
+      },
+      {
+        "frame": 306,
+        "clipped": [
+          {
+            "id": "seat9",
+            "width": 17,
+            "needed": 40,
+            "text": "10"
+          },
+          {
+            "id": "seat10",
+            "width": 17,
+            "needed": 40,
+            "text": "11"
+          },
+          {
+            "id": "seat11",
+            "width": 17,
+            "needed": 40,
+            "text": "12"
+          },
+          {
+            "id": "seat12",
+            "width": 17,
+            "needed": 40,
+            "text": "13"
+          },
+          {
+            "id": "seat13",
+            "width": 17,
+            "needed": 40,
+            "text": "14"
+          },
+          {
+            "id": "seat14",
+            "width": 17,
+            "needed": 40,
+            "text": "15"
+          },
+          {
+            "id": "seat15",
+            "width": 17,
+            "needed": 40,
+            "text": "16"
+          },
+          {
+            "id": "seat16",
+            "width": 17,
+            "needed": 40,
+            "text": "17"
+          },
+          {
+            "id": "seat17",
+            "width": 17,
+            "needed": 40,
+            "text": "18"
+          },
+          {
+            "id": "seat18",
+            "width": 17,
+            "needed": 40,
+            "text": "19"
+          },
+          {
+            "id": "seat19",
+            "width": 17,
+            "needed": 40,
+            "text": "20"
+          },
+          {
+            "id": "seat20",
+            "width": 17,
+            "needed": 40,
+            "text": "21"
+          },
+          {
+            "id": "seat21",
+            "width": 17,
+            "needed": 40,
+            "text": "22"
+          },
+          {
+            "id": "seat22",
+            "width": 17,
+            "needed": 40,
+            "text": "23"
+          },
+          {
+            "id": "seat23",
+            "width": 17,
+            "needed": 40,
+            "text": "24"
+          },
+          {
+            "id": "seat24",
+            "width": 17,
+            "needed": 40,
+            "text": "25"
+          },
+          {
+            "id": "seat25",
+            "width": 17,
+            "needed": 40,
+            "text": "26"
+          },
+          {
+            "id": "seat26",
+            "width": 17,
+            "needed": 40,
+            "text": "27"
+          },
+          {
+            "id": "seat27",
+            "width": 17,
+            "needed": 40,
+            "text": "28"
+          },
+          {
+            "id": "seat28",
+            "width": 17,
+            "needed": 40,
+            "text": "29"
+          },
+          {
+            "id": "seat29",
+            "width": 17,
+            "needed": 40,
+            "text": "30"
+          },
+          {
+            "id": "seat30",
+            "width": 17,
+            "needed": 40,
+            "text": "31"
+          },
+          {
+            "id": "seat31",
+            "width": 17,
+            "needed": 40,
+            "text": "32"
+          },
+          {
+            "id": "seat32",
+            "width": 17,
+            "needed": 40,
+            "text": "33"
+          },
+          {
+            "id": "seat33",
+            "width": 17,
+            "needed": 40,
+            "text": "34"
+          },
+          {
+            "id": "seat34",
+            "width": 17,
+            "needed": 40,
+            "text": "35"
+          },
+          {
+            "id": "seat35",
+            "width": 17,
+            "needed": 40,
+            "text": "36"
+          },
+          {
+            "id": "seat36",
+            "width": 17,
+            "needed": 40,
+            "text": "37"
+          },
+          {
+            "id": "seat37",
+            "width": 17,
+            "needed": 40,
+            "text": "38"
+          },
+          {
+            "id": "seat38",
+            "width": 17,
+            "needed": 40,
+            "text": "39"
+          },
+          {
+            "id": "seat39",
+            "width": 17,
+            "needed": 40,
+            "text": "40"
+          },
+          {
+            "id": "seat40",
+            "width": 17,
+            "needed": 40,
+            "text": "41"
+          },
+          {
+            "id": "seat41",
+            "width": 17,
+            "needed": 40,
+            "text": "42"
+          },
+          {
+            "id": "seat42",
+            "width": 17,
+            "needed": 40,
+            "text": "43"
+          },
+          {
+            "id": "seat43",
+            "width": 17,
+            "needed": 40,
+            "text": "44"
+          },
+          {
+            "id": "seat44",
+            "width": 17,
+            "needed": 40,
+            "text": "45"
+          },
+          {
+            "id": "seat45",
+            "width": 17,
+            "needed": 40,
+            "text": "46"
+          },
+          {
+            "id": "seat46",
+            "width": 17,
+            "needed": 40,
+            "text": "47"
+          },
+          {
+            "id": "seat47",
+            "width": 17,
+            "needed": 40,
+            "text": "48"
+          },
+          {
+            "id": "seat48",
+            "width": 17,
+            "needed": 40,
+            "text": "49"
+          },
+          {
+            "id": "seat49",
+            "width": 17,
+            "needed": 40,
+            "text": "50"
+          },
+          {
+            "id": "seat50",
+            "width": 17,
+            "needed": 40,
+            "text": "51"
+          },
+          {
+            "id": "seat51",
+            "width": 17,
+            "needed": 40,
+            "text": "52"
+          },
+          {
+            "id": "seat52",
+            "width": 17,
+            "needed": 40,
+            "text": "53"
+          },
+          {
+            "id": "seat53",
+            "width": 17,
+            "needed": 40,
+            "text": "54"
+          },
+          {
+            "id": "seat54",
+            "width": 17,
+            "needed": 40,
+            "text": "55"
+          },
+          {
+            "id": "seat55",
+            "width": 17,
+            "needed": 40,
+            "text": "56"
+          },
+          {
+            "id": "seat56",
+            "width": 17,
+            "needed": 40,
+            "text": "57"
+          },
+          {
+            "id": "seat57",
+            "width": 17,
+            "needed": 40,
+            "text": "58"
+          },
+          {
+            "id": "seat58",
+            "width": 17,
+            "needed": 40,
+            "text": "59"
+          },
+          {
+            "id": "seat59",
+            "width": 17,
+            "needed": 40,
+            "text": "60"
+          },
+          {
+            "id": "seat60",
+            "width": 17,
+            "needed": 40,
+            "text": "61"
+          },
+          {
+            "id": "seat61",
+            "width": 17,
+            "needed": 40,
+            "text": "62"
+          },
+          {
+            "id": "seat62",
+            "width": 17,
+            "needed": 40,
+            "text": "63"
+          },
+          {
+            "id": "seat63",
+            "width": 17,
+            "needed": 40,
+            "text": "64"
+          },
+          {
+            "id": "seat64",
+            "width": 17,
+            "needed": 40,
+            "text": "65"
+          },
+          {
+            "id": "seat65",
+            "width": 17,
+            "needed": 40,
+            "text": "66"
+          },
+          {
+            "id": "seat66",
+            "width": 17,
+            "needed": 40,
+            "text": "67"
+          },
+          {
+            "id": "seat67",
+            "width": 17,
+            "needed": 40,
+            "text": "68"
+          },
+          {
+            "id": "seat68",
+            "width": 17,
+            "needed": 40,
+            "text": "69"
+          },
+          {
+            "id": "seat69",
+            "width": 17,
+            "needed": 40,
+            "text": "70"
+          },
+          {
+            "id": "seat70",
+            "width": 17,
+            "needed": 40,
+            "text": "71"
+          },
+          {
+            "id": "seat71",
+            "width": 17,
+            "needed": 40,
+            "text": "72"
+          },
+          {
+            "id": "seat72",
+            "width": 17,
+            "needed": 40,
+            "text": "73"
+          },
+          {
+            "id": "seat73",
+            "width": 17,
+            "needed": 40,
+            "text": "74"
+          },
+          {
+            "id": "seat74",
+            "width": 17,
+            "needed": 40,
+            "text": "75"
+          },
+          {
+            "id": "seat75",
+            "width": 17,
+            "needed": 40,
+            "text": "76"
+          },
+          {
+            "id": "seat76",
+            "width": 17,
+            "needed": 40,
+            "text": "77"
+          },
+          {
+            "id": "seat77",
+            "width": 17,
+            "needed": 40,
+            "text": "78"
+          },
+          {
+            "id": "seat78",
+            "width": 17,
+            "needed": 40,
+            "text": "79"
+          },
+          {
+            "id": "seat79",
+            "width": 17,
+            "needed": 40,
+            "text": "80"
+          },
+          {
+            "id": "seat80",
+            "width": 17,
+            "needed": 40,
+            "text": "81"
+          },
+          {
+            "id": "seat81",
+            "width": 17,
+            "needed": 40,
+            "text": "82"
+          },
+          {
+            "id": "seat82",
+            "width": 17,
+            "needed": 40,
+            "text": "83"
+          },
+          {
+            "id": "seat83",
+            "width": 17,
+            "needed": 40,
+            "text": "84"
+          },
+          {
+            "id": "seat84",
+            "width": 17,
+            "needed": 40,
+            "text": "85"
+          },
+          {
+            "id": "seat85",
+            "width": 17,
+            "needed": 40,
+            "text": "86"
+          },
+          {
+            "id": "seat86",
+            "width": 17,
+            "needed": 40,
+            "text": "87"
+          },
+          {
+            "id": "seat87",
+            "width": 17,
+            "needed": 40,
+            "text": "88"
+          },
+          {
+            "id": "seat88",
+            "width": 17,
+            "needed": 40,
+            "text": "89"
+          },
+          {
+            "id": "seat89",
+            "width": 17,
+            "needed": 40,
+            "text": "90"
+          }
+        ],
+        "svg": []
+      },
+      {
+        "frame": 445,
+        "clipped": [
+          {
+            "id": "seat9",
+            "width": 17,
+            "needed": 40,
+            "text": "10"
+          },
+          {
+            "id": "seat10",
+            "width": 17,
+            "needed": 40,
+            "text": "11"
+          },
+          {
+            "id": "seat11",
+            "width": 17,
+            "needed": 40,
+            "text": "12"
+          },
+          {
+            "id": "seat12",
+            "width": 17,
+            "needed": 40,
+            "text": "13"
+          },
+          {
+            "id": "seat13",
+            "width": 17,
+            "needed": 40,
+            "text": "14"
+          },
+          {
+            "id": "seat14",
+            "width": 17,
+            "needed": 40,
+            "text": "15"
+          },
+          {
+            "id": "seat15",
+            "width": 17,
+            "needed": 40,
+            "text": "16"
+          },
+          {
+            "id": "seat16",
+            "width": 17,
+            "needed": 40,
+            "text": "17"
+          },
+          {
+            "id": "seat17",
+            "width": 17,
+            "needed": 40,
+            "text": "18"
+          },
+          {
+            "id": "seat18",
+            "width": 17,
+            "needed": 40,
+            "text": "19"
+          },
+          {
+            "id": "seat19",
+            "width": 17,
+            "needed": 40,
+            "text": "20"
+          },
+          {
+            "id": "seat20",
+            "width": 17,
+            "needed": 40,
+            "text": "21"
+          },
+          {
+            "id": "seat21",
+            "width": 17,
+            "needed": 40,
+            "text": "22"
+          },
+          {
+            "id": "seat22",
+            "width": 17,
+            "needed": 40,
+            "text": "23"
+          },
+          {
+            "id": "seat23",
+            "width": 17,
+            "needed": 40,
+            "text": "24"
+          },
+          {
+            "id": "seat24",
+            "width": 17,
+            "needed": 40,
+            "text": "25"
+          },
+          {
+            "id": "seat25",
+            "width": 17,
+            "needed": 40,
+            "text": "26"
+          },
+          {
+            "id": "seat26",
+            "width": 17,
+            "needed": 40,
+            "text": "27"
+          },
+          {
+            "id": "seat27",
+            "width": 17,
+            "needed": 40,
+            "text": "28"
+          },
+          {
+            "id": "seat28",
+            "width": 17,
+            "needed": 40,
+            "text": "29"
+          },
+          {
+            "id": "seat29",
+            "width": 17,
+            "needed": 40,
+            "text": "30"
+          },
+          {
+            "id": "seat30",
+            "width": 17,
+            "needed": 40,
+            "text": "31"
+          },
+          {
+            "id": "seat31",
+            "width": 17,
+            "needed": 40,
+            "text": "32"
+          },
+          {
+            "id": "seat32",
+            "width": 17,
+            "needed": 40,
+            "text": "33"
+          },
+          {
+            "id": "seat33",
+            "width": 17,
+            "needed": 40,
+            "text": "34"
+          },
+          {
+            "id": "seat34",
+            "width": 17,
+            "needed": 40,
+            "text": "35"
+          },
+          {
+            "id": "seat35",
+            "width": 17,
+            "needed": 40,
+            "text": "36"
+          },
+          {
+            "id": "seat36",
+            "width": 17,
+            "needed": 40,
+            "text": "37"
+          },
+          {
+            "id": "seat37",
+            "width": 17,
+            "needed": 40,
+            "text": "38"
+          },
+          {
+            "id": "seat38",
+            "width": 17,
+            "needed": 40,
+            "text": "39"
+          },
+          {
+            "id": "seat39",
+            "width": 17,
+            "needed": 40,
+            "text": "40"
+          },
+          {
+            "id": "seat40",
+            "width": 17,
+            "needed": 40,
+            "text": "41"
+          },
+          {
+            "id": "seat41",
+            "width": 17,
+            "needed": 40,
+            "text": "42"
+          },
+          {
+            "id": "seat42",
+            "width": 17,
+            "needed": 40,
+            "text": "43"
+          },
+          {
+            "id": "seat43",
+            "width": 17,
+            "needed": 40,
+            "text": "44"
+          },
+          {
+            "id": "seat44",
+            "width": 17,
+            "needed": 40,
+            "text": "45"
+          },
+          {
+            "id": "seat45",
+            "width": 17,
+            "needed": 40,
+            "text": "46"
+          },
+          {
+            "id": "seat46",
+            "width": 17,
+            "needed": 40,
+            "text": "47"
+          },
+          {
+            "id": "seat47",
+            "width": 17,
+            "needed": 40,
+            "text": "48"
+          },
+          {
+            "id": "seat48",
+            "width": 17,
+            "needed": 40,
+            "text": "49"
+          },
+          {
+            "id": "seat49",
+            "width": 17,
+            "needed": 40,
+            "text": "50"
+          },
+          {
+            "id": "seat50",
+            "width": 17,
+            "needed": 40,
+            "text": "51"
+          },
+          {
+            "id": "seat51",
+            "width": 17,
+            "needed": 40,
+            "text": "52"
+          },
+          {
+            "id": "seat52",
+            "width": 17,
+            "needed": 40,
+            "text": "53"
+          },
+          {
+            "id": "seat53",
+            "width": 17,
+            "needed": 40,
+            "text": "54"
+          },
+          {
+            "id": "seat54",
+            "width": 17,
+            "needed": 40,
+            "text": "55"
+          },
+          {
+            "id": "seat55",
+            "width": 17,
+            "needed": 40,
+            "text": "56"
+          },
+          {
+            "id": "seat56",
+            "width": 17,
+            "needed": 40,
+            "text": "57"
+          },
+          {
+            "id": "seat57",
+            "width": 17,
+            "needed": 40,
+            "text": "58"
+          },
+          {
+            "id": "seat58",
+            "width": 17,
+            "needed": 40,
+            "text": "59"
+          },
+          {
+            "id": "seat59",
+            "width": 17,
+            "needed": 40,
+            "text": "60"
+          },
+          {
+            "id": "seat60",
+            "width": 17,
+            "needed": 40,
+            "text": "61"
+          },
+          {
+            "id": "seat61",
+            "width": 17,
+            "needed": 40,
+            "text": "62"
+          },
+          {
+            "id": "seat62",
+            "width": 17,
+            "needed": 40,
+            "text": "63"
+          },
+          {
+            "id": "seat63",
+            "width": 17,
+            "needed": 40,
+            "text": "64"
+          },
+          {
+            "id": "seat64",
+            "width": 17,
+            "needed": 40,
+            "text": "65"
+          },
+          {
+            "id": "seat65",
+            "width": 17,
+            "needed": 40,
+            "text": "66"
+          },
+          {
+            "id": "seat66",
+            "width": 17,
+            "needed": 40,
+            "text": "67"
+          },
+          {
+            "id": "seat67",
+            "width": 17,
+            "needed": 40,
+            "text": "68"
+          },
+          {
+            "id": "seat68",
+            "width": 17,
+            "needed": 40,
+            "text": "69"
+          },
+          {
+            "id": "seat69",
+            "width": 17,
+            "needed": 40,
+            "text": "70"
+          },
+          {
+            "id": "seat70",
+            "width": 17,
+            "needed": 40,
+            "text": "71"
+          },
+          {
+            "id": "seat71",
+            "width": 17,
+            "needed": 40,
+            "text": "72"
+          },
+          {
+            "id": "seat72",
+            "width": 17,
+            "needed": 40,
+            "text": "73"
+          },
+          {
+            "id": "seat73",
+            "width": 17,
+            "needed": 40,
+            "text": "74"
+          },
+          {
+            "id": "seat74",
+            "width": 17,
+            "needed": 40,
+            "text": "75"
+          },
+          {
+            "id": "seat75",
+            "width": 17,
+            "needed": 40,
+            "text": "76"
+          },
+          {
+            "id": "seat76",
+            "width": 17,
+            "needed": 40,
+            "text": "77"
+          },
+          {
+            "id": "seat77",
+            "width": 17,
+            "needed": 40,
+            "text": "78"
+          },
+          {
+            "id": "seat78",
+            "width": 17,
+            "needed": 40,
+            "text": "79"
+          },
+          {
+            "id": "seat79",
+            "width": 17,
+            "needed": 40,
+            "text": "80"
+          },
+          {
+            "id": "seat80",
+            "width": 17,
+            "needed": 40,
+            "text": "81"
+          },
+          {
+            "id": "seat81",
+            "width": 17,
+            "needed": 40,
+            "text": "82"
+          },
+          {
+            "id": "seat82",
+            "width": 17,
+            "needed": 40,
+            "text": "83"
+          },
+          {
+            "id": "seat83",
+            "width": 17,
+            "needed": 40,
+            "text": "84"
+          },
+          {
+            "id": "seat84",
+            "width": 17,
+            "needed": 40,
+            "text": "85"
+          },
+          {
+            "id": "seat85",
+            "width": 17,
+            "needed": 40,
+            "text": "86"
+          },
+          {
+            "id": "seat86",
+            "width": 17,
+            "needed": 40,
+            "text": "87"
+          },
+          {
+            "id": "seat87",
+            "width": 17,
+            "needed": 40,
+            "text": "88"
+          },
+          {
+            "id": "seat88",
+            "width": 17,
+            "needed": 40,
+            "text": "89"
+          },
+          {
+            "id": "seat89",
+            "width": 17,
+            "needed": 40,
+            "text": "90"
+          }
+        ],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/27-air.json",
+    "frames": [
+      156,
+      367,
+      535
+    ],
+    "pixels": [
+      "f0291a5f83fcf9d3607a4d54f8d4a66b85163567b38491d6f4fbdbe34d6c7f76",
+      "fdec6e4d092085f8c9beb3ea016b6d49d2cf9faa0aa21856dd24fa073a605514",
+      "cfc18701c1849e80a722662c445461a2eb41e09b1f171f25818a31f1b9ca2375",
+      "f0291a5f83fcf9d3607a4d54f8d4a66b85163567b38491d6f4fbdbe34d6c7f76"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 156,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 367,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 535,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/28-night.json",
+    "frames": [
+      191,
+      448,
+      655
+    ],
+    "pixels": [
+      "4c029592de6da213eadff9d8af940c49013633b5da3b228877f272b9929f8de3",
+      "d5a907e4a8696b1953ef85db9f7183148151411fc752f19a6d8a2cf13a420c9e",
+      "15fc8ff05900cce1aadf02b278c939d35a85d182ff7312d095bfa209c07db3f4",
+      "4c029592de6da213eadff9d8af940c49013633b5da3b228877f272b9929f8de3"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 191,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 448,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 655,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/29-gallery.json",
+    "frames": [
+      261,
+      612,
+      895
+    ],
+    "pixels": [
+      "b7b0691f1d063d75bed53bc6e214bbe01506bf9cc8446c5bede4a4c959717daa",
+      "2a8f038e37cad55d181220522698f2188e82673828246390c5514fe00b6d3124",
+      "1294e4aef8f3dd99be1991f30f61cac41b6a5e3d6bf39a4cb81a031ec2657d52",
+      "b7b0691f1d063d75bed53bc6e214bbe01506bf9cc8446c5bede4a4c959717daa"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 261,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 612,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 895,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "scenes/30-microgrid.json",
+    "frames": [
+      391,
+      918,
+      1345
+    ],
+    "pixels": [
+      "839c38def9adc59ed78ff42001525d1e2d2c13c244c6d49c6f301574f1b26c8e",
+      "c4b71db76c9e8f3ecc2cccd8326c8ed7d38efe80848aa34a74fd12bb62efcf1f",
+      "133fc5f49875f5368b7afd2b4df96351fa5700d82dd73ff54898759c216fe6cd",
+      "839c38def9adc59ed78ff42001525d1e2d2c13c244c6d49c6f301574f1b26c8e"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 391,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 918,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 1345,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "probes/wide.json",
+    "frames": [
+      30,
+      60,
+      88
+    ],
+    "pixels": [
+      "fa6c77da64a3f1d6deb3da2a3e4bb2205abe5544f238c7aec5cb1da5105e3d06",
+      "fa6c77da64a3f1d6deb3da2a3e4bb2205abe5544f238c7aec5cb1da5105e3d06",
+      "fa6c77da64a3f1d6deb3da2a3e4bb2205abe5544f238c7aec5cb1da5105e3d06",
+      "fa6c77da64a3f1d6deb3da2a3e4bb2205abe5544f238c7aec5cb1da5105e3d06"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 30,
+        "clipped": [
+          {
+            "id": "row1",
+            "width": 844,
+            "needed": 969,
+            "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ"
+          }
+        ],
+        "svg": []
+      },
+      {
+        "frame": 60,
+        "clipped": [
+          {
+            "id": "row1",
+            "width": 844,
+            "needed": 969,
+            "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ"
+          }
+        ],
+        "svg": []
+      },
+      {
+        "frame": 88,
+        "clipped": [
+          {
+            "id": "row1",
+            "width": 844,
+            "needed": 969,
+            "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ"
+          }
+        ],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "probes/padding.json",
+    "frames": [
+      30,
+      60,
+      88
+    ],
+    "pixels": [
+      "a85379bf8ccf495d9a06643e76043cc7c8ed13021cc83d50f2a1b45796536a0e",
+      "a85379bf8ccf495d9a06643e76043cc7c8ed13021cc83d50f2a1b45796536a0e",
+      "a85379bf8ccf495d9a06643e76043cc7c8ed13021cc83d50f2a1b45796536a0e",
+      "a85379bf8ccf495d9a06643e76043cc7c8ed13021cc83d50f2a1b45796536a0e"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 30,
+        "clipped": [
+          {
+            "id": "seat69",
+            "width": 17,
+            "needed": 40,
+            "text": "70"
+          }
+        ],
+        "svg": []
+      },
+      {
+        "frame": 60,
+        "clipped": [
+          {
+            "id": "seat69",
+            "width": 17,
+            "needed": 40,
+            "text": "70"
+          }
+        ],
+        "svg": []
+      },
+      {
+        "frame": 88,
+        "clipped": [
+          {
+            "id": "seat69",
+            "width": 17,
+            "needed": 40,
+            "text": "70"
+          }
+        ],
+        "svg": []
+      }
+    ]
+  },
+  {
+    "file": "probes/focus-drag.json",
+    "frames": [
+      30,
+      60,
+      88
+    ],
+    "pixels": [
+      "9614fefd549b04dc7870bbc8d1402e2e60a98746b5f3564f5a2829892816a540",
+      "7d526e045c54e8d517c36034f2ffdaa6260d87b2fc2e3190a836d6e48127db21",
+      "0c5352f491980da4e60cb6e6a3fc4ad02317a1dcb5e8517ca77bfb178a69218f",
+      "9614fefd549b04dc7870bbc8d1402e2e60a98746b5f3564f5a2829892816a540"
+    ],
+    "match": true,
+    "dom": [
+      {
+        "frame": 30,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 60,
+        "clipped": [],
+        "svg": []
+      },
+      {
+        "frame": 88,
+        "clipped": [],
+        "svg": []
+      }
+    ]
+  }
+]

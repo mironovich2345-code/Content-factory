@@ -1,0 +1,178 @@
+{
+  "duration": 15,
+  "theme": "editorial",
+  "background": "#F7F0E5",
+  "ink": "#202523",
+  "accent": "#A8371E",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "РУССКИЙ ЯЗЫК     /     ПРАКТИКА",
+      "color": "#A8371E"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#A8371E",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Куда поставить\nзапятую?",
+        "highlight": [
+          2
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "q",
+      "kind": "button",
+      "x": 90,
+      "y": 605,
+      "w": 900,
+      "h": 204,
+      "size": 60,
+      "t": 1,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#E8DECE",
+      "color": "#202523",
+      "text": "Когда стемнело мы ушли.",
+      "typing": {
+        "t": 1.23,
+        "dur": 3.95
+      }
+    },
+    {
+      "id": "a",
+      "kind": "button",
+      "x": 90,
+      "y": 605,
+      "w": 900,
+      "h": 204,
+      "size": 60,
+      "t": 6,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#E8DECE",
+      "color": "#202523",
+      "text": "Когда стемнело, мы ушли."
+    },
+    {
+      "id": "rule",
+      "kind": "graphic",
+      "x": 90,
+      "y": 898,
+      "w": 900,
+      "h": 505,
+      "size": 56,
+      "t": 7.63,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Придаточная часть стоит перед главной. На границе этих частей сложного предложения нужна запятая.",
+        "highlight": [
+          12
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 50,
+      "t": 11.37,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#A8371E",
+      "color": "#F7F0E5",
+      "text": "Сначала найдите основы"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "highlight",
+        "targets": [
+          "a"
+        ],
+        "t": 6.51,
+        "dur": 2.26
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": [
+      {
+        "items": [
+          "q"
+        ]
+      },
+      {
+        "items": [
+          "a"
+        ],
+        "transition": {
+          "type": "wipe",
+          "t": 6.041,
+          "dur": 1.45
+        }
+      }
+    ]
+  }
+}

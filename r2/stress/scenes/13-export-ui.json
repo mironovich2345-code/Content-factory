@@ -1,0 +1,163 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#102F28",
+  "ink": "#F9F5DC",
+  "accent": "#E9D771",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ЭКСПОРТ     /     ИЗДАТЕЛЬ",
+      "color": "#E9D771"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#E9D771",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Из заметок\nв книгу",
+        "highlight": [
+          3
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "shell",
+      "kind": "terminal",
+      "x": 90,
+      "y": 578,
+      "w": 900,
+      "h": 763,
+      "size": 43,
+      "t": 0.52,
+      "enter": 0.31,
+      "entrance": "fade",
+      "title": "Сборка рукописи",
+      "gap": 130,
+      "lines": [
+        {
+          "t": 1,
+          "text": "собрать главы",
+          "typing": 1.64
+        },
+        {
+          "t": 2.91,
+          "text": "Проверка ссылок",
+          "progress": {
+            "t": 3,
+            "dur": 2.27
+          }
+        },
+        {
+          "t": 5.35,
+          "text": "Вёрстка 128 страниц",
+          "progress": {
+            "t": 5.57,
+            "dur": 2.55
+          }
+        },
+        {
+          "t": 8.48,
+          "text": "Готово",
+          "state": "success"
+        }
+      ]
+    },
+    {
+      "id": "get",
+      "kind": "button",
+      "x": 90,
+      "y": 1520,
+      "w": 900,
+      "h": 151,
+      "size": 55,
+      "t": 9.43,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#E9D771",
+      "color": "#102F28",
+      "text": "Скачать PDF"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "highlight",
+        "targets": [
+          "get"
+        ],
+        "t": 11.73,
+        "dur": 2.65,
+        "color": "#F9F5DC"
+      }
+    ],
+    "scenes": []
+  },
+  "cursor": {
+    "x": 747,
+    "y": 1480,
+    "size": 62,
+    "events": [
+      {
+        "t": 2.234,
+        "dur": 2.21,
+        "target": "shell",
+        "action": "hover",
+        "u": 0.26,
+        "v": 0.48
+      },
+      {
+        "t": 9.22,
+        "dur": 2.318,
+        "target": "get",
+        "action": "click"
+      }
+    ]
+  }
+}

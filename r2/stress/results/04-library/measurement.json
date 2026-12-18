@@ -1,0 +1,15 @@
+{
+  "scene": "04-library",
+  "seconds": 15,
+  "prep_s": 1.865,
+  "render_s": 45.506,
+  "qc_s": 3.939,
+  "wall_s": 52.405,
+  "peak_mib": 1588.2,
+  "bytes": 1043466,
+  "frames": 450,
+  "qc": "WARNING",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

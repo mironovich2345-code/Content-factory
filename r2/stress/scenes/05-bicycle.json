@@ -1,0 +1,167 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#101C32",
+  "ink": "#F7F3E7",
+  "accent": "#57E1C1",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "СПИЦА     /     ВЕЛОМАСТЕРСКАЯ",
+      "color": "#57E1C1"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#57E1C1",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Велосипед\nк сезону",
+        "highlight": [
+          2
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "cost",
+      "kind": "graphic",
+      "x": 90,
+      "y": 565,
+      "w": 900,
+      "h": 300,
+      "size": 185,
+      "t": 0.7,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 990,
+        "unit": " ₽",
+        "align": "center"
+      },
+      "animate": 5.4,
+      "color": "#57E1C1"
+    },
+    {
+      "id": "fix",
+      "kind": "graphic",
+      "x": 90,
+      "y": 910,
+      "w": 900,
+      "h": 520,
+      "size": 53,
+      "t": 2,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "sequence",
+        "mode": "checklist",
+        "steps": [
+          {
+            "title": "Настроим тормоза",
+            "detail": "Проверим колодки"
+          },
+          {
+            "title": "Подкачаем шины",
+            "detail": "Подберём давление"
+          },
+          {
+            "title": "Смажем цепь",
+            "detail": "Очистим звёзды"
+          }
+        ]
+      },
+      "animate": 8.5
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 11,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#57E1C1",
+      "color": "#101C32",
+      "text": "Записаться на осмотр"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "pop",
+        "targets": [
+          "cost"
+        ],
+        "t": 0.8,
+        "dur": 1.1
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "cost"
+        ],
+        "t": 6.2,
+        "dur": 2.1
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

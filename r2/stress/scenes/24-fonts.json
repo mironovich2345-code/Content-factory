@@ -1,0 +1,178 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#102F28",
+  "ink": "#F9F5DC",
+  "accent": "#E9D771",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ШРИФТЫ     /     ЭКРАН",
+      "color": "#E9D771"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#E9D771",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Что удобнее\nчитать?",
+        "highlight": [
+          2
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "tag0",
+      "kind": "label",
+      "x": 90,
+      "y": 562,
+      "w": 900,
+      "h": 86,
+      "size": 44,
+      "t": 1,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "Антиква",
+      "color": "#E9D771"
+    },
+    {
+      "id": "row0",
+      "kind": "button",
+      "x": 90,
+      "y": 698,
+      "w": 900,
+      "h": 210,
+      "size": 61,
+      "t": 1.57,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ",
+      "font": "Liberation Serif"
+    },
+    {
+      "id": "tag1",
+      "kind": "label",
+      "x": 90,
+      "y": 1006,
+      "w": 900,
+      "h": 86,
+      "size": 44,
+      "t": 4,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "Моноширинный",
+      "color": "#E9D771"
+    },
+    {
+      "id": "row1",
+      "kind": "button",
+      "x": 90,
+      "y": 1142,
+      "w": 900,
+      "h": 210,
+      "size": 61,
+      "t": 4.57,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ",
+      "font": "DejaVu Sans Mono"
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 49,
+      "t": 10.5,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#E9D771",
+      "color": "#102F28",
+      "text": "Сравните ширину строки"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "focus",
+        "targets": [
+          "row0",
+          "tag0"
+        ],
+        "t": 2.8,
+        "dur": 2.65
+      },
+      {
+        "type": "focus",
+        "targets": [
+          "row1",
+          "tag1"
+        ],
+        "t": 6.13,
+        "dur": 3.44
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

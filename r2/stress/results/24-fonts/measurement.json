@@ -1,0 +1,15 @@
+{
+  "scene": "24-fonts",
+  "seconds": 15,
+  "prep_s": 1.718,
+  "render_s": 44.232,
+  "qc_s": 3.627,
+  "wall_s": 50.604,
+  "peak_mib": 1554.7,
+  "bytes": 1201536,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

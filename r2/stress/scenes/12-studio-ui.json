@@ -1,0 +1,256 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#261533",
+  "ink": "#FFF0EA",
+  "accent": "#FFA790",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "МИКШЕР     /     ДОРОЖКИ",
+      "color": "#FFA790"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#FFA790",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Соберите\nритм",
+        "highlight": [
+          1
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "s0",
+      "kind": "button",
+      "x": 90,
+      "y": 610,
+      "w": 376,
+      "h": 186,
+      "size": 44,
+      "t": 0.5,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#EAAB8E",
+      "color": "#261533",
+      "text": "Бас"
+    },
+    {
+      "id": "d0",
+      "kind": "button",
+      "x": 614,
+      "y": 610,
+      "w": 376,
+      "h": 186,
+      "size": 49,
+      "t": 0.5,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#452752",
+      "color": "#FFF0EA",
+      "text": "1",
+      "z": -1
+    },
+    {
+      "id": "s1",
+      "kind": "button",
+      "x": 90,
+      "y": 874,
+      "w": 376,
+      "h": 186,
+      "size": 44,
+      "t": 0.5,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#ABCEEC",
+      "color": "#261533",
+      "text": "Ударные"
+    },
+    {
+      "id": "d1",
+      "kind": "button",
+      "x": 614,
+      "y": 874,
+      "w": 376,
+      "h": 186,
+      "size": 49,
+      "t": 0.5,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#452752",
+      "color": "#FFF0EA",
+      "text": "2",
+      "z": -1
+    },
+    {
+      "id": "s2",
+      "kind": "button",
+      "x": 90,
+      "y": 1138,
+      "w": 376,
+      "h": 186,
+      "size": 44,
+      "t": 0.5,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#DFC0FB",
+      "color": "#261533",
+      "text": "Клавиши"
+    },
+    {
+      "id": "d2",
+      "kind": "button",
+      "x": 614,
+      "y": 1138,
+      "w": 376,
+      "h": 186,
+      "size": 49,
+      "t": 0.5,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#452752",
+      "color": "#FFF0EA",
+      "text": "3",
+      "z": -1
+    },
+    {
+      "id": "link",
+      "kind": "graphic",
+      "x": 486,
+      "y": 900,
+      "w": 105,
+      "h": 85,
+      "size": 44,
+      "t": 0.75,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "connection",
+        "dashed": true
+      },
+      "animate": 2
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 11.32,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#FFA790",
+      "color": "#261533",
+      "text": "Три дорожки в проекте"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  },
+  "cursor": {
+    "x": 747,
+    "y": 1480,
+    "size": 62,
+    "events": [
+      {
+        "t": 1.0,
+        "dur": 0.99,
+        "target": "s0",
+        "action": "hover"
+      },
+      {
+        "t": 2.1,
+        "dur": 1.67,
+        "target": "d0",
+        "action": "drag",
+        "from": "s0"
+      },
+      {
+        "t": 4.35,
+        "dur": 0.99,
+        "target": "s1",
+        "action": "hover"
+      },
+      {
+        "t": 5.45,
+        "dur": 1.67,
+        "target": "d1",
+        "action": "drag",
+        "from": "s1"
+      },
+      {
+        "t": 7.7,
+        "dur": 0.99,
+        "target": "s2",
+        "action": "hover"
+      },
+      {
+        "t": 8.8,
+        "dur": 1.67,
+        "target": "d2",
+        "action": "drag",
+        "from": "s2"
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "scene": "26-seats",
+  "seconds": 15,
+  "prep_s": 1.543,
+  "render_s": 53.06,
+  "qc_s": 4.337,
+  "wall_s": 59.882,
+  "peak_mib": 1688.8,
+  "bytes": 3340617,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

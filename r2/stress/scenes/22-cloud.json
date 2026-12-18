@@ -1,0 +1,199 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#101C32",
+  "ink": "#F7F3E7",
+  "accent": "#57E1C1",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ХРАНИЛИЩЕ     /     ТАРИФЫ",
+      "color": "#57E1C1"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#57E1C1",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Сколько места\nнужно для фото?",
+        "highlight": [
+          4
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "price0",
+      "kind": "graphic",
+      "x": 90,
+      "y": 565,
+      "w": 900,
+      "h": 200,
+      "size": 56,
+      "t": 1.0,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "info",
+        "title": "Личный",
+        "detail": "99 ₽ в месяц",
+        "icon": "spark"
+      },
+      "animate": 1.73,
+      "fill": "#203351"
+    },
+    {
+      "id": "gb0",
+      "kind": "graphic",
+      "x": 90,
+      "y": 781,
+      "w": 900,
+      "h": 155,
+      "size": 89,
+      "t": 1.74,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 100,
+        "unit": " ГБ",
+        "align": "center"
+      },
+      "animate": 3.92,
+      "color": "#57E1C1"
+    },
+    {
+      "id": "price1",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1004,
+      "w": 900,
+      "h": 200,
+      "size": 56,
+      "t": 4.75,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "info",
+        "title": "Семейный",
+        "detail": "349 ₽ в месяц",
+        "icon": "spark"
+      },
+      "animate": 1.73,
+      "fill": "#203351"
+    },
+    {
+      "id": "gb1",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1220,
+      "w": 900,
+      "h": 155,
+      "size": 89,
+      "t": 5.49,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 500,
+        "unit": " ГБ",
+        "align": "center"
+      },
+      "animate": 3.92,
+      "color": "#57E1C1"
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 46,
+      "t": 11.37,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#57E1C1",
+      "color": "#101C32",
+      "text": "Семейный дешевле за ГБ"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "stagger",
+        "targets": [
+          "price0",
+          "price1"
+        ],
+        "t": 1,
+        "dur": 1.3,
+        "gap": 3.8,
+        "direction": "left"
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "price1"
+        ],
+        "t": 9.3,
+        "dur": 2.1
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

@@ -1,0 +1,246 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#101C32",
+  "ink": "#F7F3E7",
+  "accent": "#57E1C1",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "АСТРОНОМИЯ     /     СВЕТ",
+      "color": "#57E1C1"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#57E1C1",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Откуда берутся\nфазы Луны?",
+        "highlight": [
+          3
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "moon0",
+      "kind": "graphic",
+      "x": 100,
+      "y": 645,
+      "w": 260,
+      "h": 260,
+      "size": 50,
+      "t": 1.0,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "icon",
+        "name": "moon",
+        "fromPhase": 0,
+        "phase": 0.01
+      },
+      "animate": 2.1,
+      "color": "#57E1C1"
+    },
+    {
+      "id": "l0",
+      "kind": "button",
+      "x": 90,
+      "y": 947,
+      "w": 284,
+      "h": 95,
+      "size": 37,
+      "t": 2.0,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#203351",
+      "color": "#F7F3E7",
+      "text": "Новолуние"
+    },
+    {
+      "id": "moon1",
+      "kind": "graphic",
+      "x": 405,
+      "y": 645,
+      "w": 260,
+      "h": 260,
+      "size": 50,
+      "t": 2.3200000000000003,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "icon",
+        "name": "moon",
+        "fromPhase": 0,
+        "phase": 0.5
+      },
+      "animate": 2.1,
+      "color": "#57E1C1"
+    },
+    {
+      "id": "l1",
+      "kind": "button",
+      "x": 396,
+      "y": 947,
+      "w": 284,
+      "h": 95,
+      "size": 37,
+      "t": 3.3200000000000003,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#203351",
+      "color": "#F7F3E7",
+      "text": "Четверть"
+    },
+    {
+      "id": "moon2",
+      "kind": "graphic",
+      "x": 710,
+      "y": 645,
+      "w": 260,
+      "h": 260,
+      "size": 50,
+      "t": 3.64,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "icon",
+        "name": "moon",
+        "fromPhase": 0,
+        "phase": 1
+      },
+      "animate": 2.1,
+      "color": "#57E1C1"
+    },
+    {
+      "id": "l2",
+      "kind": "button",
+      "x": 702,
+      "y": 947,
+      "w": 284,
+      "h": 95,
+      "size": 37,
+      "t": 4.640000000000001,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#203351",
+      "color": "#F7F3E7",
+      "text": "Полнолуние"
+    },
+    {
+      "id": "why",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1130,
+      "w": 900,
+      "h": 255,
+      "size": 65,
+      "t": 6,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Мы видим разную долю\nосвещённой стороны",
+        "highlight": [
+          5
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 50,
+      "t": 10.411,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#57E1C1",
+      "color": "#101C32",
+      "text": "Полный цикл ≈ 29,5 суток"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "stagger",
+        "targets": [
+          "moon0",
+          "moon1",
+          "moon2"
+        ],
+        "t": 1,
+        "dur": 1.15,
+        "gap": 1.35,
+        "direction": "down"
+      },
+      {
+        "type": "focus",
+        "targets": [
+          "moon1",
+          "l1"
+        ],
+        "t": 5.2,
+        "dur": 2.35
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

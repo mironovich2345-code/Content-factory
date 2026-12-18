@@ -1,0 +1,15 @@
+{
+  "scene": "29-gallery",
+  "seconds": 30,
+  "prep_s": 1.709,
+  "render_s": 87.223,
+  "qc_s": 9.117,
+  "wall_s": 98.919,
+  "peak_mib": 1639.8,
+  "bytes": 4289708,
+  "frames": 900,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

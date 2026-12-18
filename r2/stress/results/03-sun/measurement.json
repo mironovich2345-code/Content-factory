@@ -1,0 +1,15 @@
+{
+  "scene": "03-sun",
+  "seconds": 15,
+  "prep_s": 1.525,
+  "render_s": 40.717,
+  "qc_s": 3.426,
+  "wall_s": 46.891,
+  "peak_mib": 1554.5,
+  "bytes": 1029368,
+  "frames": 450,
+  "qc": "WARNING",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

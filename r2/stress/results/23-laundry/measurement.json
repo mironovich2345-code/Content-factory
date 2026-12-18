@@ -1,0 +1,15 @@
+{
+  "scene": "23-laundry",
+  "seconds": 15,
+  "prep_s": 1.513,
+  "render_s": 43.71,
+  "qc_s": 3.606,
+  "wall_s": 49.798,
+  "peak_mib": 1571.6,
+  "bytes": 808019,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

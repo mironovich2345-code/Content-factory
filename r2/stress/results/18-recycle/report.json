@@ -1,0 +1,225 @@
+{
+  "status": "WARNING",
+  "video": "r2/stress/results/18-recycle/clip.mp4",
+  "scene": "r2/stress/scenes/18-recycle.json",
+  "config": {
+    "decorations": [],
+    "sceneThreshold": 0.35,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "requireAudio": false,
+    "fpsTolerance": 0.01,
+    "frameTolerance": 1,
+    "blackLevel": 12,
+    "uniformStd": 1.5,
+    "stillDelta": 0.28,
+    "black": [
+      0.16,
+      0.6
+    ],
+    "blank": [
+      0.5,
+      1.5
+    ],
+    "freeze": [
+      2.5,
+      5
+    ],
+    "silence": [
+      1.5,
+      4
+    ],
+    "silentDb": -50,
+    "clipLevel": 0.999,
+    "clipRatio": 0.005,
+    "clipping": [
+      0.05,
+      0.25
+    ],
+    "dcOffset": 0.12,
+    "audioDrift": 0.25,
+    "minFont": 28,
+    "overlap": 0.15,
+    "allow": [],
+    "duration": 15
+  },
+  "metrics": {
+    "audio": false,
+    "container": "isom",
+    "width": 1080,
+    "height": 1920,
+    "codec": "h264",
+    "fps": 30,
+    "duration": 15,
+    "frames": 450
+  },
+  "issues": [
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 2.4,
+      "end": 10.6,
+      "id": "v1",
+      "description": "Возможное перекрытие с row1",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 3.1,
+      "end": 10.6,
+      "id": "v2",
+      "description": "Возможное перекрытие с row2",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 3.8,
+      "end": 10.6,
+      "id": "v3",
+      "description": "Возможное перекрытие с row3",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 1.7,
+      "end": 14.9,
+      "id": "v0",
+      "description": "Возможное перекрытие с row0",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 11.4,
+      "end": 14.9,
+      "id": "v1",
+      "description": "Возможное перекрытие с row1",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 11.4,
+      "end": 14.9,
+      "id": "v2",
+      "description": "Возможное перекрытие с row2",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 11.4,
+      "end": 14.9,
+      "id": "v3",
+      "description": "Возможное перекрытие с row3",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    }
+  ],
+  "chromium": [
+    "Точные размеры шрифта и глифов после загрузки шрифтов",
+    "Переносы, обрезка и многоточия в DOM, SVG getBBox",
+    "Маски, фильтры, реальная видимость, контраст и наложения при анимации"
+  ],
+  "sheets": [
+    {
+      "name": "contact-1.png",
+      "frames": [
+        {
+          "frame": 0,
+          "labels": [
+            "Начало"
+          ]
+        },
+        {
+          "frame": 2,
+          "labels": [
+            "Заголовок h"
+          ]
+        },
+        {
+          "frame": 51,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 72,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 93,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 114,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 195,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 206,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 216,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 249,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 318,
+          "labels": [
+            "OVERLAP конец"
+          ]
+        },
+        {
+          "frame": 342,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 395,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 447,
+          "labels": [
+            "OVERLAP конец"
+          ]
+        },
+        {
+          "frame": 449,
+          "labels": [
+            "Конец"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "scene": "13-export-ui",
+  "seconds": 15,
+  "prep_s": 1.807,
+  "render_s": 44.457,
+  "qc_s": 3.294,
+  "wall_s": 51.063,
+  "peak_mib": 1570.3,
+  "bytes": 427714,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

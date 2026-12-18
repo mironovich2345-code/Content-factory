@@ -1,0 +1,314 @@
+{
+  "duration": 15,
+  "theme": "education",
+  "background": "#FFF4D9",
+  "ink": "#222045",
+  "accent": "#6035BB",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "СОРТИРОВКА     /     100 КГ",
+      "color": "#6035BB"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#6035BB",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Что сдали\nна переработку?",
+        "highlight": [
+          3
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "row0",
+      "kind": "label",
+      "x": 90,
+      "y": 568,
+      "w": 900,
+      "h": 105,
+      "size": 51,
+      "t": 1.0,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "Бумага"
+    },
+    {
+      "id": "v0",
+      "kind": "graphic",
+      "x": 770,
+      "y": 568,
+      "w": 220,
+      "h": 105,
+      "size": 64,
+      "t": 1.6,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 46,
+        "unit": "%",
+        "align": "center"
+      },
+      "animate": 4.68,
+      "color": "#6035BB"
+    },
+    {
+      "id": "bar0",
+      "kind": "progress",
+      "x": 90,
+      "y": 690,
+      "w": 874,
+      "h": 46,
+      "size": 48,
+      "t": 0,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "",
+      "progress": {
+        "t": 1.8,
+        "dur": 5.3
+      },
+      "color": "#6035BB"
+    },
+    {
+      "id": "row1",
+      "kind": "label",
+      "x": 90,
+      "y": 794,
+      "w": 900,
+      "h": 105,
+      "size": 51,
+      "t": 1.7,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "Стекло"
+    },
+    {
+      "id": "v1",
+      "kind": "graphic",
+      "x": 770,
+      "y": 794,
+      "w": 220,
+      "h": 105,
+      "size": 64,
+      "t": 2.3,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 28,
+        "unit": "%",
+        "align": "center"
+      },
+      "animate": 4.68,
+      "color": "#6035BB"
+    },
+    {
+      "id": "bar1",
+      "kind": "progress",
+      "x": 90,
+      "y": 916,
+      "w": 532,
+      "h": 46,
+      "size": 48,
+      "t": 0,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "",
+      "progress": {
+        "t": 2.5,
+        "dur": 5.3
+      },
+      "color": "#6035BB"
+    },
+    {
+      "id": "row2",
+      "kind": "label",
+      "x": 90,
+      "y": 1020,
+      "w": 900,
+      "h": 105,
+      "size": 51,
+      "t": 2.4,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "Пластик"
+    },
+    {
+      "id": "v2",
+      "kind": "graphic",
+      "x": 770,
+      "y": 1020,
+      "w": 220,
+      "h": 105,
+      "size": 64,
+      "t": 3.0,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 19,
+        "unit": "%",
+        "align": "center"
+      },
+      "animate": 4.68,
+      "color": "#6035BB"
+    },
+    {
+      "id": "bar2",
+      "kind": "progress",
+      "x": 90,
+      "y": 1142,
+      "w": 361,
+      "h": 46,
+      "size": 48,
+      "t": 0,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "",
+      "progress": {
+        "t": 3.2,
+        "dur": 5.3
+      },
+      "color": "#6035BB"
+    },
+    {
+      "id": "row3",
+      "kind": "label",
+      "x": 90,
+      "y": 1246,
+      "w": 900,
+      "h": 105,
+      "size": 51,
+      "t": 3.0999999999999996,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "Металл"
+    },
+    {
+      "id": "v3",
+      "kind": "graphic",
+      "x": 770,
+      "y": 1246,
+      "w": 220,
+      "h": 105,
+      "size": 64,
+      "t": 3.6999999999999997,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 7,
+        "unit": "%",
+        "align": "center"
+      },
+      "animate": 4.68,
+      "color": "#6035BB"
+    },
+    {
+      "id": "bar3",
+      "kind": "progress",
+      "x": 90,
+      "y": 1368,
+      "w": 133,
+      "h": 46,
+      "size": 48,
+      "t": 0,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "",
+      "progress": {
+        "t": 3.8999999999999995,
+        "dur": 5.3
+      },
+      "color": "#6035BB"
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 46,
+      "t": 11.4,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#6035BB",
+      "color": "#FFF4D9",
+      "text": "Почти половина — бумага"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "focus",
+        "targets": [
+          "row0",
+          "v0",
+          "bar0"
+        ],
+        "t": 9.7,
+        "dur": 2.58
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

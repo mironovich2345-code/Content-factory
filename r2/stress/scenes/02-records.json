@@ -1,0 +1,188 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#261533",
+  "ink": "#FFF0EA",
+  "accent": "#FFA790",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ШУМ     /     ВИНИЛ",
+      "color": "#FFA790"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#FFA790",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Дайте звуку\nвторой шанс",
+        "highlight": [
+          3
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "groove",
+      "kind": "wave",
+      "x": 90,
+      "y": 585,
+      "w": 900,
+      "h": 300,
+      "size": 48,
+      "t": 0.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "",
+      "color": "#FFA790",
+      "seed": 68
+    },
+    {
+      "id": "v0",
+      "kind": "button",
+      "x": 90,
+      "y": 945,
+      "w": 900,
+      "h": 145,
+      "size": 53,
+      "t": 0.8,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#452752",
+      "color": "#FFF0EA",
+      "text": "Чистка пластинки"
+    },
+    {
+      "id": "v1",
+      "kind": "button",
+      "x": 90,
+      "y": 1119,
+      "w": 900,
+      "h": 145,
+      "size": 53,
+      "t": 0.8,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#452752",
+      "color": "#FFF0EA",
+      "text": "Новый конверт"
+    },
+    {
+      "id": "v2",
+      "kind": "button",
+      "x": 90,
+      "y": 1293,
+      "w": 900,
+      "h": 145,
+      "size": 53,
+      "t": 0.8,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#452752",
+      "color": "#FFF0EA",
+      "text": "Проверка звука"
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 10.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#FFA790",
+      "color": "#261533",
+      "text": "Принесите свой винил"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "stagger",
+        "targets": [
+          "v0",
+          "v1",
+          "v2"
+        ],
+        "t": 1.213,
+        "dur": 1.6,
+        "gap": 1.84,
+        "direction": "up"
+      },
+      {
+        "type": "focus",
+        "targets": [
+          "v2"
+        ],
+        "t": 6.87,
+        "dur": 2.1
+      },
+      {
+        "type": "highlight",
+        "targets": [
+          "v2"
+        ],
+        "t": 6.87,
+        "dur": 2.1
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

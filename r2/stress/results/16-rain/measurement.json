@@ -1,0 +1,15 @@
+{
+  "scene": "16-rain",
+  "seconds": 15,
+  "prep_s": 1.518,
+  "render_s": 40.882,
+  "qc_s": 3.382,
+  "wall_s": 46.773,
+  "peak_mib": 1589.4,
+  "bytes": 514114,
+  "frames": 450,
+  "qc": "WARNING",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

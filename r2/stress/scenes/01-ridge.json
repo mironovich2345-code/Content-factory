@@ -1,0 +1,166 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#102F28",
+  "ink": "#F9F5DC",
+  "accent": "#E9D771",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ТРОПА     /     ВЫХОДНЫЕ",
+      "color": "#E9D771"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#E9D771",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Рассвет\nна перевале",
+        "highlight": [
+          2
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "mount",
+      "kind": "graphic",
+      "x": 90,
+      "y": 568,
+      "w": 900,
+      "h": 480,
+      "size": 55,
+      "t": 0.6,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "image",
+        "src": "data:image/png;base64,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",
+        "alt": "Горный пейзаж",
+        "zoom": 1.28
+      },
+      "animate": 11.4
+    },
+    {
+      "id": "route",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1100,
+      "w": 900,
+      "h": 300,
+      "size": 53,
+      "t": 2.37,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "sequence",
+        "mode": "timeline",
+        "steps": [
+          {
+            "title": "Сбор",
+            "detail": "04:40"
+          },
+          {
+            "title": "Подъём",
+            "detail": "05:10"
+          },
+          {
+            "title": "Чай",
+            "detail": "06:20"
+          }
+        ]
+      },
+      "animate": 6.8
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 10.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#E9D771",
+      "color": "#102F28",
+      "text": "Выбрать маршрут"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "reveal",
+        "targets": [
+          "mount"
+        ],
+        "t": 0.71,
+        "dur": 1.87
+      },
+      {
+        "type": "highlight",
+        "targets": [
+          "mount"
+        ],
+        "t": 6,
+        "dur": 1.4
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

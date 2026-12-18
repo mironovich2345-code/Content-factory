@@ -1,0 +1,69 @@
+{
+  "duration": 4,
+  "items": [
+    {
+      "kind": "button",
+      "id": "a",
+      "x": 100,
+      "y": 500,
+      "w": 250,
+      "h": 160,
+      "enter": 0,
+      "text": "Файл",
+      "fill": "#EEEEFF"
+    },
+    {
+      "kind": "button",
+      "id": "b",
+      "x": 710,
+      "y": 500,
+      "w": 250,
+      "h": 160,
+      "enter": 0,
+      "text": "Папка",
+      "fill": "#EEEEFF"
+    },
+    {
+      "kind": "button",
+      "id": "c",
+      "x": 390,
+      "y": 1200,
+      "w": 250,
+      "h": 160,
+      "enter": 0,
+      "text": "Фокус",
+      "fill": "#EEEEFF"
+    }
+  ],
+  "cursor": {
+    "x": 100,
+    "y": 100,
+    "events": [
+      {
+        "t": 0,
+        "dur": 0.5,
+        "target": "a"
+      },
+      {
+        "t": 1,
+        "dur": 2,
+        "action": "drag",
+        "from": "a",
+        "target": "b"
+      }
+    ]
+  },
+  "motion": {
+    "events": [
+      {
+        "type": "focus",
+        "t": 1,
+        "dur": 2,
+        "targets": [
+          "c"
+        ],
+        "strength": 1
+      }
+    ]
+  }
+}

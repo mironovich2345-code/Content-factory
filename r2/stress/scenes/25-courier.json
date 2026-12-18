@@ -1,0 +1,190 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#261533",
+  "ink": "#FFF0EA",
+  "accent": "#FFA790",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ДОСТАВКА     /     ЗАКАЗ",
+      "color": "#FFA790"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#FFA790",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Курьер или\nсамовывоз?",
+        "highlight": [
+          2
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "home",
+      "kind": "graphic",
+      "x": 90,
+      "y": 548,
+      "w": 900,
+      "h": 274,
+      "size": 53,
+      "t": 1.3,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "sequence",
+        "mode": "timeline",
+        "steps": [
+          {
+            "title": "Заказ",
+            "detail": "10:00"
+          },
+          {
+            "title": "Курьер",
+            "detail": "11:30"
+          },
+          {
+            "title": "Дома",
+            "detail": "12:00"
+          }
+        ]
+      },
+      "animate": 4.2
+    },
+    {
+      "id": "shop",
+      "kind": "graphic",
+      "x": 90,
+      "y": 876,
+      "w": 900,
+      "h": 274,
+      "size": 53,
+      "t": 4.9,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "sequence",
+        "mode": "timeline",
+        "steps": [
+          {
+            "title": "Заказ",
+            "detail": "10:00"
+          },
+          {
+            "title": "Пункт",
+            "detail": "10:20"
+          },
+          {
+            "title": "Забрали",
+            "detail": "10:40"
+          }
+        ]
+      },
+      "animate": 4.7
+    },
+    {
+      "id": "pay",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1205,
+      "w": 900,
+      "h": 245,
+      "size": 63,
+      "t": 7.18,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "compare",
+        "labels": [
+          "До двери",
+          "В пункт"
+        ],
+        "before": {
+          "title": "350 ₽",
+          "detail": "2 часа"
+        },
+        "after": {
+          "title": "0 ₽",
+          "detail": "40 минут"
+        }
+      },
+      "animate": 3.43
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 45,
+      "t": 11.48,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#FFA790",
+      "color": "#261533",
+      "text": "В пункте на 80 минут раньше"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}
