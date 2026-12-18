@@ -166,26 +166,44 @@ def sk_phrases(texts, max_rub):
             res[blk[0]] = (a, 0.0); continue
         runs = silence_runs(a, 40)
         lens = [len(sk_text(texts[j])) for j in blk]
-        cuts, lo = [], 0
-        for k in range(len(blk) - 1):
-            # ожидаемая граница — по доле символов в оставшейся части блока
-            rem = sum(lens[k:])
-            exp = lo + (len(a) - lo) * lens[k] / rem
-            win = int(1.4 * SR)
-            cand = [r for r in runs if r[0] > lo + SR // 5 and abs((r[0] + r[1]) / 2 - exp) < win]
+        nb = len(blk) - 1
+        ends = [k for k in range(nb) if re.search(r'[.?!]$', texts[blk[k]].strip())]
+        longs = [r for r in runs if r[1] - r[0] >= 0.15 * SR]
+        cut = {}
+        # 1) концы предложений — по длинным паузам
+        lo = 0
+        for k in ends:
+            exp = len(a) * sum(lens[: k + 1]) / sum(lens)
+            cand = [r for r in longs if r[0] > lo]
             if cand:
-                best = min(cand, key=lambda r: abs((r[0] + r[1]) / 2 - exp) / SR - 0.8 * min((r[1] - r[0]) / SR, 0.35))
+                cut[k] = min(cand, key=lambda r: abs((r[0] + r[1]) / 2 - exp)); lo = cut[k][1]
+        # 2) остальные границы — внутри отрезка между якорями, по доле символов
+        for k in range(nb):
+            if k in cut:
+                continue
+            pk = max([q for q in cut if q < k], default=None)
+            nk = min([q for q in cut if q > k], default=None)
+            s0 = cut[pk][1] if pk is not None else 0
+            s1 = cut[nk][0] if nk is not None else len(a)
+            first = pk + 1 if pk is not None else 0
+            last = nk if nk is not None else nb
+            prev = max([q for q in cut if q < k], default=None)
+            lo = cut[prev][1] if prev is not None else 0
+            exp = s0 + (s1 - s0) * sum(lens[first: k + 1]) / sum(lens[first: last + 1])
+            cand = [r for r in runs if lo + SR // 5 < r[0] and r[1] < s1 - SR // 5]
+            if cand:
+                cut[k] = min(cand, key=lambda r: abs((r[0] + r[1]) / 2 - exp) / SR - 0.2 * min((r[1] - r[0]) / SR, 0.3))
             else:
-                # пауз нет — самая тихая точка рядом с ожидаемой границей
                 w = SR // 50
-                a0, a1 = max(lo + SR // 5, int(exp - win)), min(len(a) - w, int(exp + win))
-                seg = a[a0:a1]
-                n = len(seg) // w
+                a0, a1 = max(lo + SR // 5, int(exp - 0.8 * SR)), min(s1 - SR // 5, int(exp + 0.8 * SR))
+                if a1 - a0 < 2 * w:
+                    a0, a1 = lo + w, max(lo + 3 * w, s1 - w)
+                seg = a[a0:a1]; n = max(1, len(seg) // w)
                 e = (seg[: n * w].reshape(n, w) ** 2).mean(1)
                 m = a0 + int(np.argmin(e)) * w
-                best = (m, m + w)
+                cut[k] = (m, m + w)
                 print(f'  {blk[k]}: граница по минимуму энергии')
-            cuts.append(best); lo = best[1]
+        cuts = [cut[k] for k in range(nb)]
         pos = 0
         for k, j in enumerate(blk):
             if k < len(cuts):
