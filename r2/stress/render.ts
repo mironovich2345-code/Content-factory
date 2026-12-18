@@ -26,7 +26,7 @@ if (name === 'build') {
   const layer = preflight(JSON.parse(readFileSync(scene, 'utf8')));
   const browserExecutable = '/usr/bin/chromium';
   const browser = await openBrowser('chrome', { browserExecutable });
-  let render = 0;
+  let render: number;
   try {
     const opts = {
       serveUrl: resolve(cache!),
