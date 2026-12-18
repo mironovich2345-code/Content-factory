@@ -1,4 +1,6 @@
 {
+  "engine": "speechkit",
+  "speechkit": {"model": "livetts", "voice": "vasily", "role": "sales"},
   "voice": "aleksandr-hq",
   "rate": 130,
   "pitch": 96,

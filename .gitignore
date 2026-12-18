@@ -197,3 +197,4 @@ __pycache__/
 !tests/fixtures/remotion-*.log
 campaign/out/
 campaign/deliverables/*.mp4
+campaign/cache/
