@@ -40,6 +40,8 @@ export interface CharacterProps {
   motion: MotionState;
   /** Уникальный префикс id для clipPath (несколько персонажей в кадре). */
   uid: string;
+  /** Аксессуары поверх головы (в координатах головы), корпуса и кистей (в координатах кисти). */
+  extra?: { head?: React.ReactNode; body?: React.ReactNode; handR?: React.ReactNode; handL?: React.ReactNode };
 }
 
 const S = STROKE.main;
@@ -98,7 +100,9 @@ function Arm({
   spec,
   x,
   y,
+  item,
 }: {
+  item?: React.ReactNode;
   side: 1 | -1;
   raise: number;
   bend: number;
@@ -130,6 +134,7 @@ function Arm({
           {robot && <circle cx={0} cy={-2} r={10} fill={P.grey400} {...line} strokeWidth={STROKE.thin} />}
           <g transform={`translate(0 ${fore + 14})`}>
             <HandShape type={hand} spec={spec} />
+            {item && <g transform={`scale(${side} 1)`}>{item}</g>}
           </g>
         </g>
       </g>
@@ -632,7 +637,7 @@ function TailFill({ spec, t }: { spec: CharacterSpec; t: number }) {
 
 // ---------------------------------------------------------------- сборка
 
-export function Character({ spec, face, pose, hands, motion, uid }: CharacterProps) {
+export function Character({ spec, face, pose, hands, motion, uid, extra }: CharacterProps) {
   if (spec.id === 'gennady') {
     pose = { ...pose, headTilt: Math.max(-6, Math.min(6, pose.headTilt)) };
     motion = { ...motion, headMul: Math.max(0.9, Math.min(1.12, motion.headMul ?? 1)) };
@@ -654,8 +659,8 @@ export function Character({ spec, face, pose, hands, motion, uid }: CharacterPro
 
   const arms = (
     <>
-      <Arm side={-1} raise={pose.lRaise - walkArm} bend={pose.lBend + typing} hand={hands.l} spec={spec} x={-shoulderX} y={shoulderY} />
-      <Arm side={1} raise={pose.rRaise + gesture + walkArm} bend={pose.rBend - typing + gesture * 0.6} hand={hands.r} spec={spec} x={shoulderX} y={shoulderY} />
+      <Arm side={-1} raise={pose.lRaise - walkArm} bend={pose.lBend + typing} hand={hands.l} spec={spec} x={-shoulderX} y={shoulderY} item={extra?.handL} />
+      <Arm side={1} raise={pose.rRaise + gesture + walkArm} bend={pose.rBend - typing + gesture * 0.6} hand={hands.r} spec={spec} x={shoulderX} y={shoulderY} item={extra?.handR} />
     </>
   );
 
@@ -689,11 +694,13 @@ export function Character({ spec, face, pose, hands, motion, uid }: CharacterPro
                 <path d={`M 52 -712 L 2 -700 L 30 -672 Z`} fill={spec.shirt} {...line} strokeWidth={STROKE.thin} />
               </g>
             )}
+            {extra?.body}
             {pose.crossed < 0.5 && arms}
           </>,
         )}
         <g transform={`translate(0 ${neckShift}) translate(0 ${headPivotY}) rotate(${headTurnRot}) scale(${headScale}) translate(0 ${-headPivotY}) translate(0 ${-pose.shoulderLift * 0.4 * by})`}>
           <Head spec={spec} face={f} motion={motion} uid={uid} />
+          {extra?.head}
         </g>
         {pose.crossed >= 0.5 && body(arms)}
       </g>
