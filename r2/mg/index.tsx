@@ -1,3 +1,4 @@
+import { clippedText, svgTextErrors } from './text.js';
 import React from 'react';
 import { Composition, registerRoot, useCurrentFrame, useVideoConfig, getInputProps } from 'remotion';
 import { MotionLayer } from './Layer.js';
@@ -8,23 +9,8 @@ function Frame() {
   const frame = useCurrentFrame(),
     { fps } = useVideoConfig();
   React.useLayoutEffect(() => {
-    if (!checkText) return;
-    for (const text of document.querySelectorAll('svg text')) {
-      if (!(text instanceof SVGTextElement)) continue;
-      const box = text.getBBox();
-      const view = text.ownerSVGElement!.viewBox.baseVal;
-      const id = text.closest('[data-id]')?.getAttribute('data-id');
-      if (
-        box.x < -2 ||
-        box.y < -2 ||
-        box.x + box.width > view.width + 2 ||
-        box.y + box.height > view.height + 2 ||
-        parseFloat(getComputedStyle(text).fontSize) < 30
-      )
-        throw Error(
-          'SVG text outside bounds or below 30px: ' + id + ' at frame ' + frame + ' ' + JSON.stringify(box),
-        );
-    }
+    const clipped = [...clippedText(), ...svgTextErrors(checkText ? 30 : 0)];
+    if (clipped.length) throw Error('TEXT_CLIPPED at frame ' + frame + ': ' + JSON.stringify(clipped));
   }, [frame]);
   return <MotionLayer layer={layer} time={frame / fps} />;
 }

@@ -1,0 +1,72 @@
+{
+  "status": "FAIL",
+  "scene": "r2/stress/scenes/24-fonts.json",
+  "config": {
+    "decorations": [],
+    "sceneThreshold": 0.35,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "requireAudio": false,
+    "fpsTolerance": 0.01,
+    "frameTolerance": 1,
+    "blackLevel": 12,
+    "uniformStd": 1.5,
+    "stillDelta": 0.28,
+    "black": [
+      0.16,
+      0.6
+    ],
+    "blank": [
+      0.5,
+      1.5
+    ],
+    "freeze": [
+      2.5,
+      5
+    ],
+    "silence": [
+      1.5,
+      4
+    ],
+    "silentDb": -50,
+    "clipLevel": 0.999,
+    "clipRatio": 0.005,
+    "clipping": [
+      0.05,
+      0.25
+    ],
+    "dcOffset": 0.12,
+    "audioDrift": 0.25,
+    "minFont": 28,
+    "overlap": 0.15,
+    "allow": [],
+    "duration": 15
+  },
+  "issues": [
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "row0",
+      "description": "Текст не помещается: 1162×70 / 844×70",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "row1",
+      "description": "Текст не помещается: 969×71 / 844×71",
+      "fix": "Проверьте размеры блока и шрифт."
+    }
+  ],
+  "chromium": [
+    "Маски, фильтры, реальная видимость, контраст и наложения при анимации"
+  ],
+  "textMeasured": true,
+  "sheets": []
+}

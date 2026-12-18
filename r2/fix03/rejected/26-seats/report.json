@@ -1,0 +1,783 @@
+{
+  "status": "FAIL",
+  "scene": "r2/stress/scenes/26-seats.json",
+  "config": {
+    "decorations": [],
+    "sceneThreshold": 0.35,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "requireAudio": false,
+    "fpsTolerance": 0.01,
+    "frameTolerance": 1,
+    "blackLevel": 12,
+    "uniformStd": 1.5,
+    "stillDelta": 0.28,
+    "black": [
+      0.16,
+      0.6
+    ],
+    "blank": [
+      0.5,
+      1.5
+    ],
+    "freeze": [
+      2.5,
+      5
+    ],
+    "silence": [
+      1.5,
+      4
+    ],
+    "silentDb": -50,
+    "clipLevel": 0.999,
+    "clipRatio": 0.005,
+    "clipping": [
+      0.05,
+      0.25
+    ],
+    "dcOffset": 0.12,
+    "audioDrift": 0.25,
+    "minFont": 28,
+    "overlap": 0.15,
+    "allow": [],
+    "duration": 15
+  },
+  "issues": [
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat9",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat10",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat11",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat12",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat13",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat14",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat15",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat16",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat17",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat18",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat19",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat20",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat21",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat22",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat23",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat24",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat25",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat26",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat27",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat28",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat29",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat30",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat31",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat32",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat33",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat34",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat35",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat36",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat37",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat38",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat39",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat40",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat41",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat42",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat43",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat44",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat45",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat46",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat47",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat48",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat49",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat50",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat51",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat52",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat53",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat54",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat55",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat56",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat57",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat58",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat59",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat60",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat61",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat62",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat63",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat64",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat65",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat66",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat67",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat68",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat69",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat70",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat71",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat72",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat73",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat74",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat75",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat76",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat77",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat78",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat79",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat80",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat81",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat82",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat83",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat84",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat85",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat86",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat87",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat88",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    },
+    {
+      "code": "TEXT_CLIPPED",
+      "severity": "FAIL",
+      "start": 0,
+      "end": 15,
+      "id": "seat89",
+      "description": "Текст не помещается: 40×39 / 17×39",
+      "fix": "Проверьте размеры блока и шрифт."
+    }
+  ],
+  "chromium": [
+    "Маски, фильтры, реальная видимость, контраст и наложения при анимации"
+  ],
+  "textMeasured": true,
+  "sheets": []
+}

@@ -94,6 +94,13 @@ export function validateMotion(l: Layer, fps = 30, phase = 0) {
       );
       if (!source) throw Error('Invalid drag');
       const drop = times.at(-1)!;
+      // Entrances are monotone. A full focus also has an interior zero
+      // where eased progress reaches 1/2, possibly between video frames.
+      for (const fx of m.events) {
+        if (fx.type !== 'focus' || fx.strength !== 1 || fx.targets.includes(source.id)) continue;
+        const peak = fx.t + fx.dur * (fx.ease === 'out' ? 1 - Math.cbrt(0.5) : 0.5);
+        if (peak >= e.t && peak <= drop) throw Error('Invisible drag source: ' + e.from);
+      }
       for (const t of [e.t, drop]) {
         if (Object.keys(sceneStyle(l, source.id, t)).length || !accents(l, source, t).opacity)
           throw Error('Invisible drag source: ' + e.from);
