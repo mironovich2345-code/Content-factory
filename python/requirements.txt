@@ -1,0 +1,3 @@
+# Официальный SDK Yandex AI Studio (SpeechKit TTS API v3 через gRPC).
+# Версия зафиксирована: обновлять осознанно, после проверки changelog.
+yandex-ai-studio-sdk==0.22.1

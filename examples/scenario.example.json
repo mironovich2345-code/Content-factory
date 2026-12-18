@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.0",
+  "id": "gennady-monday-kpi",
+  "title": "Геннадий и KPI понедельника",
+  "language": "ru",
+  "topic": {
+    "category": "work",
+    "summary": "Геннадий объясняет, почему KPI без понятной цели превращаются в бесконечные отчёты.",
+    "hook": "Вы тоже отчитываетесь о том, как отчитываетесь?",
+    "sources": []
+  },
+  "format": { "width": 1080, "height": 1920, "fps": 30, "targetDurationSec": 20 },
+  "voice": { "provider": "yandex-speechkit", "voice": "vasily", "role": "sales", "speed": 1 },
+  "characters": [
+    {
+      "id": "gennady",
+      "name": "Геннадий",
+      "role": "main",
+      "assetSet": "gennady-v1",
+      "description": "Антропоморфный серый кот в чёрном костюме, белой рубашке и красном галстуке"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "s1-hook",
+      "durationSec": 6,
+      "background": "office-morning",
+      "camera": "zoom-in",
+      "beats": [
+        { "characterId": "gennady", "line": "Понедельник. Девять утра. Отчёт о вчерашнем отчёте.", "emotion": "tired" }
+      ],
+      "onScreenText": "KPI ради KPI?"
+    },
+    {
+      "id": "s2-insight",
+      "durationSec": 9,
+      "background": "office-whiteboard",
+      "beats": [
+        { "characterId": "gennady", "line": "Хороший показатель отвечает на один вопрос: что мы улучшили для клиента?", "emotion": "confident" }
+      ]
+    },
+    {
+      "id": "s3-cta",
+      "durationSec": 5,
+      "background": "office-window",
+      "beats": [
+        { "characterId": "gennady", "line": "Проверьте свои KPI сегодня. А я пошёл за кофе.", "emotion": "happy" }
+      ]
+    }
+  ],
+  "caption": { "text": "Геннадий о KPI, которые никто не читает.", "hashtags": ["#бизнес", "#работа", "#KPI"] },
+  "compliance": { "containsAdvertising": false, "disclaimers": [], "mentionsRestrictedResources": false },
+  "approval": { "status": "draft" },
+  "budget": { "targetCostRub": 5 }
+}
