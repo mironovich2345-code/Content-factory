@@ -1,0 +1,113 @@
+{
+  "cafe": {
+    "mp4_identical": true,
+    "decoded_sha256": [
+      "7281ad81682cd872f8c4ff63112b3efb7ed153885538a546aa5488ad65056f60",
+      "7281ad81682cd872f8c4ff63112b3efb7ed153885538a546aa5488ad65056f60",
+      "7281ad81682cd872f8c4ff63112b3efb7ed153885538a546aa5488ad65056f60",
+      "7281ad81682cd872f8c4ff63112b3efb7ed153885538a546aa5488ad65056f60"
+    ],
+    "before": {
+      "prep_s": 1.8878,
+      "build_s": 4.29145,
+      "render_s": 31.51505,
+      "layout_sum_s": 0.291,
+      "close_s": 0.14125,
+      "text_worker_s": 0.0,
+      "scene_other_s": 0.00915,
+      "media_qc_s": 0.88375,
+      "qc_total_s": 0.8929,
+      "wall_s": 39.5835,
+      "peak_mib": 1664.3633,
+      "startup_s": 0.85505
+    },
+    "after": {
+      "prep_s": 1.70055,
+      "build_s": 3.9975,
+      "render_s": 30.14535,
+      "layout_sum_s": 0.2615,
+      "close_s": 0.1123,
+      "text_worker_s": 7.8227,
+      "scene_other_s": 0.01205,
+      "media_qc_s": 0.8017,
+      "qc_total_s": 8.63645,
+      "wall_s": 45.4043,
+      "peak_mib": 1722.31055,
+      "startup_s": 0.81205
+    }
+  },
+  "energy": {
+    "mp4_identical": true,
+    "decoded_sha256": [
+      "dde09ac1b9da6e14f9edc9e3e0030135e9ee2656f2a6555d22f002ea30ccb292",
+      "dde09ac1b9da6e14f9edc9e3e0030135e9ee2656f2a6555d22f002ea30ccb292",
+      "dde09ac1b9da6e14f9edc9e3e0030135e9ee2656f2a6555d22f002ea30ccb292",
+      "dde09ac1b9da6e14f9edc9e3e0030135e9ee2656f2a6555d22f002ea30ccb292"
+    ],
+    "before": {
+      "prep_s": 1.52235,
+      "build_s": 3.94325,
+      "render_s": 61.83575,
+      "layout_sum_s": 0.57485,
+      "close_s": 0.14975,
+      "text_worker_s": 0.0,
+      "scene_other_s": 0.0327,
+      "media_qc_s": 2.0466,
+      "qc_total_s": 2.0793,
+      "wall_s": 70.52905,
+      "peak_mib": 1717.6777,
+      "startup_s": 0.9986
+    },
+    "after": {
+      "prep_s": 2.58975,
+      "build_s": 5.61465,
+      "render_s": 71.66545,
+      "layout_sum_s": 0.78545,
+      "close_s": 0.1888,
+      "text_worker_s": 11.24515,
+      "scene_other_s": 0.03555,
+      "media_qc_s": 2.057,
+      "qc_total_s": 13.3377,
+      "wall_s": 94.6521,
+      "peak_mib": 1640.7871,
+      "startup_s": 1.25575
+    }
+  },
+  "podcast": {
+    "mp4_identical": true,
+    "decoded_sha256": [
+      "7f52bd14edd1072d38c851fbad96a3204b181b0a962628d6874a4f34536aa294",
+      "7f52bd14edd1072d38c851fbad96a3204b181b0a962628d6874a4f34536aa294",
+      "7f52bd14edd1072d38c851fbad96a3204b181b0a962628d6874a4f34536aa294",
+      "7f52bd14edd1072d38c851fbad96a3204b181b0a962628d6874a4f34536aa294"
+    ],
+    "before": {
+      "prep_s": 2.53235,
+      "build_s": 5.2563,
+      "render_s": 130.06225,
+      "layout_sum_s": 2.1383,
+      "close_s": 0.14745,
+      "text_worker_s": 0.0,
+      "scene_other_s": 0.02115,
+      "media_qc_s": 3.48315,
+      "qc_total_s": 3.50425,
+      "wall_s": 142.72755,
+      "peak_mib": 1730.56645,
+      "startup_s": 1.22505
+    },
+    "after": {
+      "prep_s": 2.4139,
+      "build_s": 6.52105,
+      "render_s": 114.0377,
+      "layout_sum_s": 1.9722,
+      "close_s": 0.11045,
+      "text_worker_s": 7.89585,
+      "scene_other_s": 0.02065,
+      "media_qc_s": 2.99435,
+      "qc_total_s": 10.91085,
+      "wall_s": 135.28985,
+      "peak_mib": 1703.27345,
+      "startup_s": 1.2959
+    }
+  }
+}
