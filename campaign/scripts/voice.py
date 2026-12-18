@@ -93,6 +93,21 @@ def sk_synth(text: str, max_rub: float) -> np.ndarray:
     return np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
 
 
+SK_IMPORT = ROOT / 'data' / 'sk'
+
+
+def sk_load_or_synth(text: str, max_rub: float) -> np.ndarray:
+    """Сначала аудио, полученное штатным движком Content Factory (файлы *_<id>.mp3 в data/sk), иначе прямой запрос."""
+    hits = sorted(SK_IMPORT.glob(f'*_{block_id(text)}.*')) if SK_IMPORT.exists() else []
+    if hits:
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(hits[0]), '-ac', '1', '-ar', str(SR), '-f', 's16le', '-'],
+                             check=True, capture_output=True).stdout
+        return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768
+    if os.environ.get('SK_IMPORT_ONLY'):
+        sys.exit(f'нет файла озвучки для блока {block_id(text)}: {text[:60]}…')
+    return sk_synth(text, max_rub)
+
+
 def silence_runs(a: np.ndarray, min_ms=70):
     win = SR // 200  # 5 мс
     n = len(a) // win
@@ -116,39 +131,61 @@ def trim(a: np.ndarray) -> np.ndarray:
     return a[max(0, idx[0] - win * 2): idx[-1] + win * 4]
 
 
-def sk_phrases(texts, max_rub):
-    """Фразы ролика → блоки ≤250 символов → синтез → разрезание блока по паузам на фразы."""
-    blocks, cur = [], []
-    for i, t in enumerate(texts):
+def sk_blocks(texts):
+    """Делит фразы на блоки ≤250 символов, разрывая только на концах предложений (для цельной интонации)."""
+    blocks, cur, last_end = [], [], -1
+    for i in range(len(texts)):
         cand = ' '.join(sk_text(texts[j]) for j in cur + [i])
         if cur and len(cand) > MAX_CHARS - 10:
-            blocks.append(cur); cur = []
+            k = last_end if last_end >= cur[0] else cur[-1]
+            blocks.append([j for j in cur if j <= k]); cur = [j for j in cur if j > k]
         cur.append(i)
+        if re.search(r'[.?!]$', texts[i].strip()):
+            last_end = i
     blocks.append(cur)
+    return blocks
+
+
+def block_text(texts, blk):
+    return ' '.join(sk_text(texts[j]) for j in blk)
+
+
+def block_id(text: str) -> str:
+    return hashlib.sha1(text.encode()).hexdigest()[:10]
+
+
+def sk_phrases(texts, max_rub):
+    """Фразы ролика → блоки ≤250 символов → синтез → разрезание блока по паузам на фразы."""
+    blocks = sk_blocks(texts)
     res = {}
     for blk in blocks:
-        txt = ' '.join(sk_text(texts[j]) for j in blk)
-        a = sk_synth(txt, max_rub)
+        txt = block_text(texts, blk)
+        a = sk_load_or_synth(txt, max_rub)
         a = trim(a)
         if len(blk) == 1:
             res[blk[0]] = (a, 0.0); continue
-        runs = silence_runs(a)
+        runs = silence_runs(a, 40)
         lens = [len(sk_text(texts[j])) for j in blk]
-        tot = sum(lens)
-        cuts, acc, lo = [], 0, 0
+        cuts, lo = [], 0
         for k in range(len(blk) - 1):
-            acc += lens[k]
-            exp = len(a) * acc / tot
-            cand = [r for r in runs if r[0] > lo]
-            if not cand:
-                break
-            best = min(cand, key=lambda r: abs((r[0] + r[1]) / 2 - exp) / SR - 0.15 * min((r[1] - r[0]) / SR, 0.4))
+            # ожидаемая граница — по доле символов в оставшейся части блока
+            rem = sum(lens[k:])
+            exp = lo + (len(a) - lo) * lens[k] / rem
+            win = int(1.4 * SR)
+            cand = [r for r in runs if r[0] > lo + SR // 5 and abs((r[0] + r[1]) / 2 - exp) < win]
+            if cand:
+                best = min(cand, key=lambda r: abs((r[0] + r[1]) / 2 - exp) / SR - 0.8 * min((r[1] - r[0]) / SR, 0.35))
+            else:
+                # пауз нет — самая тихая точка рядом с ожидаемой границей
+                w = SR // 50
+                a0, a1 = max(lo + SR // 5, int(exp - win)), min(len(a) - w, int(exp + win))
+                seg = a[a0:a1]
+                n = len(seg) // w
+                e = (seg[: n * w].reshape(n, w) ** 2).mean(1)
+                m = a0 + int(np.argmin(e)) * w
+                best = (m, m + w)
+                print(f'  {blk[k]}: граница по минимуму энергии')
             cuts.append(best); lo = best[1]
-        if len(cuts) != len(blk) - 1:
-            print('  блок не разрезан по паузам — синтез по фразам', blk)
-            for j in blk:
-                res[j] = (trim(sk_synth(sk_text(texts[j]), max_rub)), 0.0)
-            continue
         pos = 0
         for k, j in enumerate(blk):
             if k < len(cuts):
