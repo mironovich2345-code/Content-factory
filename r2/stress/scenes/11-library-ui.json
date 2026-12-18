@@ -1,0 +1,251 @@
+{
+  "duration": 15,
+  "theme": "education",
+  "background": "#FFF4D9",
+  "ink": "#222045",
+  "accent": "#6035BB",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "КАТАЛОГ     /     ПОИСК",
+      "color": "#6035BB"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#6035BB",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Найдите книгу\nпо автору",
+        "highlight": [
+          3
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "win",
+      "kind": "browser",
+      "x": 90,
+      "y": 555,
+      "w": 900,
+      "h": 902,
+      "size": 48,
+      "t": 0.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "children": [
+        {
+          "kind": "input",
+          "id": "search",
+          "x": 36,
+          "w": 828,
+          "y": 43,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Михаил Булгаков",
+          "enter": 0.23,
+          "typing": {
+            "t": 1.725,
+            "dur": 2.87
+          }
+        },
+        {
+          "kind": "button",
+          "id": "go",
+          "x": 36,
+          "w": 828,
+          "y": 192,
+          "h": 122,
+          "fill": "#6035BB",
+          "color": "#FFF4D9",
+          "size": 46,
+          "text": "Искать",
+          "enter": 0.23
+        },
+        {
+          "kind": "button",
+          "id": "list",
+          "x": 36,
+          "w": 828,
+          "y": 405,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Собачье сердце",
+          "enter": 0.23,
+          "t": 5.6
+        },
+        {
+          "kind": "button",
+          "id": "list2",
+          "x": 36,
+          "w": 828,
+          "y": 556,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Белая гвардия",
+          "enter": 0.23,
+          "t": 5.9
+        },
+        {
+          "kind": "button",
+          "id": "list3",
+          "x": 36,
+          "w": 828,
+          "y": 722,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Мастер и Маргарита",
+          "enter": 0.23,
+          "t": 6.2
+        },
+        {
+          "kind": "button",
+          "id": "reserve",
+          "x": 36,
+          "w": 828,
+          "y": 892,
+          "h": 122,
+          "fill": "#6035BB",
+          "color": "#FFF4D9",
+          "size": 46,
+          "text": "Забронировать",
+          "enter": 0.23,
+          "t": 6.4
+        }
+      ],
+      "address": "books.test / каталог",
+      "tabs": [
+        "Книги",
+        "Избранное"
+      ],
+      "color": "#24233E",
+      "scroll": [
+        {
+          "t": 7.127,
+          "dur": 1.987,
+          "to": 385
+        }
+      ]
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 11.6,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#6035BB",
+      "color": "#FFF4D9",
+      "text": "Книга ждёт вас"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  },
+  "cursor": {
+    "x": 747,
+    "y": 1480,
+    "size": 62,
+    "events": [
+      {
+        "t": 0.81,
+        "dur": 0.84,
+        "target": "search",
+        "action": "click",
+        "u": 0.1
+      },
+      {
+        "t": 4.42,
+        "dur": 1.12,
+        "target": "go",
+        "action": "click"
+      },
+      {
+        "t": 6.01,
+        "dur": 0.96,
+        "target": "list2",
+        "action": "hover"
+      },
+      {
+        "t": 7.9,
+        "dur": 1.84,
+        "target": "list3",
+        "action": "click"
+      },
+      {
+        "t": 10.15,
+        "dur": 1.275,
+        "target": "reserve",
+        "action": "click"
+      }
+    ]
+  }
+}

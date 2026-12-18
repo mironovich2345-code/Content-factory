@@ -1,0 +1,15 @@
+{
+  "scene": "25-courier",
+  "seconds": 15,
+  "prep_s": 1.523,
+  "render_s": 41.303,
+  "qc_s": 3.438,
+  "wall_s": 47.287,
+  "peak_mib": 1632.8,
+  "bytes": 770169,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

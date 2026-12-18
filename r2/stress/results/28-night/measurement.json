@@ -1,0 +1,15 @@
+{
+  "scene": "28-night",
+  "seconds": 22,
+  "prep_s": 1.689,
+  "render_s": 59.105,
+  "qc_s": 5.475,
+  "wall_s": 67.304,
+  "peak_mib": 1576.2,
+  "bytes": 3076780,
+  "frames": 660,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

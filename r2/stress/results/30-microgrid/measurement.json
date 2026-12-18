@@ -1,0 +1,15 @@
+{
+  "scene": "30-microgrid",
+  "seconds": 45,
+  "prep_s": 1.576,
+  "render_s": 130.026,
+  "qc_s": 12.809,
+  "wall_s": 145.378,
+  "peak_mib": 1642.7,
+  "bytes": 4046393,
+  "frames": 1350,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

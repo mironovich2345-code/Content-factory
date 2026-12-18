@@ -1,0 +1,21 @@
+{
+  "duration": 3,
+  "items": [
+    {
+      "id": "seat69",
+      "kind": "button",
+      "x": 909,
+      "y": 1113,
+      "w": 73,
+      "h": 73,
+      "size": 29,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "fill": "#57E1C1",
+      "color": "#101C32",
+      "text": "70",
+      "radius": 14
+    }
+  ]
+}

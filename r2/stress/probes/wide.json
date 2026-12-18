@@ -1,0 +1,21 @@
+{
+  "duration": 3,
+  "items": [
+    {
+      "id": "row1",
+      "kind": "button",
+      "x": 90,
+      "y": 1142,
+      "w": 900,
+      "h": 210,
+      "size": 61,
+      "t": 0,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "ШИРОКИЕ ШОССЕ ШУМЯТ В ТИШИНЕ",
+      "font": "DejaVu Sans Mono"
+    }
+  ]
+}

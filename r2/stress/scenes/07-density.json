@@ -1,0 +1,207 @@
+{
+  "duration": 15,
+  "theme": "education",
+  "background": "#FFF4D9",
+  "ink": "#222045",
+  "accent": "#6035BB",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ФИЗИКА     /     ЛАБОРАТОРИЯ",
+      "color": "#6035BB"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#6035BB",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Как узнать\nплотность?",
+        "highlight": [
+          2
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "name0",
+      "kind": "button",
+      "x": 90,
+      "y": 620,
+      "w": 433,
+      "h": 123,
+      "size": 52,
+      "t": 1,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#FFFFFF",
+      "color": "#222045",
+      "text": "Масса"
+    },
+    {
+      "id": "v0",
+      "kind": "graphic",
+      "x": 90,
+      "y": 785,
+      "w": 433,
+      "h": 165,
+      "size": 87,
+      "t": 1.321,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 600,
+        "unit": " г",
+        "align": "center"
+      },
+      "animate": 3,
+      "color": "#6035BB"
+    },
+    {
+      "id": "name1",
+      "kind": "button",
+      "x": 556,
+      "y": 620,
+      "w": 433,
+      "h": 123,
+      "size": 52,
+      "t": 2,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#FFFFFF",
+      "color": "#222045",
+      "text": "Объём"
+    },
+    {
+      "id": "v1",
+      "kind": "graphic",
+      "x": 556,
+      "y": 785,
+      "w": 433,
+      "h": 165,
+      "size": 87,
+      "t": 3.3209999999999997,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 200,
+        "unit": " см³",
+        "align": "center"
+      },
+      "animate": 3,
+      "color": "#6035BB"
+    },
+    {
+      "id": "arrow",
+      "kind": "graphic",
+      "x": 490,
+      "y": 1035,
+      "w": 100,
+      "h": 160,
+      "size": 45,
+      "t": 5.4,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "connection",
+        "direction": "down"
+      },
+      "animate": 1.78
+    },
+    {
+      "id": "formula",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1220,
+      "w": 900,
+      "h": 170,
+      "size": 91,
+      "t": 7.12,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "600 ÷ 200 = 3",
+        "highlight": [
+          4
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 10.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#6035BB",
+      "color": "#FFF4D9",
+      "text": "Плотность 3 г/см³"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

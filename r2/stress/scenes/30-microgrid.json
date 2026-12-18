@@ -1,0 +1,473 @@
+{
+  "duration": 45,
+  "theme": "technology",
+  "background": "#101C32",
+  "ink": "#F7F3E7",
+  "accent": "#57E1C1",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ЭНЕРГИЯ     /     СТАНЦИЯ",
+      "color": "#57E1C1"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#57E1C1",
+      "progress": {
+        "t": 0,
+        "dur": 45,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Как работает\nсолнечный дом",
+        "highlight": [
+          3
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "solar",
+      "kind": "graphic",
+      "x": 330,
+      "y": 572,
+      "w": 420,
+      "h": 420,
+      "size": 50,
+      "t": 0.5,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "icon",
+        "name": "sun"
+      },
+      "animate": 4.13,
+      "color": "#57E1C1"
+    },
+    {
+      "id": "wire",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1103,
+      "w": 900,
+      "h": 323,
+      "size": 53,
+      "t": 1.21,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "sequence",
+        "mode": "timeline",
+        "steps": [
+          {
+            "title": "Панель",
+            "detail": "Ток"
+          },
+          {
+            "title": "Батарея",
+            "detail": "Запас"
+          },
+          {
+            "title": "Дом",
+            "detail": "Свет"
+          }
+        ]
+      },
+      "animate": 6.4
+    },
+    {
+      "id": "power",
+      "kind": "graphic",
+      "x": 90,
+      "y": 579,
+      "w": 900,
+      "h": 590,
+      "size": 45,
+      "t": 8.15,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "chart",
+        "mode": "bar",
+        "points": [
+          {
+            "label": "06",
+            "value": 0
+          },
+          {
+            "label": "09",
+            "value": 2
+          },
+          {
+            "label": "12",
+            "value": 6
+          },
+          {
+            "label": "15",
+            "value": 4
+          },
+          {
+            "label": "18",
+            "value": 1
+          }
+        ],
+        "unit": " кВт"
+      },
+      "animate": 6.57
+    },
+    {
+      "id": "peak",
+      "kind": "button",
+      "x": 90,
+      "y": 1225,
+      "w": 900,
+      "h": 177,
+      "size": 50,
+      "t": 12.75,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#203351",
+      "color": "#F7F3E7",
+      "text": "Пик выработки в полдень"
+    },
+    {
+      "id": "console",
+      "kind": "terminal",
+      "x": 90,
+      "y": 577,
+      "w": 900,
+      "h": 791,
+      "size": 40,
+      "t": 15.57,
+      "enter": 0.31,
+      "entrance": "fade",
+      "title": "Контроллер",
+      "gap": 128,
+      "lines": [
+        {
+          "t": 16.71,
+          "text": "Подключаем батарею",
+          "typing": 1.965
+        },
+        {
+          "t": 18.91,
+          "text": "Накопление",
+          "progress": {
+            "t": 19,
+            "dur": 3.733
+          }
+        },
+        {
+          "t": 22.87,
+          "text": "Заряд 82 %",
+          "state": "success"
+        }
+      ]
+    },
+    {
+      "id": "win",
+      "kind": "browser",
+      "x": 90,
+      "y": 555,
+      "w": 900,
+      "h": 902,
+      "size": 48,
+      "t": 0.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "children": [
+        {
+          "kind": "button",
+          "id": "auto",
+          "x": 36,
+          "w": 828,
+          "y": 55,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Автоматика",
+          "enter": 0.23
+        },
+        {
+          "kind": "button",
+          "id": "manual",
+          "x": 36,
+          "w": 828,
+          "y": 246,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Ручной режим",
+          "enter": 0.23
+        },
+        {
+          "kind": "button",
+          "id": "light",
+          "x": 36,
+          "w": 828,
+          "y": 424,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Включить освещение",
+          "enter": 0.23
+        },
+        {
+          "kind": "button",
+          "id": "save",
+          "x": 36,
+          "w": 828,
+          "y": 705,
+          "h": 122,
+          "fill": "#13736B",
+          "color": "#F7F3E7",
+          "size": 46,
+          "text": "Сохранить",
+          "enter": 0.23
+        }
+      ],
+      "address": "home.test / управление",
+      "tabs": [
+        "Сеть",
+        "Нагрузка"
+      ],
+      "color": "#24233E",
+      "scroll": [
+        {
+          "t": 29.15,
+          "dur": 2.64,
+          "to": 214
+        }
+      ]
+    },
+    {
+      "id": "view",
+      "kind": "graphic",
+      "x": 90,
+      "y": 570,
+      "w": 900,
+      "h": 530,
+      "size": 55,
+      "t": 32.7,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "image",
+        "src": "data:image/png;base64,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",
+        "alt": "Горный пейзаж",
+        "zoom": 1.28
+      },
+      "animate": 9.785
+    },
+    {
+      "id": "hours",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1140,
+      "w": 900,
+      "h": 245,
+      "size": 162,
+      "t": 35.531,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 8,
+        "unit": " ч",
+        "align": "center"
+      },
+      "animate": 4.752,
+      "color": "#57E1C1"
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 41.348,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#57E1C1",
+      "color": "#101C32",
+      "text": "Свет до самого утра"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "pop",
+        "targets": [
+          "solar"
+        ],
+        "t": 0.765,
+        "dur": 2.01
+      },
+      {
+        "type": "flash",
+        "targets": [
+          "power"
+        ],
+        "t": 8.35,
+        "dur": 1.31
+      },
+      {
+        "type": "highlight",
+        "targets": [
+          "console"
+        ],
+        "t": 16.2,
+        "dur": 2.77
+      },
+      {
+        "type": "focus",
+        "targets": [
+          "hours",
+          "view",
+          "h"
+        ],
+        "t": 37.531,
+        "dur": 2.95
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "hours"
+        ],
+        "t": 38.106,
+        "dur": 3.7
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 42.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": [
+      {
+        "items": [
+          "solar",
+          "wire"
+        ]
+      },
+      {
+        "items": [
+          "power",
+          "peak"
+        ],
+        "transition": {
+          "type": "wipe",
+          "t": 7.86,
+          "dur": 1.3
+        }
+      },
+      {
+        "items": [
+          "console"
+        ],
+        "transition": {
+          "type": "mask",
+          "t": 15.43,
+          "dur": 1.18
+        }
+      },
+      {
+        "items": [
+          "win"
+        ],
+        "transition": {
+          "type": "zoom",
+          "t": 23.56,
+          "dur": 1.33
+        }
+      },
+      {
+        "items": [
+          "view",
+          "hours"
+        ],
+        "transition": {
+          "type": "fade",
+          "t": 32.638,
+          "dur": 1.62
+        }
+      }
+    ]
+  },
+  "cursor": {
+    "x": 747,
+    "y": 1480,
+    "size": 62,
+    "events": [
+      {
+        "t": 25.3,
+        "dur": 1.278,
+        "target": "manual",
+        "action": "click"
+      },
+      {
+        "t": 27.12,
+        "dur": 1.766,
+        "target": "light",
+        "action": "click"
+      },
+      {
+        "t": 29.77,
+        "dur": 2.161,
+        "target": "save",
+        "action": "click"
+      }
+    ],
+    "end": 33.12
+  }
+}

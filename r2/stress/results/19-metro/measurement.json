@@ -1,0 +1,15 @@
+{
+  "scene": "19-metro",
+  "seconds": 15,
+  "prep_s": 1.488,
+  "render_s": 42.402,
+  "qc_s": 3.374,
+  "wall_s": 48.264,
+  "peak_mib": 1577.8,
+  "bytes": 705738,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

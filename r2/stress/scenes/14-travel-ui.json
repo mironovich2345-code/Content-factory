@@ -1,0 +1,237 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#101C32",
+  "ink": "#F7F3E7",
+  "accent": "#57E1C1",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ПЛАНИРОВЩИК     /     МАРШРУТ",
+      "color": "#57E1C1"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#57E1C1",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Сохраните\nдве остановки",
+        "highlight": [
+          2
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "win",
+      "kind": "browser",
+      "x": 90,
+      "y": 555,
+      "w": 900,
+      "h": 902,
+      "size": 48,
+      "t": 0.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "children": [
+        {
+          "kind": "button",
+          "id": "town",
+          "x": 36,
+          "w": 387,
+          "y": 51,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Казань",
+          "enter": 0.23
+        },
+        {
+          "kind": "button",
+          "id": "city",
+          "x": 471,
+          "w": 390,
+          "y": 51,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Самара",
+          "enter": 0.23
+        },
+        {
+          "kind": "button",
+          "id": "a",
+          "x": 36,
+          "w": 828,
+          "y": 261,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Добавить Казань",
+          "enter": 0.23,
+          "t": 2.15
+        },
+        {
+          "kind": "button",
+          "id": "b",
+          "x": 36,
+          "w": 828,
+          "y": 435,
+          "h": 122,
+          "fill": "#E5EAF3",
+          "color": "#202339",
+          "size": 46,
+          "text": "Добавить Самару",
+          "enter": 0.23,
+          "t": 5.17
+        },
+        {
+          "kind": "progress",
+          "id": "p",
+          "x": 36,
+          "w": 828,
+          "y": 606,
+          "h": 60,
+          "fill": "#E5EAF3",
+          "color": "#14686B",
+          "size": 46,
+          "text": "",
+          "enter": 0.23,
+          "progress": {
+            "t": 7.17,
+            "dur": 3.37
+          }
+        }
+      ],
+      "address": "trip.test / города",
+      "tabs": [
+        "Города",
+        "Поездка"
+      ],
+      "color": "#24233E",
+      "navigation": [
+        {
+          "t": 7.02,
+          "active": 1,
+          "address": "trip.test / поездка"
+        }
+      ]
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 10.8,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#57E1C1",
+      "color": "#101C32",
+      "text": "Маршрут сохранён"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  },
+  "cursor": {
+    "x": 747,
+    "y": 1480,
+    "size": 62,
+    "events": [
+      {
+        "t": 0.92,
+        "dur": 0.99,
+        "target": "town",
+        "action": "click"
+      },
+      {
+        "t": 2.4,
+        "dur": 1.29,
+        "target": "a",
+        "action": "click",
+        "u": 0.27
+      },
+      {
+        "t": 3.96,
+        "dur": 1.14,
+        "target": "city",
+        "action": "click"
+      },
+      {
+        "t": 5.68,
+        "dur": 1.235,
+        "target": "b",
+        "action": "click",
+        "u": 0.78
+      },
+      {
+        "t": 7.25,
+        "dur": 1.5,
+        "target": "p",
+        "action": "hover"
+      }
+    ]
+  }
+}

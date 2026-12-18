@@ -1,0 +1,228 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#261533",
+  "ink": "#FFF0EA",
+  "accent": "#FFA790",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "МЕТРО     /     ПОТОК",
+      "color": "#FFA790"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#FFA790",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Пассажиры\nпо часам",
+        "highlight": [
+          2
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "early",
+      "kind": "graphic",
+      "x": 90,
+      "y": 580,
+      "w": 900,
+      "h": 653,
+      "size": 55,
+      "t": 1,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "chart",
+        "mode": "bar",
+        "points": [
+          {
+            "label": "06",
+            "value": 30
+          },
+          {
+            "label": "07",
+            "value": 90
+          },
+          {
+            "label": "08",
+            "value": 160
+          },
+          {
+            "label": "09",
+            "value": 120
+          }
+        ],
+        "unit": ""
+      },
+      "animate": 4.3
+    },
+    {
+      "id": "late",
+      "kind": "graphic",
+      "x": 90,
+      "y": 580,
+      "w": 900,
+      "h": 653,
+      "size": 55,
+      "t": 7.16,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "chart",
+        "mode": "line",
+        "points": [
+          {
+            "label": "16",
+            "value": 75
+          },
+          {
+            "label": "17",
+            "value": 110
+          },
+          {
+            "label": "18",
+            "value": 154
+          },
+          {
+            "label": "19",
+            "value": 125
+          }
+        ],
+        "unit": ""
+      },
+      "animate": 4.7
+    },
+    {
+      "id": "am",
+      "kind": "button",
+      "x": 90,
+      "y": 1290,
+      "w": 900,
+      "h": 125,
+      "size": 52,
+      "t": 1,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#452752",
+      "color": "#FFF0EA",
+      "text": "Утро"
+    },
+    {
+      "id": "pm",
+      "kind": "button",
+      "x": 90,
+      "y": 1290,
+      "w": 900,
+      "h": 125,
+      "size": 52,
+      "t": 6.46,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#452752",
+      "color": "#FFF0EA",
+      "text": "Вечер"
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 47,
+      "t": 12.04,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#FFA790",
+      "color": "#261533",
+      "text": "Утренний пик выше на 6"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "highlight",
+        "targets": [
+          "late"
+        ],
+        "t": 7.19,
+        "dur": 2.72
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": [
+      {
+        "items": [
+          "early",
+          "am"
+        ]
+      },
+      {
+        "items": [
+          "late",
+          "pm"
+        ],
+        "transition": {
+          "type": "slide",
+          "t": 6.456,
+          "dur": 1.36
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,163 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#101C32",
+  "ink": "#F7F3E7",
+  "accent": "#57E1C1",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ДАННЫЕ     /     ОСАДКИ",
+      "color": "#57E1C1"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#57E1C1",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "В какой день\nшёл дождь?",
+        "highlight": [
+          4
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "bars",
+      "kind": "graphic",
+      "x": 90,
+      "y": 570,
+      "w": 900,
+      "h": 593,
+      "size": 47,
+      "t": 1,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "chart",
+        "mode": "bar",
+        "points": [
+          {
+            "label": "Пн",
+            "value": 0
+          },
+          {
+            "label": "Вт",
+            "value": 12
+          },
+          {
+            "label": "Ср",
+            "value": 4
+          },
+          {
+            "label": "Чт",
+            "value": 0
+          },
+          {
+            "label": "Пт",
+            "value": 32
+          },
+          {
+            "label": "Сб",
+            "value": 21
+          },
+          {
+            "label": "Вс",
+            "value": 0
+          }
+        ],
+        "unit": ""
+      },
+      "animate": 7.12
+    },
+    {
+      "id": "mm",
+      "kind": "button",
+      "x": 90,
+      "y": 1220,
+      "w": 900,
+      "h": 154,
+      "size": 53,
+      "t": 2.41,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#203351",
+      "color": "#F7F3E7",
+      "text": "Осадки за неделю, мм"
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 9,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#57E1C1",
+      "color": "#101C32",
+      "text": "Пик в пятницу — 32 мм"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

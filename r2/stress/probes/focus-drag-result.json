@@ -1,0 +1,40 @@
+{
+  "samples": [
+    {
+      "frame": 30,
+      "drag": "a",
+      "opacity": 1
+    },
+    {
+      "frame": 59,
+      "drag": "a",
+      "opacity": 0.006151280044044749
+    },
+    {
+      "frame": 60,
+      "drag": "a",
+      "opacity": 0
+    },
+    {
+      "frame": 61,
+      "drag": "a",
+      "opacity": 0.006151280044044527
+    },
+    {
+      "frame": 90,
+      "drag": "",
+      "opacity": 1
+    }
+  ],
+  "issues": [
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 2.4,
+      "end": 3.9,
+      "id": "b",
+      "description": "Возможное перекрытие с a",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    }
+  ]
+}

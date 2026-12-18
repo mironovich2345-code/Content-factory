@@ -1,0 +1,26 @@
+[
+  {
+    "scene": "03-sun",
+    "start": 4.066666666666666,
+    "end": 6.566666666666666,
+    "changed_columns": 142
+  },
+  {
+    "scene": "04-library",
+    "start": 7.233333333333333,
+    "end": 9.8,
+    "changed_columns": 146
+  },
+  {
+    "scene": "06-shadow",
+    "start": 7.333333333333333,
+    "end": 10,
+    "changed_columns": 152
+  },
+  {
+    "scene": "16-rain",
+    "start": 9.266666666666667,
+    "end": 12.9,
+    "changed_columns": 210
+  }
+]

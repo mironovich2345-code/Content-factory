@@ -1,0 +1,15 @@
+{
+  "scene": "02-records",
+  "seconds": 15,
+  "prep_s": 1.444,
+  "render_s": 44.793,
+  "qc_s": 4.074,
+  "wall_s": 51.322,
+  "peak_mib": 1588.5,
+  "bytes": 3596923,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

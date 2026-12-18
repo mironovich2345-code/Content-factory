@@ -1,0 +1,875 @@
+[
+  {
+    "file": "01-ridge.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      21,
+      77,
+      180,
+      221,
+      379,
+      437
+    ],
+    "hashes": [
+      "9f7640d796dd8ba38db0db732fae1561322df333b8aa4d933b94f4164364ea3c",
+      "9f7640d796dd8ba38db0db732fae1561322df333b8aa4d933b94f4164364ea3c",
+      "e4bde0d6f7675a42b656c9526b8dbf77025ffb0386246b9937880867807249c8",
+      "e4bde0d6f7675a42b656c9526b8dbf77025ffb0386246b9937880867807249c8",
+      "1656475998b5b7ba7fc98aecbfa7542954a82c7c2d4e0cce7043dc47915b8b05",
+      "37b919bb066af5f35c2cd19eb695f51f03f3ba9fc51f411dcec3462ea046a101",
+      "40ec0ac55f279dca2a5eed684f21e2899ed797e8494c902b26c64048908bc267",
+      "e4bde0d6f7675a42b656c9526b8dbf77025ffb0386246b9937880867807249c8",
+      "81c38dc99656421131fc0d51c805af31ce02f99d6b8dac7e9ced4c1f3a42d593",
+      "1656475998b5b7ba7fc98aecbfa7542954a82c7c2d4e0cce7043dc47915b8b05",
+      "ba90d6b0d3b41484b207d0978a0cb81588b8c17c179a70d7e902168f357ccf10"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "02-records.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      36,
+      84,
+      206,
+      269,
+      379,
+      437
+    ],
+    "hashes": [
+      "b2a8c5458bd157e9d77a402ea8b4c8a32eaead8af4403e76154288a2da0bfd02",
+      "b2a8c5458bd157e9d77a402ea8b4c8a32eaead8af4403e76154288a2da0bfd02",
+      "32a4f6af9a4de86e8a72f7138a7cf58f8c4eb36ef8a858dfab8c000f73148a44",
+      "c548ab85fda93fb50d40d4ed7455582e6b8b0ff44d99dc766d789d130c9f505f",
+      "59663c593f5b5bd054ff558bca6f0bbd6c2eebb13c5fd04c7229d05450e26f91",
+      "ccf24d87f0c40b33db1073ac8a33e381429b42aefb64938d6ee53db8e84661cc",
+      "ac70f95cdfc46e7a2f9e7fe2b699e3340961605415df745ec091d77f35a9d33d",
+      "188faacddf8ac7cebb847af44a940020e46f653402c9eb2ba7c3a2b875d06d44",
+      "a09f29140bb41aa2160680d41eb5d15c036bcfb71546e17b88f4fbfcde990631",
+      "59663c593f5b5bd054ff558bca6f0bbd6c2eebb13c5fd04c7229d05450e26f91",
+      "18d0d90ba1557789167b02c4505e4b26210e82f8ca140c297493a9f6c86599bb"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "03-sun.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      183,
+      225,
+      379,
+      437
+    ],
+    "hashes": [
+      "3b90b7b245f0e028a2ca05d47efe4b2875f61aaa183b50ad64971f76219a9b30",
+      "3b90b7b245f0e028a2ca05d47efe4b2875f61aaa183b50ad64971f76219a9b30",
+      "00a321664d2e0e61ac9cf611a12f38605c5e21d8dc87ed782bd2580b4e9c277c",
+      "1fed9571779ce4d49cc310c85751a24e4ffffe0fce71862946326101301009d0",
+      "358a07491f6a4424bfc917b7ed16d0d47585e4f1f07a8eca4b5cb3c4765c0a20",
+      "7a168ef49a316f65bc6635b85ef92c1c4de554f9e8d3a010a241a303e75b4cbf",
+      "667d467e8118d4598e4fb08874e4b11bcd90a648d155dcc973a6099ae8ba1ca9",
+      "358a07491f6a4424bfc917b7ed16d0d47585e4f1f07a8eca4b5cb3c4765c0a20",
+      "54833ff2e3d34237dcd86696102a4545850ed7e68c93c852be18dbb841b81c8a"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "04-library.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      30,
+      68,
+      150,
+      221,
+      379,
+      437
+    ],
+    "hashes": [
+      "b5df2271ed71df5fbf00fe7f3d4ce5bd48cd9d7945155186568fcea569e6f6fe",
+      "b5df2271ed71df5fbf00fe7f3d4ce5bd48cd9d7945155186568fcea569e6f6fe",
+      "33e13975a0b1e28eafa178c797f8195697d237e90bfcadbb1aff98cc922940dd",
+      "2ff59271ab2a7c0ec45321290b407dd42253b435a7229ba26172efa72a6894cf",
+      "7b2c457f97cce4a11107328e53feb5b0e080b2e6da1fb58093760160840fae21",
+      "71c60095f676c9023f90e43d9621cc9f71f53b7d273ea2b95ad31f638bbbcf4f",
+      "658c82bb48e7b909e326ed0f8b4c66fd1604ba72bc488a52e65185078c61d223",
+      "4702c7e489dd2733836df2fa2e3132990e77b4eb9af0d5e62f695e0cb790a445",
+      "6c15fc1b4b61e0dd17052c8255c9da890f1c09372a8996ff99d5d3fbdbb9a2dc",
+      "7b2c457f97cce4a11107328e53feb5b0e080b2e6da1fb58093760160840fae21",
+      "b7ddde240d233003922da698e32999be429822ca89e4eb65ff2e8abb18c119e6"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "05-bicycle.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      24,
+      57,
+      186,
+      249,
+      379,
+      437
+    ],
+    "hashes": [
+      "91066746819b6f3029e22249d82ec4c8261b25d22b07a3424e11f1b4c97e3005",
+      "91066746819b6f3029e22249d82ec4c8261b25d22b07a3424e11f1b4c97e3005",
+      "6a3c37d3c9d192b6f122fb3daed5208e128736abd3f8fb8cab5556a608826941",
+      "6a3c37d3c9d192b6f122fb3daed5208e128736abd3f8fb8cab5556a608826941",
+      "b472bf4e8a553c744164e5db10312fa6845e84f54944bafd08ce844e70e53977",
+      "0d57bac1cc37a9b3168b37ada0ff4a13a231dcc49b7fc3b7e610c3f5052a2576",
+      "a2452f598dfb1f391457893171d52f3b37606ba177a7854a0771c29d3db2a1d4",
+      "6a3c37d3c9d192b6f122fb3daed5208e128736abd3f8fb8cab5556a608826941",
+      "6a3c37d3c9d192b6f122fb3daed5208e128736abd3f8fb8cab5556a608826941",
+      "b472bf4e8a553c744164e5db10312fa6845e84f54944bafd08ce844e70e53977",
+      "2d293ad22ab3707a67ee6c4e9a3238ab4091fbce495f500016eb2a1efb6dbde5"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "06-shadow.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      30,
+      64,
+      156,
+      226,
+      379,
+      437
+    ],
+    "hashes": [
+      "8c3479c568da38fe0560f6ff9cae731dcca99347670e6da95e79b481cf1bd5a0",
+      "8c3479c568da38fe0560f6ff9cae731dcca99347670e6da95e79b481cf1bd5a0",
+      "428c0b38ef935b00be4ef8c0241584bcacfbf4ef2f9b256539103933c2b83d77",
+      "3b879351a5f354cb2f93d997b03c72a8cbf5fd9f4174e913ce4063f257cdd3d0",
+      "e3c8152a5deb12877a07d851abd24a4350d39fe15ee3a321db104852c3fc8ca5",
+      "7344d25fb65a714f8fe9311dde711da61996f4696c780e11cc9687a1b70094ce",
+      "8e621716203992c157c92e2f2ecb09cfc8de23033626808df213aa257dcbbcfc",
+      "c490a8c93051fbbc807048d2e668b151f642ad174cf64377840c1989e3bb806e",
+      "d6fdb9dcb75a2263acacf4856db6905416d36800c9d30e8dbe4eb2565fc3a340",
+      "e3c8152a5deb12877a07d851abd24a4350d39fe15ee3a321db104852c3fc8ca5",
+      "56b130a60d3cff369530fa7a690dceceb3b69c87dc9a72a5cf7465c54c2c8b51"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "07-density.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "1bf73d79fac8348e9f3ab955e4ad0507e0d352ae2e713d9f4bbcc6e2eecea950",
+      "1bf73d79fac8348e9f3ab955e4ad0507e0d352ae2e713d9f4bbcc6e2eecea950",
+      "6238597a9dfc6b94ba34e338bb4abdcc848dedccde8acc068ae98976be515f2a",
+      "6182fa1f924ca165145dc652048c93307a406e52fa620840353dc6af57c05720",
+      "6d16011e710b00986e96b04f1051eba96688758873e21f1611aded5d96fa282e",
+      "6d16011e710b00986e96b04f1051eba96688758873e21f1611aded5d96fa282e",
+      "1e17c28a5ef8d8d3df812df040f32c323933f51a19019332c9f6a4bc543c8d7a"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "08-syntax.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      195,
+      263,
+      379,
+      437
+    ],
+    "hashes": [
+      "041f4ca344acdcffc5a9be66cc8b9f803abf36baebde22acc09645f534a38a76",
+      "041f4ca344acdcffc5a9be66cc8b9f803abf36baebde22acc09645f534a38a76",
+      "1bb5622143de7b6d085ac4cb38aa31710a3f1b051a0e62f87fe964c474a33b3d",
+      "77cd8ab6354d6466e5cd4277fa84acfde4ba665b3bee3998cbb5982eca107bfd",
+      "813995064ebe42e16df3121d9f442f09d3263b5ae6850918461e6f4e492f4ea8",
+      "b8f761c2571aa99d905bd6000e11b5da9006eec6bdd6f8b361e64f6d010b1e72",
+      "1b73d7e3044471cf0d772bf3f429f54541e5964dc373599b480753dcae974bd6",
+      "813995064ebe42e16df3121d9f442f09d3263b5ae6850918461e6f4e492f4ea8",
+      "8e14979d9309cd82fa1476bbfa49fe711c9045e0bc9287312e76eb8c70c6184f"
+    ],
+    "same": true,
+    "codes": [
+      "TEXT_OVERFLOW"
+    ]
+  },
+  {
+    "file": "09-echo.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "a7a2d04a32bcc550c3c9c6f52ff8a3191e6e44840971b6b6190afc0d22ca2eb6",
+      "a7a2d04a32bcc550c3c9c6f52ff8a3191e6e44840971b6b6190afc0d22ca2eb6",
+      "224771b6f594be60b7010df1829a4668841cc6c3c90d8c313497ecf6b7ab59af",
+      "a435f4ccc71bb2841b87f9d7c040e3ce00b6efe3f24adf684317542844d74d82",
+      "b5f6ff8ddffcc87e5ba2f6856f763fed69341e3c6b79488724e2bb950408b82c",
+      "b5f6ff8ddffcc87e5ba2f6856f763fed69341e3c6b79488724e2bb950408b82c",
+      "5b26a0ed3f98068a739669331f00e8de28e26f4d6dacc35083da06369770e674"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "10-logic.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      27,
+      45,
+      155,
+      228,
+      255,
+      328,
+      379,
+      437
+    ],
+    "hashes": [
+      "a49f055d0407d71071d1b9b3c250b3a449834b9918e4a4740071ba21e2ff4d48",
+      "a49f055d0407d71071d1b9b3c250b3a449834b9918e4a4740071ba21e2ff4d48",
+      "2ab96461e6747eef0f0e81f1a39b86be05ee7ca7e154e2884b470dc863930497",
+      "cc47060ad6eb1fa3319fd27504070506a2802f1376fde56de7fee54b01a96f9c",
+      "b960cf317e88ddd310510402a099696bb08b8a9b3744e2c200440a352eb415fd",
+      "6a742b082c82a07fac1d54021ad64adaba908530f0ab4caaa9f7469ff8f7bbbc",
+      "43fa127422a8923bd2b32c9df3960e92c7fa75d11feed15e48a4cba6cc0f3fe7",
+      "2ab96461e6747eef0f0e81f1a39b86be05ee7ca7e154e2884b470dc863930497",
+      "0145c14ed3b7d8b36d3111906bb635d3911da438b4ed0dcce182123635e1d3cd",
+      "2ab96461e6747eef0f0e81f1a39b86be05ee7ca7e154e2884b470dc863930497",
+      "4f4ad55d1d8b1ce040777d70124db3b0986241755a7385da4bd702132fdc972b",
+      "b960cf317e88ddd310510402a099696bb08b8a9b3744e2c200440a352eb415fd",
+      "baade8e2bb3441dfb226879b1a79a587e594102146e3315bd2026a9a5cd5e46c"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "11-library-ui.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "b85c182d147ea59252325de16a83ca2c660fce43de8023f9d8d0ed7b6aa46dc2",
+      "57bef891398349a8be8e292fcfd79be28d11e7649d8fcbcfd83be174e752a4c0",
+      "f20675487d9f6eec81d348054c5ee7629b1438f19ebe7b66386d004003ba89bf",
+      "ae5d4831171eaca23addfeb5ef0d714f63178ea93eac83fe500b8013dbd66fc8",
+      "4734cd50df7a3709df067d6f80c08a5fd8036b1f28906cce48342e5b7fec2022",
+      "a9ae299252f6389511b2e637861a30e48d230f0bfe15fa84ff2d8edec82a62d3",
+      "1132d9f29ce61abda28579eac9b2f465f26379d657fa9fa97047dcbccec7b98f"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "12-studio-ui.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "bcf1f1a6b6e5dce4c5de4c90971464d3ddc82bfaee24c8ab468f581b08ca160f",
+      "bcf1f1a6b6e5dce4c5de4c90971464d3ddc82bfaee24c8ab468f581b08ca160f",
+      "93a0fe2a0677f7b43326703070e83336052cc531b160372b9a636093cbd1aa53",
+      "d45db8a0232f681d4f1789f0b4d21f2f865832b03375fff1aebad18aafcfcd67",
+      "67a22500fdda044fe3b67933fd84d7523f67dfe78ec8e4587b126bc823022d8d",
+      "67a22500fdda044fe3b67933fd84d7523f67dfe78ec8e4587b126bc823022d8d",
+      "e964e34b57df874ebf70a8171a2752f36f9537d2de2c7abf0a6d4d70c552bee2"
+    ],
+    "same": true,
+    "codes": [
+      "OVERLAP",
+      "OVERLAP",
+      "OVERLAP",
+      "OVERLAP"
+    ]
+  },
+  {
+    "file": "13-export-ui.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      351,
+      431
+    ],
+    "hashes": [
+      "5fc17a6ca2757cc3ea1644ffc4852785509aadca7899952a35dfc43949d0ea05",
+      "5fc17a6ca2757cc3ea1644ffc4852785509aadca7899952a35dfc43949d0ea05",
+      "c1df945aa6e374ba2dde615c6d884d21244383ffd3cc5cb493b38028b6027fc3",
+      "34e9b3e43521bca0e05fbda30b99f4388bc080b8edafcb60f7ffd126ff777905",
+      "ca2f16cb17771199242dd084ed6adaf1d17bb80ba2b7d88e3a90ec816341a085",
+      "691c8ca7fa938a8e8b861221737a0a191e3012bd3d6c54c3d499197d66c38866",
+      "1331c8a3fec150b4d432dac13954d85ecb4d977fdec1e046b04e84db6b785090"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "14-travel-ui.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "a01064c18bfa441f01e7a20eeffeefa674c6642f41ab6d72d3f2bac9b54c25ee",
+      "682a2d57970605c1969ee6f7f44eb2c13b2280fc5e05a5926c64fa2907f8c71d",
+      "fdc3dce586b114eb378a87d3897e20a4391ab08ddeeec8223b886517a5619a24",
+      "34684a01ebf0a4aad6aacb2131ae862a0d5f855f99b20febdd9336b0829f47e3",
+      "442861ac86919d72feefc9697b3e57eaf1b12469ab2d08520666ff364b1acfae",
+      "442861ac86919d72feefc9697b3e57eaf1b12469ab2d08520666ff364b1acfae",
+      "74fe6142f0db6f2b0d6dd3d97f64619597d8c2af118fa6fe1aeb09670ffce638"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "15-tasks-ui.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "624de5040c3a12a0bb5cffb9e47a189fe290f32747420a262021c951324da91d",
+      "2483d309bd69169e9fb7b7ff5393bd35e1322c6c4351055b9d0e344564e5cb2a",
+      "f2ed93ee15d058b3d21d6739aa574ad9ebbf96e2bf3653e8063c812e3ab241b7",
+      "ea3551b7e462e385e053eabb44f12851fd9e1a160738a1ddded6be6f79b44feb",
+      "d76aea1a2cf88997ad621be15cf0502e33991e32fd118658f54efa27d13a9e0b",
+      "0fcba7df9e673b5953d760147e481c0f5b62136978ffd6adf81bdb2dd9462aad",
+      "677af32cb6a04462b2ab9daa59025c803c538e759a8b376c48b558a3ed6fa7bc"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "16-rain.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "e81ea7405649a2bf5fff132c49ae3c5233285aef379721fc4478c04bc68bccf5",
+      "e81ea7405649a2bf5fff132c49ae3c5233285aef379721fc4478c04bc68bccf5",
+      "deed20cd3a39f6c585cd3808cd7a4306641c99290b85f99d26a67e8fd0bdc472",
+      "deed20cd3a39f6c585cd3808cd7a4306641c99290b85f99d26a67e8fd0bdc472",
+      "d0bb98507341430e6c6747c6516aee94bf93beaba6f704edcb4d539def82f60e",
+      "d0bb98507341430e6c6747c6516aee94bf93beaba6f704edcb4d539def82f60e",
+      "09e0b6c59f90ec7f35dd8925a2b6392eb221f95624d543ff99e3e3287a518381"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "17-orchard.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "21426be9086796091e4a08c9093603c6c9acd499046f6ee39f7c72d1c98a145a",
+      "21426be9086796091e4a08c9093603c6c9acd499046f6ee39f7c72d1c98a145a",
+      "24c422595e6b0552f7a8cd11dde396b2de58825bf88ab146a85d4386ac5e0ae7",
+      "9b760ce773e4174321132c69cac698b81977c4e03bd72b2b3d0b4831e2cabbcc",
+      "0150c02b43b16afa176116410e8fbc2d0bfd526949e775c1386a85c0890c02bc",
+      "0150c02b43b16afa176116410e8fbc2d0bfd526949e775c1386a85c0890c02bc",
+      "c92c4f7960354fd9348ef31df0c4c3a5c666ebe7ac3bddb7462dabedf091f4ab"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "18-recycle.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      291,
+      368,
+      379,
+      437
+    ],
+    "hashes": [
+      "1933c0f2971c328e140a710c39ccc02509b3b838dccb80d28114ed662f1f7bcc",
+      "e19c272959a0896eaef7c93fbd14d3fb79b82bb3424afddd41505fb3bfeadb6e",
+      "4b97ac21f1e65ec46e49e7a9aeaae6e50e2854cf51230203643b72999abe1ebb",
+      "a1ec8213be16d604889f3dd1ea28338ef11e5f5883050e0898311bd7e2eda879",
+      "911ed5dc800431acbc5217520fdf06ef3ad5187784a43701c345c9b5742eb49e",
+      "a1ec8213be16d604889f3dd1ea28338ef11e5f5883050e0898311bd7e2eda879",
+      "32431a16467c2310489b9f27bc5d754db663e7917e311c905b58c46f6f6bfef3",
+      "911ed5dc800431acbc5217520fdf06ef3ad5187784a43701c345c9b5742eb49e",
+      "c25cc48e555adf1a937a4585888db4085a0c0f978a53ac3bb8fea263e1e23d0c"
+    ],
+    "same": true,
+    "codes": [
+      "OVERLAP",
+      "OVERLAP",
+      "OVERLAP",
+      "OVERLAP",
+      "OVERLAP",
+      "OVERLAP",
+      "OVERLAP"
+    ]
+  },
+  {
+    "file": "19-metro.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      215,
+      297,
+      379,
+      437
+    ],
+    "hashes": [
+      "7b214552ab968abeaf3a47313a6bac2d6312248991932fc426d603749584dd6c",
+      "7b214552ab968abeaf3a47313a6bac2d6312248991932fc426d603749584dd6c",
+      "9aa337a512af8fbf3c981b93fafb51bdb8e81b37b6254c09692e84a98c9bf662",
+      "4693c1de53728cd44b9770eaf74b71e5de1e7d946792fe7d018285d4ddf4a19a",
+      "5eb2078c003b1010f4e3588b51b668fd4500cf6407ebc557dc829b514443fd09",
+      "d48bb808500a13e7868160c535b7406c49272729174125245369baa059881b84",
+      "b8bbd29990f24934d2c903589b5c70b30962c85afd233d99b1330492bb53e813",
+      "5eb2078c003b1010f4e3588b51b668fd4500cf6407ebc557dc829b514443fd09",
+      "ee22ba4c39ac552e4f0cae0405df8788e0291a548516727cdbabd1620e1a75fb"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "20-forest.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      135,
+      170,
+      213,
+      288,
+      379,
+      437
+    ],
+    "hashes": [
+      "6e69579dc0ba424d712f1a137e78ca76f993b09419db6d5690bd40653e7712a1",
+      "6e69579dc0ba424d712f1a137e78ca76f993b09419db6d5690bd40653e7712a1",
+      "a31a8ca322b63b52a1bb4a208ac2eab776844a5c15d143d659658bab0953db88",
+      "f13a9c8015728968679531b466e173decf7be47f6a28ee58589a4acf29dee980",
+      "6c1b19cc5a0ff796d6f22628bab067d315fc113054509dd7c52ec9d622138d13",
+      "7f786b6d0740ee87bb0aa3e5b29c2a281b41b7778dcf4c025c5fbd2be9dc903f",
+      "abb5cd7a0c3e0afc60e3e19318dbeae4b5ebb7ab3d581046f0a03e40347c4007",
+      "1d9032d2fc4eaff5d1e9b2167061b05dc5f46f458987ec57d46a4cb6c8756611",
+      "9e2c9bcf4f2a8af83ad705c572743623f1d7826aeb43c0ad82e8e9b896908b62",
+      "6c1b19cc5a0ff796d6f22628bab067d315fc113054509dd7c52ec9d622138d13",
+      "96d203e0f6bc54b6fa577928d592b8584e32512afe115c832ce59215c1399bd1"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "21-rail.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "b2e88acd9bc48ece6bbd1503bbf88a55e5069ed5fa1dc96ca389e524957e10f1",
+      "b2e88acd9bc48ece6bbd1503bbf88a55e5069ed5fa1dc96ca389e524957e10f1",
+      "62fe46d09c3d224c17a6302e7b096600b1505c6bab98d7cc7764210d278942b9",
+      "233f3ffeed130275a5f2b418e73652127510091a8731c18cd2ec5ef96f395748",
+      "84f522acd0a2e6cac05f73b4a1b693a36f8220e9a8bf7ea15524c785696aba82",
+      "84f522acd0a2e6cac05f73b4a1b693a36f8220e9a8bf7ea15524c785696aba82",
+      "361c62d7998febe50c5a2f19f01461e8ab0fdae755a4a6acf60de49316be9b82"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "22-cloud.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      30,
+      68,
+      279,
+      341,
+      379,
+      437
+    ],
+    "hashes": [
+      "0825aaa4eba81e13c4fd7752057c12351f6782038a47c103a1678f78f814f728",
+      "0825aaa4eba81e13c4fd7752057c12351f6782038a47c103a1678f78f814f728",
+      "801c4b8ac5b9d0180888975e9a7e79fc848e5c2f788e5380867269645ab16df8",
+      "912703e3799adc84f2fab81247a346026f105677cbae4488a57d2ae2a07fd8e4",
+      "3c8ac39d568c81c60fd842cc0a8244442c83fd29f43fa5341dffd9b134941d40",
+      "7d45aca3a09b34bd481c00d5260743a1203e32e461dc0c93927ab16ec9c33f56",
+      "f847876e978846d146815ca97575ff3f4133954575bafdca12febc4535dfce93",
+      "912703e3799adc84f2fab81247a346026f105677cbae4488a57d2ae2a07fd8e4",
+      "54084f9b26eeb50e0a6b0d180e71065a15fb1ef990cc46ab1fd73bb29bf8acd3",
+      "3c8ac39d568c81c60fd842cc0a8244442c83fd29f43fa5341dffd9b134941d40",
+      "e5182e0c54ea0e7ca7cfb3e28ae59564c09f3da7785f123592732702ec9a7863"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "23-laundry.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "4dff73bc5a9fc35059550bdde632fbc2a80272a573c0a510e73c35f3ec2060aa",
+      "4dff73bc5a9fc35059550bdde632fbc2a80272a573c0a510e73c35f3ec2060aa",
+      "a43b2afe6c54101d7057efcb78d3fd9a5e5fda5f82688893c9fc0cff3bd97e26",
+      "0ba903db223de2764ab83942056ff546a6f9f0f2fbadf54a052d41c84af69a84",
+      "c6b21f0f5de634ae494f94f559e258221fbe7253888747ed46e9063786a56fa6",
+      "c6b21f0f5de634ae494f94f559e258221fbe7253888747ed46e9063786a56fa6",
+      "28dfe6a072582fa7a30983168776b543cea5a4a9576f93e72592c2cefe8ed0b3"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "24-fonts.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      84,
+      163,
+      183,
+      287,
+      379,
+      437
+    ],
+    "hashes": [
+      "e8b35e4e88b98e32274dd8504e723c26e9664a6057de791a03a4e962f2cd2197",
+      "e8b35e4e88b98e32274dd8504e723c26e9664a6057de791a03a4e962f2cd2197",
+      "8d6613e4aacdabc9c02cca8972d87a53d6e1535964e919a9ffad3428c1d87a84",
+      "d6f31e94e2498e3afb28a8266ce6cdd37e126d92dd7bf1196ccbd69cd80b0528",
+      "1de5ce36551c4d822ee1d0ca1ec4d962b28da7ed38747e7a29b867bf024a955c",
+      "f5c047189b23a9376053884e0279db1fee456d1ec87b8710299b61ae21e71818",
+      "c4ad9d82411ead1eff59aeec14b578e8bd1ef463d17d0235dda0f982b83bedba",
+      "1f58e43dc4486d4e70e8ad2910f8e464fc085ad1bbc51e4defdae55254ffca4a",
+      "fc95b70d21e131bf20b33395c61481644478a3c11ef769d9bdc3c236159c87fa",
+      "1de5ce36551c4d822ee1d0ca1ec4d962b28da7ed38747e7a29b867bf024a955c",
+      "d6d12ed304c95877c99dd0b2aebe3f8d65b0b8e0139a59561be96e80af748dd9"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "25-courier.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      379,
+      437
+    ],
+    "hashes": [
+      "08e80b32ce9b3b9f5938fcefe30be8b46fb54e59e0e043d9b3c2414ae3773dcf",
+      "08e80b32ce9b3b9f5938fcefe30be8b46fb54e59e0e043d9b3c2414ae3773dcf",
+      "ffb7255d13f3b589e116daadb1f47ba292d5898fe8af68deeae76413c8534ee6",
+      "c04414dbd63beeef4a1fa2a815ee90346a0329fe4547349e02781ea509f9b1b6",
+      "953e8b9363d3d45121e76ed43ea683fb6c3f88acdc030f3dca397c50e4c78380",
+      "953e8b9363d3d45121e76ed43ea683fb6c3f88acdc030f3dca397c50e4c78380",
+      "c98488e0386e26ef22d733c8b8db66ec21c2e3c11b3087b4df78e2411b2f95b9"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "26-seats.json",
+    "frames": [
+      0,
+      1,
+      99,
+      256,
+      449,
+      33,
+      106,
+      90,
+      210,
+      123,
+      249,
+      211,
+      354,
+      379,
+      437
+    ],
+    "hashes": [
+      "a0a55c3bb1d04364f56a8a0546e0180fb122c118a201fefbe4ea29d80c298acc",
+      "a0a55c3bb1d04364f56a8a0546e0180fb122c118a201fefbe4ea29d80c298acc",
+      "3339f42246acf397f74c14d0de45ae341ec68801daab9e09a166878ca78cf6f3",
+      "3cac080ada2c276253b588ae7a92a5c586ace0e1f9a3a3bc4bccdd63aaf2fb25",
+      "2e0c0ff3aa7c88fab082abf9a553da8c3746318412d1497a5eafffae6ac2aa90",
+      "462775d0deb4976220ffd340adaad358ccb66a3f683bf990c8f09f225553f73f",
+      "18113293dd05a80d00cf8661aa73b4a7569465097d7136e8144618a497656a47",
+      "01eeffbe820bf9f7fe0187b9ea5e18c77a1233b5fe8d06cb0f9593cc1559a221",
+      "61a9e89ebccb43a924a8eb4f053cb809fcedbec3f243f3ab5162f362ee5552ee",
+      "56f292ddabec23bfe4a067e540ef991b50d8774133474e9f0044a76ead3a2d53",
+      "9cd3a4441815d9b46f90a90a0ae613475c06da555247ad83ff05c8550be93595",
+      "88aed9e2e32ca7f1d1980ad83cfb241d7fcbb72ff268556b50fb2d0ef92de949",
+      "1353edbe50a9de0c2c02a31b34a946933afb78d912b888859fab7e323fb27caa",
+      "2e0c0ff3aa7c88fab082abf9a553da8c3746318412d1497a5eafffae6ac2aa90",
+      "0707623b259482ac46e6917feb76d3af07ec441fd00fcd44788e7d1d71eb0f51"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "27-air.json",
+    "frames": [
+      0,
+      1,
+      118,
+      307,
+      539,
+      203,
+      266,
+      376,
+      423,
+      469,
+      527
+    ],
+    "hashes": [
+      "37d72c91c3f7eb8f77d511ebd56806e20b71421fff872886576be90c311077ba",
+      "37d72c91c3f7eb8f77d511ebd56806e20b71421fff872886576be90c311077ba",
+      "7f825ffdac9439c47f95014d8adf6bb94fd57b670e7547911d2fae9a284dfd51",
+      "78144ea570ebcb72eb2a8f52f0d750cfd3eca61102c877535f7de6d5a697d40f",
+      "b761cc78e248639724b4e77bdb8c40a9f83d2b3db74a7d04e742b27fd5456f9b",
+      "d083785040ef531d86bd551a336db9675cb8fc816b458814e91e93ee099209f7",
+      "62c8622352994dfd3c1413b24a9b34f4d767c80a4d5fa97d8e3bae8d49025ece",
+      "7561ae53d43d00819adcf1824ce0aa22e23f9ad5881b65bc33e9e44b9b6ed4a5",
+      "e8f1658312327614781fd9993ccb9b0fa077dc6b60f61954ca028a1054b57b9d",
+      "6b78e73413ca9d8817d25bc4913d4c19b565a2df2679d5739b59f7b7adacec14",
+      "05eeb3c2b2a7f2f54f7d81a850c6398e88370427364f6ffe6ef072b8a04dee0a"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "28-night.json",
+    "frames": [
+      0,
+      1,
+      145,
+      376,
+      659,
+      159,
+      251,
+      413,
+      510,
+      480,
+      545,
+      589,
+      647
+    ],
+    "hashes": [
+      "2aa5e6d74112620b687c6fe9cb3abde4f028a8649eac2a7e137c814766c3048f",
+      "2aa5e6d74112620b687c6fe9cb3abde4f028a8649eac2a7e137c814766c3048f",
+      "30e26459c92beecebd4c2f5659193c19a5300a7c0896f97d562d60d6f6f4d628",
+      "8d426e543e0eeba78bef1975bc8c53a266f015f5e72b7944a419260a65fa9c23",
+      "c927c793e19d529d765aa9ee89e81fc25eeca6c320987f69fa7936679f199f7a",
+      "30e26459c92beecebd4c2f5659193c19a5300a7c0896f97d562d60d6f6f4d628",
+      "f3c022cce51c2374a183792b5093bb5f712c0a705126083e3cefff28a4b19233",
+      "8d426e543e0eeba78bef1975bc8c53a266f015f5e72b7944a419260a65fa9c23",
+      "464fa9c0871d8d99a23879f44beaaba2d479e1c25f7b44f6d4b8097144b64663",
+      "57582620f1274c60c4747b1ac9bc4e757838b6726c2f9b8b9997db09106ec5b5",
+      "95029d37fa5101cef17b73e3a59ac873a761d971b7469a91e9919eb9412168bf",
+      "c927c793e19d529d765aa9ee89e81fc25eeca6c320987f69fa7936679f199f7a",
+      "db651dfca82a4a286f443c6e5c701e1a120d8822fb7840122f13d87fd91c5674"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "29-gallery.json",
+    "frames": [
+      0,
+      1,
+      198,
+      513,
+      899,
+      22,
+      62,
+      189,
+      287,
+      210,
+      303,
+      676,
+      719,
+      829,
+      887,
+      766,
+      815
+    ],
+    "hashes": [
+      "b27e8c92d367f5e9bbf3f424459a3486eba1fce3cfe57cc0a92e800e91cbee23",
+      "2f7ba0c80cbb78c78d2728e0aa05c7de832deafc43fdb0c6398450943558dc9a",
+      "9f52f5300f7b596ef5501424fd56ef36a2852e1800e39ddc5025e930741567c4",
+      "e766ba050c83dea1f785e3d0e0c470c8b23a88ce69c20ea3aeea056ad1df9789",
+      "cbc59c36b91bddd4c04fc339379327ecd915707a53e2031cede84d50ba3c2149",
+      "7decaf4a226d0de98d1d4f4d4e63c070c9990083fa6d138ee4065b09a1712b18",
+      "3d683ed5d705c9bbdafdad1e69def1d7069b202d76bace6a241a0d0703fe4f3c",
+      "78f717cf9f251d9cc0901e174cfce533b1451e383ad2399b3c912dddec4a5f28",
+      "5747c3b1926ae18d9f15b7741dcad3155c63624989c06b54c6a64e64bb0cc4d9",
+      "a651fa379168a2020a496ba125b4c6f7b9b5b016d440137114675f1bbfd77c23",
+      "fa5ad6f030c5a2572ed41424a7afec8b1427ac9428295d13c416afd2619e2478",
+      "27c430c73532995bcb8fa5b4a6edbad18a789f326af030e19e449b1913e5a5a4",
+      "8af5c4173b976a20b0878cd005c79c31cc8d2d59f8e4f012686b939897efbaa1",
+      "5a651ab7e3bfb9b030d3b027abf83cc3469c7e716b26f87576d4f597cc74bc4b",
+      "32cdfc8678fe6636669c9d3580f61973cb5a07bc6e5ad3c0ae1bb48660b0ef34",
+      "0d11de2c25405e7be49b81cbfb8f293f2bc377cd581272a12a45d25ace2a543c",
+      "e3678d7eb774f99fd27c9286430a5899b07502e6b225666f99cc7b169e829c00"
+    ],
+    "same": true,
+    "codes": []
+  },
+  {
+    "file": "30-microgrid.json",
+    "frames": [
+      0,
+      1,
+      297,
+      769,
+      1349,
+      22,
+      83,
+      250,
+      289,
+      486,
+      569,
+      1125,
+      1214,
+      1143,
+      1254,
+      1279,
+      1337
+    ],
+    "hashes": [
+      "cc48aa4c3ff67166bb411b4a24b4eb49b5b38d6459cdc90357fa6e695a27085f",
+      "820f8a99128620bdc3febd6e07c58d17b72d8bb901b18123aeee9001d8098b33",
+      "1d088fa911c3a65ffb518ed96b24ab4786429feba2a348efc50d356d33b382ff",
+      "872c466a6178bbe3cb50a3a69a0650258e11f8065e90dd935b22431f11339390",
+      "e2ee8c09139ef5ec1f3098e93257310b5dbf32ee22add68410b40da5672e7c34",
+      "4a99ff9ab1e27be8151350cab39f284900ac5e57a1fa2e5c3ed63d22adc8a70b",
+      "997c5ae960b5feee14e3f81924b1cddd87dac9dd387a6b5644e04524d6963389",
+      "8f00f95bc8cd93999cf8153b52e4dcb000c8f25fa7e08e10def906d52fb89d5c",
+      "666600e375088b27e149a9fa7e1b1dd2f0e2d7fdf97eef29d0d9b315d18567e6",
+      "a92eb4cf01e1c6ab8a4088e10174a9b67e66bfb10f4dd061cdda3fa15ee731ac",
+      "fda5d141bdd1fb4885602496c78041a3b3775096459893c8b125312c9d8fe209",
+      "4b1a7575f11ca4124547b423043b74ad5f835bbe9bf105ecc077c9d38483d74c",
+      "db47d62675f60c74e021b5820420e7a3f08d05cc7ed8f98c594fd28c702d8e46",
+      "8d1f24551e5c6bf4507ed21057b4be0a1c562d3ea71fbaf6a58081cf2ef172f3",
+      "b20729e72ab30c09c4d68093fa105c529b3121141786aefb9ff5cd2570f0b45e",
+      "b5d1bf0ceabfef13e7309c6eb095b3f85beca4d3291a16e2d6eb597b715c7e1f",
+      "f7b52236caa1b6495ce45c02c7898bc65be92881646a4e51db6f79ba3481b720"
+    ],
+    "same": true,
+    "codes": []
+  }
+]

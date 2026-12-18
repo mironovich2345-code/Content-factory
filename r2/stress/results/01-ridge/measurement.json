@@ -1,0 +1,15 @@
+{
+  "scene": "01-ridge",
+  "seconds": 15,
+  "prep_s": 2.131,
+  "render_s": 44.19,
+  "qc_s": 3.658,
+  "wall_s": 50.953,
+  "peak_mib": 1575.5,
+  "bytes": 1877759,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

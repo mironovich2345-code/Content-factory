@@ -1,0 +1,194 @@
+{
+  "duration": 15,
+  "theme": "education",
+  "background": "#FFF4D9",
+  "ink": "#222045",
+  "accent": "#6035BB",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ЛУЧ     /     ЛАМПА ДЛЯ ЧТЕНИЯ",
+      "color": "#6035BB"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#6035BB",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Свет меняется\nвместе с вами",
+        "highlight": [
+          4
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "morning",
+      "kind": "graphic",
+      "x": 310,
+      "y": 590,
+      "w": 460,
+      "h": 460,
+      "size": 50,
+      "t": 0.4,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "icon",
+        "name": "sun"
+      },
+      "animate": 3.6,
+      "color": "#6035BB"
+    },
+    {
+      "id": "rise",
+      "kind": "button",
+      "x": 90,
+      "y": 1140,
+      "w": 900,
+      "h": 180,
+      "size": 65,
+      "t": 2,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#FFFFFF",
+      "color": "#222045",
+      "text": "Утром бодрит"
+    },
+    {
+      "id": "night",
+      "kind": "graphic",
+      "x": 310,
+      "y": 590,
+      "w": 460,
+      "h": 460,
+      "size": 50,
+      "t": 6,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "icon",
+        "name": "moon",
+        "fromPhase": 0,
+        "phase": 0.72
+      },
+      "animate": 4.6,
+      "color": "#6035BB"
+    },
+    {
+      "id": "sleep",
+      "kind": "button",
+      "x": 90,
+      "y": 1140,
+      "w": 900,
+      "h": 180,
+      "size": 65,
+      "t": 7.9,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#FFFFFF",
+      "color": "#222045",
+      "text": "Вечером мягче"
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 10.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#6035BB",
+      "color": "#FFF4D9",
+      "text": "Настройте свой свет"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "flash",
+        "targets": [
+          "night"
+        ],
+        "t": 6.11,
+        "dur": 1.4
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": [
+      {
+        "items": [
+          "morning",
+          "rise"
+        ]
+      },
+      {
+        "items": [
+          "night",
+          "sleep"
+        ],
+        "transition": {
+          "type": "mask",
+          "t": 6.035,
+          "dur": 1.72
+        }
+      }
+    ]
+  }
+}

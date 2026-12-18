@@ -1,0 +1,241 @@
+{
+  "duration": 15,
+  "theme": "editorial",
+  "background": "#F7F0E5",
+  "ink": "#202523",
+  "accent": "#A8371E",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ВОЛОНТЁРЫ     /     ЛЕС",
+      "color": "#A8371E"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#A8371E",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Посадили\nтысячу деревьев",
+        "highlight": [
+          2
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "t0",
+      "kind": "graphic",
+      "x": 90,
+      "y": 580,
+      "w": 282,
+      "h": 161,
+      "size": 87,
+      "t": 1.3,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 520,
+        "unit": "",
+        "align": "center"
+      },
+      "animate": 4.43,
+      "color": "#A8371E"
+    },
+    {
+      "id": "key0",
+      "kind": "button",
+      "x": 90,
+      "y": 766,
+      "w": 282,
+      "h": 117,
+      "size": 47,
+      "t": 1,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#E8DECE",
+      "color": "#202523",
+      "text": "Сосны"
+    },
+    {
+      "id": "t1",
+      "kind": "graphic",
+      "x": 397,
+      "y": 580,
+      "w": 282,
+      "h": 161,
+      "size": 87,
+      "t": 2.3,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 300,
+        "unit": "",
+        "align": "center"
+      },
+      "animate": 4.43,
+      "color": "#A8371E"
+    },
+    {
+      "id": "key1",
+      "kind": "button",
+      "x": 397,
+      "y": 766,
+      "w": 282,
+      "h": 117,
+      "size": 47,
+      "t": 2,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#E8DECE",
+      "color": "#202523",
+      "text": "Ели"
+    },
+    {
+      "id": "t2",
+      "kind": "graphic",
+      "x": 704,
+      "y": 580,
+      "w": 282,
+      "h": 161,
+      "size": 87,
+      "t": 3.3,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "counter",
+        "to": 180,
+        "unit": "",
+        "align": "center"
+      },
+      "animate": 4.43,
+      "color": "#A8371E"
+    },
+    {
+      "id": "key2",
+      "kind": "button",
+      "x": 704,
+      "y": 766,
+      "w": 282,
+      "h": 117,
+      "size": 47,
+      "t": 3,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#E8DECE",
+      "color": "#202523",
+      "text": "Дубы"
+    },
+    {
+      "id": "woods",
+      "kind": "graphic",
+      "x": 90,
+      "y": 951,
+      "w": 900,
+      "h": 482,
+      "size": 55,
+      "t": 4.39,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "image",
+        "src": "data:image/png;base64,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",
+        "alt": "Горный пейзаж",
+        "zoom": 1.28
+      },
+      "animate": 8.7
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 10.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#A8371E",
+      "color": "#F7F0E5",
+      "text": "Больше всего сосен"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "scale",
+        "targets": [
+          "woods"
+        ],
+        "t": 4.5,
+        "dur": 1.2
+      },
+      {
+        "type": "focus",
+        "targets": [
+          "t0",
+          "key0"
+        ],
+        "t": 7.117,
+        "dur": 2.51
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

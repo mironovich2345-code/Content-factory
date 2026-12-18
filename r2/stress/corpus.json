@@ -1,0 +1,145 @@
+{
+  "seed": 7102026,
+  "inputs": 1600,
+  "distinct": 1600,
+  "sha256": "9e7a16976da1ae19ef2ebafaec1b56c0aeea9006cffd1732897403dfbbf379c9",
+  "cases": {
+    "bounds": {
+      "expected": true,
+      "total": 100,
+      "accepted": 100,
+      "maxMs": 12.733,
+      "errors": {}
+    },
+    "cursor": {
+      "expected": true,
+      "total": 100,
+      "accepted": 100,
+      "maxMs": 1.162,
+      "errors": {}
+    },
+    "multiple effects": {
+      "expected": true,
+      "total": 100,
+      "accepted": 100,
+      "maxMs": 2.249,
+      "errors": {}
+    },
+    "nested scroll": {
+      "expected": true,
+      "total": 100,
+      "accepted": 100,
+      "maxMs": 4.951,
+      "errors": {}
+    },
+    "unicode": {
+      "expected": true,
+      "total": 100,
+      "accepted": 100,
+      "maxMs": 2.501,
+      "errors": {}
+    },
+    "duplicate": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 0.561,
+      "errors": {
+        "Error": 100
+      }
+    },
+    "late end": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 0.4,
+      "errors": {
+        "Error": 100
+      }
+    },
+    "unknown key": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 12.915,
+      "errors": {
+        "ZodError": 100
+      }
+    },
+    "offscreen safe": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 0.893,
+      "errors": {
+        "Error": 100
+      }
+    },
+    "unknown link": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 0.282,
+      "errors": {
+        "Error": 100
+      }
+    },
+    "zero duration": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 0.602,
+      "errors": {
+        "ZodError": 100
+      }
+    },
+    "double entrance": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 1.032,
+      "errors": {
+        "Error": 100
+      }
+    },
+    "collision": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 0.776,
+      "errors": {
+        "Error": 100
+      }
+    },
+    "overlong text": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 1.178,
+      "errors": {
+        "ZodError": 100
+      }
+    },
+    "bad image": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 1.864,
+      "errors": {
+        "Error": 100
+      }
+    },
+    "invalid drag": {
+      "expected": false,
+      "total": 100,
+      "accepted": 0,
+      "maxMs": 3.108,
+      "errors": {
+        "Error": 100
+      }
+    }
+  },
+  "failures": [],
+  "seconds": 0.369377139,
+  "peakKiB": 88516
+}

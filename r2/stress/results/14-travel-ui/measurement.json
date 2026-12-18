@@ -1,0 +1,15 @@
+{
+  "scene": "14-travel-ui",
+  "seconds": 15,
+  "prep_s": 1.575,
+  "render_s": 45.516,
+  "qc_s": 3.417,
+  "wall_s": 51.435,
+  "peak_mib": 1573.3,
+  "bytes": 693709,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

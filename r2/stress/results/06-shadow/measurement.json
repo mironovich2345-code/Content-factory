@@ -1,0 +1,15 @@
+{
+  "scene": "06-shadow",
+  "seconds": 15,
+  "prep_s": 1.597,
+  "render_s": 43.354,
+  "qc_s": 3.741,
+  "wall_s": 49.643,
+  "peak_mib": 1574.9,
+  "bytes": 1101738,
+  "frames": 450,
+  "qc": "WARNING",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

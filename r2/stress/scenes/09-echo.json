@@ -1,0 +1,184 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#261533",
+  "ink": "#FFF0EA",
+  "accent": "#FFA790",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "АКУСТИКА     /     ЭХО",
+      "color": "#FFA790"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#FFA790",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Далеко ли\nдо скалы?",
+        "highlight": [
+          3
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "snd",
+      "kind": "wave",
+      "x": 90,
+      "y": 570,
+      "w": 900,
+      "h": 165,
+      "size": 48,
+      "t": 0.94,
+      "enter": 0.31,
+      "entrance": "fade",
+      "text": "",
+      "seed": 38,
+      "color": "#FFA790"
+    },
+    {
+      "id": "arr1",
+      "kind": "graphic",
+      "x": 90,
+      "y": 770,
+      "w": 900,
+      "h": 65,
+      "size": 55,
+      "t": 1.15,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "connection"
+      },
+      "animate": 2.2
+    },
+    {
+      "id": "arr2",
+      "kind": "graphic",
+      "x": 90,
+      "y": 878,
+      "w": 900,
+      "h": 65,
+      "size": 55,
+      "t": 3.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "connection",
+        "direction": "left",
+        "dashed": true
+      },
+      "animate": 2
+    },
+    {
+      "id": "delay",
+      "kind": "button",
+      "x": 90,
+      "y": 992,
+      "w": 900,
+      "h": 155,
+      "size": 56,
+      "t": 4.52,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#452752",
+      "color": "#FFF0EA",
+      "text": "Эхо вернулось через 2 с"
+    },
+    {
+      "id": "eq",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1185,
+      "w": 900,
+      "h": 183,
+      "size": 86,
+      "t": 6.93,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "340 м/с × 2 с ÷ 2",
+        "highlight": [
+          6
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 10,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#FFA790",
+      "color": "#261533",
+      "text": "До скалы около 340 м"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

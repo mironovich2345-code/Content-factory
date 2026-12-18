@@ -1,0 +1,15 @@
+{
+  "scene": "15-tasks-ui",
+  "seconds": 15,
+  "prep_s": 1.43,
+  "render_s": 43.518,
+  "qc_s": 4.593,
+  "wall_s": 50.418,
+  "peak_mib": 1576.6,
+  "bytes": 1375097,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

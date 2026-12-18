@@ -1,0 +1,15 @@
+{
+  "scene": "10-logic",
+  "seconds": 15,
+  "prep_s": 1.419,
+  "render_s": 43.568,
+  "qc_s": 3.517,
+  "wall_s": 49.597,
+  "peak_mib": 1612.3,
+  "bytes": 1761714,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

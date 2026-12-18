@@ -1,0 +1,15 @@
+{
+  "scene": "08-syntax",
+  "seconds": 15,
+  "prep_s": 2.245,
+  "render_s": 43.744,
+  "qc_s": 3.355,
+  "wall_s": 50.489,
+  "peak_mib": 1564.9,
+  "bytes": 614763,
+  "frames": 450,
+  "qc": "WARNING",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

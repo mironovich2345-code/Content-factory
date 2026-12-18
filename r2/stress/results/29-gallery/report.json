@@ -1,0 +1,184 @@
+{
+  "status": "PASS",
+  "video": "r2/stress/results/29-gallery/clip.mp4",
+  "scene": "r2/stress/scenes/29-gallery.json",
+  "config": {
+    "decorations": [],
+    "sceneThreshold": 0.35,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "requireAudio": false,
+    "fpsTolerance": 0.01,
+    "frameTolerance": 1,
+    "blackLevel": 12,
+    "uniformStd": 1.5,
+    "stillDelta": 0.28,
+    "black": [
+      0.16,
+      0.6
+    ],
+    "blank": [
+      0.5,
+      1.5
+    ],
+    "freeze": [
+      2.5,
+      5
+    ],
+    "silence": [
+      1.5,
+      4
+    ],
+    "silentDb": -50,
+    "clipLevel": 0.999,
+    "clipRatio": 0.005,
+    "clipping": [
+      0.05,
+      0.25
+    ],
+    "dcOffset": 0.12,
+    "audioDrift": 0.25,
+    "minFont": 28,
+    "overlap": 0.15,
+    "allow": [],
+    "duration": 30
+  },
+  "metrics": {
+    "audio": false,
+    "container": "isom",
+    "width": 1080,
+    "height": 1920,
+    "codec": "h264",
+    "fps": 30,
+    "duration": 30,
+    "frames": 900
+  },
+  "issues": [],
+  "chromium": [
+    "Точные размеры шрифта и глифов после загрузки шрифтов",
+    "Переносы, обрезка и многоточия в DOM, SVG getBBox",
+    "Маски, фильтры, реальная видимость, контраст и наложения при анимации"
+  ],
+  "sheets": [
+    {
+      "name": "contact-1.png",
+      "frames": [
+        {
+          "frame": 0,
+          "labels": [
+            "Начало"
+          ]
+        },
+        {
+          "frame": 2,
+          "labels": [
+            "Заголовок h"
+          ]
+        },
+        {
+          "frame": 11,
+          "labels": [
+            "Браузер win"
+          ]
+        },
+        {
+          "frame": 163,
+          "labels": [
+            "Начало движения → pic1"
+          ]
+        },
+        {
+          "frame": 201,
+          "labels": [
+            "click pic1"
+          ]
+        },
+        {
+          "frame": 225,
+          "labels": [
+            "Начало движения → pic3"
+          ]
+        },
+        {
+          "frame": 278,
+          "labels": [
+            "click pic3"
+          ]
+        },
+        {
+          "frame": 314,
+          "labels": [
+            "slide начало"
+          ]
+        },
+        {
+          "frame": 352,
+          "labels": [
+            "slide конец"
+          ]
+        },
+        {
+          "frame": 357,
+          "labels": [
+            "Начало движения → title"
+          ]
+        },
+        {
+          "frame": 392,
+          "labels": [
+            "click title"
+          ]
+        },
+        {
+          "frame": 512,
+          "labels": [
+            "Начало движения → paper"
+          ]
+        },
+        {
+          "frame": 546,
+          "labels": [
+            "click paper"
+          ]
+        },
+        {
+          "frame": 550,
+          "labels": [
+            "Начало движения → size"
+          ]
+        },
+        {
+          "frame": 587,
+          "labels": [
+            "click size"
+          ]
+        },
+        {
+          "frame": 611,
+          "labels": [
+            "Начало движения → send"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "contact-2.png",
+      "frames": [
+        {
+          "frame": 675,
+          "labels": [
+            "click send"
+          ]
+        },
+        {
+          "frame": 899,
+          "labels": [
+            "Конец"
+          ]
+        }
+      ]
+    }
+  ]
+}

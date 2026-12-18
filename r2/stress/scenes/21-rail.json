@@ -1,0 +1,156 @@
+{
+  "duration": 15,
+  "theme": "education",
+  "background": "#FFF4D9",
+  "ink": "#222045",
+  "accent": "#6035BB",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ПУТЕШЕСТВИЯ     /     ВЫБОР",
+      "color": "#6035BB"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#6035BB",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Как добраться\nдо моря?",
+        "highlight": [
+          3
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "price",
+      "kind": "graphic",
+      "x": 90,
+      "y": 587,
+      "w": 900,
+      "h": 415,
+      "size": 63,
+      "t": 1.02,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "compare",
+        "labels": [
+          "Поезд",
+          "Автобус"
+        ],
+        "before": {
+          "title": "2 800 ₽",
+          "detail": "6 часов"
+        },
+        "after": {
+          "title": "2 100 ₽",
+          "detail": "9 часов"
+        }
+      },
+      "animate": 3.3
+    },
+    {
+      "id": "hours",
+      "kind": "graphic",
+      "x": 90,
+      "y": 1076,
+      "w": 900,
+      "h": 352,
+      "size": 45,
+      "t": 4.14,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "chart",
+        "mode": "comparison",
+        "points": [
+          {
+            "label": "Поезд",
+            "value": 6
+          },
+          {
+            "label": "Автобус",
+            "value": 9
+          }
+        ],
+        "unit": " ч"
+      },
+      "animate": 5.8
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 51,
+      "t": 10.35,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#6035BB",
+      "color": "#FFF4D9",
+      "text": "Три часа за 700 ₽"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

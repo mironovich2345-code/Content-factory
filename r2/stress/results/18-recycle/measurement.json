@@ -1,0 +1,15 @@
+{
+  "scene": "18-recycle",
+  "seconds": 15,
+  "prep_s": 1.536,
+  "render_s": 42.833,
+  "qc_s": 3.558,
+  "wall_s": 48.955,
+  "peak_mib": 1589.5,
+  "bytes": 1026514,
+  "frames": 450,
+  "qc": "WARNING",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

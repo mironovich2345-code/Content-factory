@@ -1,0 +1,303 @@
+{
+  "duration": 15,
+  "theme": "technology",
+  "background": "#102F28",
+  "ink": "#F9F5DC",
+  "accent": "#E9D771",
+  "font": "Noto Sans",
+  "size": 48,
+  "radius": 26,
+  "transparent": false,
+  "safe": {
+    "x": 54,
+    "top": 80,
+    "bottom": 110
+  },
+  "items": [
+    {
+      "id": "series",
+      "kind": "label",
+      "x": 90,
+      "y": 96,
+      "w": 900,
+      "h": 74,
+      "size": 34,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "ИНФОРМАТИКА     /     ПОИСК",
+      "color": "#E9D771"
+    },
+    {
+      "id": "time",
+      "kind": "progress",
+      "x": 90,
+      "y": 183,
+      "w": 900,
+      "h": 38,
+      "size": 32,
+      "t": 0,
+      "enter": 0,
+      "entrance": "fade",
+      "text": "",
+      "color": "#E9D771",
+      "progress": {
+        "t": 0,
+        "dur": 15,
+        "ease": "linear"
+      }
+    },
+    {
+      "id": "h",
+      "kind": "graphic",
+      "x": 90,
+      "y": 242,
+      "w": 900,
+      "h": 280,
+      "size": 102,
+      "t": 0.053,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "heading",
+        "text": "Как работает\nдвоичный поиск",
+        "highlight": [
+          3
+        ]
+      },
+      "animate": 1.15
+    },
+    {
+      "id": "n0",
+      "kind": "button",
+      "x": 94,
+      "y": 626,
+      "w": 102,
+      "h": 142,
+      "size": 62,
+      "t": 0.84,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "1"
+    },
+    {
+      "id": "n1",
+      "kind": "button",
+      "x": 206,
+      "y": 626,
+      "w": 102,
+      "h": 142,
+      "size": 62,
+      "t": 0.84,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "2"
+    },
+    {
+      "id": "n2",
+      "kind": "button",
+      "x": 318,
+      "y": 626,
+      "w": 102,
+      "h": 142,
+      "size": 62,
+      "t": 0.84,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "3"
+    },
+    {
+      "id": "n3",
+      "kind": "button",
+      "x": 430,
+      "y": 626,
+      "w": 102,
+      "h": 142,
+      "size": 62,
+      "t": 0.84,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "4"
+    },
+    {
+      "id": "n4",
+      "kind": "button",
+      "x": 542,
+      "y": 626,
+      "w": 102,
+      "h": 142,
+      "size": 62,
+      "t": 0.84,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "5"
+    },
+    {
+      "id": "n5",
+      "kind": "button",
+      "x": 654,
+      "y": 626,
+      "w": 102,
+      "h": 142,
+      "size": 62,
+      "t": 0.84,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "6"
+    },
+    {
+      "id": "n6",
+      "kind": "button",
+      "x": 766,
+      "y": 626,
+      "w": 102,
+      "h": 142,
+      "size": 62,
+      "t": 0.84,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "7"
+    },
+    {
+      "id": "n7",
+      "kind": "button",
+      "x": 878,
+      "y": 626,
+      "w": 102,
+      "h": 142,
+      "size": 62,
+      "t": 0.84,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#21493F",
+      "color": "#F9F5DC",
+      "text": "8"
+    },
+    {
+      "id": "tries",
+      "kind": "graphic",
+      "x": 90,
+      "y": 846,
+      "w": 900,
+      "h": 575,
+      "size": 53,
+      "t": 2.85,
+      "enter": 0.31,
+      "entrance": "fade",
+      "visual": {
+        "type": "sequence",
+        "mode": "process",
+        "steps": [
+          {
+            "title": "Ищем число 6",
+            "detail": "Список упорядочен"
+          },
+          {
+            "title": "Проверяем 4",
+            "detail": "Число 6 правее"
+          },
+          {
+            "title": "Проверяем 6",
+            "detail": "Нашли за два шага"
+          }
+        ]
+      },
+      "animate": 7.1
+    },
+    {
+      "id": "end",
+      "kind": "button",
+      "x": 90,
+      "y": 1530,
+      "w": 900,
+      "h": 158,
+      "size": 47,
+      "t": 11,
+      "enter": 0.31,
+      "entrance": "fade",
+      "fill": "#E9D771",
+      "color": "#102F28",
+      "text": "Каждый раз делим пополам"
+    }
+  ],
+  "motion": {
+    "events": [
+      {
+        "type": "stagger",
+        "targets": [
+          "n0",
+          "n1",
+          "n2",
+          "n3",
+          "n4",
+          "n5",
+          "n6",
+          "n7"
+        ],
+        "t": 0.92,
+        "dur": 0.61,
+        "gap": 0.14
+      },
+      {
+        "type": "focus",
+        "targets": [
+          "n3",
+          "tries"
+        ],
+        "t": 5.17,
+        "dur": 2.45,
+        "strength": 0.86
+      },
+      {
+        "type": "highlight",
+        "targets": [
+          "n3"
+        ],
+        "t": 5.17,
+        "dur": 2.45
+      },
+      {
+        "type": "focus",
+        "targets": [
+          "n5",
+          "tries"
+        ],
+        "t": 8.5,
+        "dur": 2.45,
+        "strength": 0.86
+      },
+      {
+        "type": "highlight",
+        "targets": [
+          "n5"
+        ],
+        "t": 8.5,
+        "dur": 2.45
+      },
+      {
+        "type": "enlarge",
+        "targets": [
+          "end"
+        ],
+        "t": 12.66,
+        "dur": 1.92,
+        "factor": 1.04
+      }
+    ],
+    "scenes": []
+  }
+}

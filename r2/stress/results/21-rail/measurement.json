@@ -1,0 +1,15 @@
+{
+  "scene": "21-rail",
+  "seconds": 15,
+  "prep_s": 1.385,
+  "render_s": 41.962,
+  "qc_s": 3.56,
+  "wall_s": 48.1,
+  "peak_mib": 1586.5,
+  "bytes": 544614,
+  "frames": 450,
+  "qc": "PASS",
+  "exit": 0,
+  "oom_delta": 0,
+  "reason": ""
+}

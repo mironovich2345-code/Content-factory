@@ -1,0 +1,263 @@
+{
+  "status": "WARNING",
+  "video": "r2/stress/results/12-studio-ui/clip.mp4",
+  "scene": "r2/stress/scenes/12-studio-ui.json",
+  "config": {
+    "decorations": [],
+    "sceneThreshold": 0.35,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "requireAudio": false,
+    "fpsTolerance": 0.01,
+    "frameTolerance": 1,
+    "blackLevel": 12,
+    "uniformStd": 1.5,
+    "stillDelta": 0.28,
+    "black": [
+      0.16,
+      0.6
+    ],
+    "blank": [
+      0.5,
+      1.5
+    ],
+    "freeze": [
+      2.5,
+      5
+    ],
+    "silence": [
+      1.5,
+      4
+    ],
+    "silentDb": -50,
+    "clipLevel": 0.999,
+    "clipRatio": 0.005,
+    "clipping": [
+      0.05,
+      0.25
+    ],
+    "dcOffset": 0.12,
+    "audioDrift": 0.25,
+    "minFont": 28,
+    "overlap": 0.15,
+    "allow": [],
+    "duration": 15
+  },
+  "metrics": {
+    "audio": false,
+    "container": "isom",
+    "width": 1080,
+    "height": 1920,
+    "codec": "h264",
+    "fps": 30,
+    "duration": 15,
+    "frames": 450
+  },
+  "issues": [
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 2.9,
+      "end": 14.9,
+      "id": "d0",
+      "description": "Возможное перекрытие с s0",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 5.8,
+      "end": 6.8,
+      "id": "link",
+      "description": "Возможное перекрытие с s1",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 6.2,
+      "end": 14.9,
+      "id": "d1",
+      "description": "Возможное перекрытие с s1",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "WARNING",
+      "start": 9.6,
+      "end": 14.9,
+      "id": "d2",
+      "description": "Возможное перекрытие с s2",
+      "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+    }
+  ],
+  "chromium": [
+    "Точные размеры шрифта и глифов после загрузки шрифтов",
+    "Переносы, обрезка и многоточия в DOM, SVG getBBox",
+    "Маски, фильтры, реальная видимость, контраст и наложения при анимации"
+  ],
+  "sheets": [
+    {
+      "name": "contact-1.png",
+      "frames": [
+        {
+          "frame": 0,
+          "labels": [
+            "Начало"
+          ]
+        },
+        {
+          "frame": 2,
+          "labels": [
+            "Заголовок h"
+          ]
+        },
+        {
+          "frame": 30,
+          "labels": [
+            "Начало движения → s0"
+          ]
+        },
+        {
+          "frame": 60,
+          "labels": [
+            "hover s0"
+          ]
+        },
+        {
+          "frame": 63,
+          "labels": [
+            "Начало движения → d0"
+          ]
+        },
+        {
+          "frame": 87,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 114,
+          "labels": [
+            "drag d0"
+          ]
+        },
+        {
+          "frame": 131,
+          "labels": [
+            "Начало движения → s1"
+          ]
+        },
+        {
+          "frame": 161,
+          "labels": [
+            "hover s1"
+          ]
+        },
+        {
+          "frame": 164,
+          "labels": [
+            "Начало движения → d1"
+          ]
+        },
+        {
+          "frame": 174,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 186,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 189,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 204,
+          "labels": [
+            "OVERLAP конец"
+          ]
+        },
+        {
+          "frame": 214,
+          "labels": [
+            "drag d1"
+          ]
+        },
+        {
+          "frame": 231,
+          "labels": [
+            "Начало движения → s2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "contact-2.png",
+      "frames": [
+        {
+          "frame": 261,
+          "labels": [
+            "hover s2"
+          ]
+        },
+        {
+          "frame": 264,
+          "labels": [
+            "Начало движения → d2"
+          ]
+        },
+        {
+          "frame": 267,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 288,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 315,
+          "labels": [
+            "drag d2"
+          ]
+        },
+        {
+          "frame": 317,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 368,
+          "labels": [
+            "OVERLAP"
+          ]
+        },
+        {
+          "frame": 447,
+          "labels": [
+            "OVERLAP конец"
+          ]
+        },
+        {
+          "frame": 449,
+          "labels": [
+            "Конец"
+          ]
+        }
+      ]
+    }
+  ]
+}
