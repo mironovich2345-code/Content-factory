@@ -7,6 +7,7 @@ import os
 import pathlib
 import shutil
 import subprocess as sp
+import sys
 import tempfile
 import time
 
@@ -19,6 +20,15 @@ versions = {
     "before": "0b80d31d2f0ebd72be10944723c8de4833015355",
     "after": "8dbe3d9013071e6e80765c633a918481feb3b8c6",
 }
+cached = sys.argv[1:] == ["--perf03a"]
+if cached:
+    versions = {"after": "625d0ff9d8d1dba8f21e0b52250f5d660d8d94d7"}
+    cache = P("node_modules/.cache/r2-text")
+
+    def generations():
+        return {p.name for p in cache.glob("build-*")}
+
+    initial = generations()
 cases = {"cafe": 10, "energy": 20, "podcast": 35}
 
 
@@ -33,6 +43,8 @@ for v, ref in versions.items():
         ["git", "archive", ref, "r2/mg", "r2/qc", "package.json", "tsconfig.json"]
     )
     sp.run(["tar", "-x", "-C", src], input=archive, check=True)
+    if cached:
+        shutil.copyfile("package-lock.json", src / "package-lock.json")
     (src / "node_modules").symlink_to(P("node_modules").resolve())
     # Make an instrumented entry only in the temporary snapshot. Keep both original hooks intact.
     p = src / "r2/mg/index.tsx"
@@ -128,6 +140,16 @@ def run(v, name, iteration):
     if p.returncode:
         raise RuntimeError((d / "log").read_text()[-1800:])
     shutil.rmtree(d / "bundle")
+    if cached:
+        current = generations() - initial
+        marker = root / "warm.json"
+        if not iteration:
+            assert len(current) == 1
+            warm = json.loads((d / "times.json").read_text())
+            warm["generation"] = current.pop()
+            marker.write_text(json.dumps(warm, indent=2) + "\n")
+        else:
+            assert current == {json.loads(marker.read_text())["generation"]}
     if not iteration:
         return
     data = json.loads((d / "times.json").read_text())
