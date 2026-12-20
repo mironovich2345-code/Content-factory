@@ -1,0 +1,15 @@
+{
+  "prep_s": 1.3607615440000025,
+  "build_s": 17.132473088999998,
+  "render_s": 0.5744870619999993,
+  "layout_sum_s": 0.006600000000005821,
+  "measured_frames": 1,
+  "close_s": 0.1119889839999999,
+  "text_worker_s": 17.740298249000002,
+  "scene_other_s": 0.019339419999997887,
+  "media_qc_s": 1.277000002630757e-06,
+  "qc_total_s": 17.759638946000003,
+  "scene": "PASS",
+  "media": "warm",
+  "generation": "build-TKS8Gq"
+}

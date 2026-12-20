@@ -1,0 +1,62 @@
+{
+  "cafe": {
+    "scene": "r2/examples/cafe.json",
+    "status": "PASS",
+    "textMeasured": true,
+    "issues": []
+  },
+  "padding": {
+    "scene": "r2/stress/probes/padding.json",
+    "status": "FAIL",
+    "textMeasured": true,
+    "issues": [
+      {
+        "code": "TEXT_CLIPPED",
+        "severity": "FAIL",
+        "start": 0,
+        "end": 3,
+        "id": "seat69",
+        "description": "Текст не помещается: 40×39 / 17×39",
+        "fix": "Проверьте размеры блока и шрифт."
+      }
+    ]
+  },
+  "wide": {
+    "scene": "r2/stress/probes/wide.json",
+    "status": "FAIL",
+    "textMeasured": true,
+    "issues": [
+      {
+        "code": "TEXT_CLIPPED",
+        "severity": "FAIL",
+        "start": 0,
+        "end": 3,
+        "id": "row1",
+        "description": "Текст не помещается: 969×71 / 844×71",
+        "fix": "Проверьте размеры блока и шрифт."
+      }
+    ]
+  },
+  "focus-drag": {
+    "scene": "r2/stress/probes/focus-drag.json",
+    "status": "FAIL",
+    "textMeasured": false,
+    "issues": [
+      {
+        "code": "SCENE_INVALID",
+        "severity": "FAIL",
+        "start": 0,
+        "end": 4,
+        "id": "a",
+        "description": "Error: Invisible drag source: a",
+        "fix": "Проверьте межэлементные ограничения parseLayer."
+      }
+    ]
+  },
+  "energy": {
+    "scene": "r2/examples/energy.json",
+    "status": "PASS",
+    "textMeasured": true,
+    "issues": []
+  }
+}
