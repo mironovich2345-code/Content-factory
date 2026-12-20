@@ -1,10 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseLayer } from '../mg/model.js';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Config, chromium, issue, status, type Finding } from './config.js';
-import { inspectScene, type Mark } from './scene.js';
+import { inspectScene, type Mark, type TextMeasurements } from './scene.js';
 import { inspectMedia, run } from './media.js';
 
 function contacts(video: string, dir: string, frames: number, fps: number, marks: Mark[], threshold: number) {
@@ -68,9 +67,7 @@ export function check(job: Job) {
   if (job.scene) {
     try {
       const raw = JSON.parse(readFileSync(job.scene, 'utf8'));
-      const scene = inspectScene(raw, config);
-      if (status(scene.issues) !== 'FAIL') {
-        const layer = parseLayer(raw, config.fps);
+      const scene = inspectScene(raw, config, (layer) => {
         try {
           const result = spawnSync(
             process.execPath,
@@ -83,8 +80,8 @@ export function check(job: Job) {
             },
           );
           if (result.status !== 0) throw result.error ?? Error(result.stderr.slice(0, 500));
-          const hits: [string, string][] = JSON.parse(result.stdout);
-          for (const [id, detail] of hits)
+          const metrics: TextMeasurements = JSON.parse(result.stdout);
+          for (const [id, detail] of metrics.hits)
             issues.push(
               issue(
                 'TEXT_CLIPPED',
@@ -97,10 +94,11 @@ export function check(job: Job) {
               ),
             );
           measured = true;
+          return metrics;
         } catch (error) {
           issues.push(issue('TEXT_CHECK_FAILED', String(error), 'Проверьте Chromium и зависимости стенда.'));
         }
-      }
+      });
       issues.push(...scene.issues);
       marks.push(...scene.marks);
       if (scene.duration) {

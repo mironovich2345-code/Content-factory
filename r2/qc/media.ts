@@ -58,6 +58,26 @@ type Metrics = {
   peak?: number;
   audioDuration?: number;
 };
+// A narrow moving edge can be diluted by the frame-wide average. Require a
+// coherent 2x2 change of the same polarity, still present on the next frame.
+// Single-pixel noise and one-frame flashes alone cannot split a freeze.
+function localChange(anchor: Buffer, data: Buffer, offset: number, width: number) {
+  const stride = anchor.length;
+  if (offset + 2 * stride > data.length) return false;
+  function changed(j: number, sign: number) {
+    const value = anchor[j]!;
+    return sign * (data[offset + j]! - value) >= 24 && sign * (data[offset + stride + j]! - value) >= 24;
+  }
+  for (let j = 0; j < stride - width - 1; j++) {
+    const delta = data[offset + j]! - anchor[j]!;
+    if (Math.abs(delta) < 24 || j % width === width - 1) continue;
+    const sign = Math.sign(delta);
+    if (changed(j, sign) && changed(j + 1, sign) && changed(j + width, sign) && changed(j + width + 1, sign))
+      return true;
+  }
+  return false;
+}
+
 function visual(data: Buffer, fps: number, c: Settings, issues: Finding[]) {
   const stride = 96 * 160,
     count = data.length / stride;
@@ -89,7 +109,7 @@ function visual(data: Buffer, fps: number, c: Settings, issues: Finding[]) {
       anchor = undefined;
       continue;
     }
-    if (anchor && diff / stride <= c.stillDelta) {
+    if (anchor && diff / stride <= c.stillDelta && !localChange(anchor, data, i * stride, 96)) {
       change('freeze', i - 1);
       continue;
     }

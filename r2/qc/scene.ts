@@ -9,14 +9,20 @@ export interface Mark {
   time: number;
   label: string;
 }
-type Box = { id: string; x: number; y: number; w: number; h: number; group: number };
-type Rect = Pick<Box, 'x' | 'y' | 'w' | 'h'>;
+export type LabelExtent = { right: number; top: number; bottom: number };
+export interface TextMeasurements {
+  hits: [string, string][];
+  wrapped: [string, number][];
+  labels: [string, LabelExtent][];
+}
+type Box = { content: Rect; id: string; x: number; y: number; w: number; h: number; group: number };
+type Rect = { x: number; y: number; w: number; h: number };
 function overlap(a: Rect, b: Rect) {
   const x = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const y = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   return (Math.max(0, x) * Math.max(0, y)) / Math.min(a.w * a.h, b.w * b.h);
 }
-function geometry(layer: Layer, c: Settings, issues: Finding[]) {
+function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map<string, LabelExtent>()) {
   const groups = new Map<string, number>();
   layer.motion?.scenes.forEach((s, i) => s.items.forEach((id) => groups.set(id, i)));
   const safe = layer.safe ?? { x: 0, top: 0, bottom: 0 };
@@ -73,12 +79,21 @@ function geometry(layer: Layer, c: Settings, issues: Finding[]) {
       const d = movement?.offsets.get(n.id);
       const x = n.x + (d?.x ?? 0) + fx.dx + (n.w - w) / 2,
         y = n.y + (d?.y ?? 0) + p.dy + fx.dy + (n.h - h) / 2;
-      const b = { id: n.id, x, y, w, h, group: groups.get(n.id) ?? -1 };
+      // Retain the full box for safe zones, animated decorations and unmeasured content.
+      const extent = labels.get(n.id);
+      const content =
+        extent && !fx.shadows.length && !layer.cursor
+          ? { x, y: y + h * extent.top, w: w * extent.right, h: h * (extent.bottom - extent.top) }
+          : { x, y, w, h };
+      const b = { content, id: n.id, x, y, w, h, group: groups.get(n.id) ?? -1 };
       if (x < safe.x - 1 || y < safe.top - 1 || x + w > 1081 - safe.x || y + h > 1921 - safe.bottom)
         record(n.id, t);
       for (const a of boxes) {
         if (a.group >= 0 && b.group >= 0 && a.group !== b.group) continue;
-        if (overlap(a, b) > c.overlap) record(n.id, t, a.id);
+        if (overlap(a, b) <= c.overlap) continue;
+        // A scene transition may move an entire group independently of item poses.
+        if (a.group < 0 && b.group < 0 && overlap(a.content, b.content) === 0) continue;
+        record(n.id, t, a.id);
       }
       boxes.push(b);
     }
@@ -116,7 +131,11 @@ function geometry(layer: Layer, c: Settings, issues: Finding[]) {
     );
   }
 }
-export function inspectScene(raw: unknown, c: Settings) {
+export function inspectScene(
+  raw: unknown,
+  c: Settings,
+  measure?: (layer: Layer) => TextMeasurements | undefined,
+) {
   const issues: Finding[] = [],
     marks: Mark[] = [];
   const parsed = LayerSchema.safeParse(raw);
@@ -285,8 +304,9 @@ export function inspectScene(raw: unknown, c: Settings) {
         );
     }
   }
+  let layer: Layer | undefined;
   try {
-    preflight(raw, c.fps);
+    layer = preflight(raw, c.fps);
   } catch (e) {
     const id = e instanceof RasterError ? e.id : String(e).split(': ').at(-1);
     const target = l.items.find((n) => n.id === id);
@@ -304,6 +324,16 @@ export function inspectScene(raw: unknown, c: Settings) {
       ),
     );
   }
-  if (!issues.some((i) => i.severity === 'FAIL')) geometry(l, c, issues);
+  if (layer && !issues.some((i) => i.severity === 'FAIL')) {
+    const measured = measure?.(layer);
+    if (measured) {
+      const wrapped = new Map(measured.wrapped);
+      for (let i = issues.length - 1; i >= 0; i--) {
+        const { code, id } = issues[i]!;
+        if (code === 'TEXT_OVERFLOW' && id && (wrapped.get(id) ?? -1) >= c.minFont) issues.splice(i, 1);
+      }
+    }
+    geometry(l, c, issues, new Map(measured?.labels));
+  }
   return { issues, marks, duration: l.duration };
 }

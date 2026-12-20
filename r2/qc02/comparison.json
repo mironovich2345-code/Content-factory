@@ -1,0 +1,256 @@
+[
+  {
+    "scene": "r2/stress/scenes/03-sun.json",
+    "video": "r2/stress/results/03-sun/clip.mp4",
+    "sha256": "8d766a09417694ce869a99cc6ced2874d266cac9e0872791e556353fb0018fb9",
+    "frames": 450,
+    "before": "WARNING",
+    "after": "PASS",
+    "beforeIssues": [
+      {
+        "code": "FREEZE",
+        "severity": "WARNING",
+        "start": 4.066666666666666,
+        "end": 6.566666666666666,
+        "description": "Кадр не меняется",
+        "fix": "Проверьте тайминг анимации или укажите интервал статики."
+      }
+    ],
+    "afterIssues": []
+  },
+  {
+    "scene": "r2/stress/scenes/04-library.json",
+    "video": "r2/stress/results/04-library/clip.mp4",
+    "sha256": "6b1dc0b76190dd7a34ba920e6fe824c694cb2d57e25558ab116b26c6a6d60f98",
+    "frames": 450,
+    "before": "WARNING",
+    "after": "PASS",
+    "beforeIssues": [
+      {
+        "code": "FREEZE",
+        "severity": "WARNING",
+        "start": 7.233333333333333,
+        "end": 9.8,
+        "description": "Кадр не меняется",
+        "fix": "Проверьте тайминг анимации или укажите интервал статики."
+      }
+    ],
+    "afterIssues": []
+  },
+  {
+    "scene": "r2/stress/scenes/06-shadow.json",
+    "video": "r2/stress/results/06-shadow/clip.mp4",
+    "sha256": "8d685fbff2d56c5cfda43040d2dac1c3a16615c7ebd676a91f10e4bcadba9e47",
+    "frames": 450,
+    "before": "WARNING",
+    "after": "PASS",
+    "beforeIssues": [
+      {
+        "code": "FREEZE",
+        "severity": "WARNING",
+        "start": 7.333333333333333,
+        "end": 10,
+        "description": "Кадр не меняется",
+        "fix": "Проверьте тайминг анимации или укажите интервал статики."
+      }
+    ],
+    "afterIssues": []
+  },
+  {
+    "scene": "r2/stress/scenes/08-syntax.json",
+    "video": "r2/stress/results/08-syntax/clip.mp4",
+    "sha256": "deb430578a2fb603397b850f0ef6fec8b05b46693ba615a29744faea81e2445f",
+    "frames": 450,
+    "before": "WARNING",
+    "after": "PASS",
+    "beforeIssues": [
+      {
+        "code": "TEXT_OVERFLOW",
+        "severity": "WARNING",
+        "start": 7.63,
+        "end": 15,
+        "id": "rule",
+        "description": "Текст может не поместиться по ширине",
+        "fix": "Увеличьте ширину, сократите строку и измерьте её в Chromium."
+      }
+    ],
+    "afterIssues": []
+  },
+  {
+    "scene": "r2/stress/scenes/12-studio-ui.json",
+    "video": "r2/stress/results/12-studio-ui/clip.mp4",
+    "sha256": "4e64556d9d9643939578be6521c0b617f8bbdd573f433662a7f876940d0ace58",
+    "frames": 450,
+    "before": "WARNING",
+    "after": "WARNING",
+    "beforeIssues": [
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 2.9,
+        "end": 14.9,
+        "id": "d0",
+        "description": "Возможное перекрытие с s0",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 5.8,
+        "end": 6.8,
+        "id": "link",
+        "description": "Возможное перекрытие с s1",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 6.2,
+        "end": 14.9,
+        "id": "d1",
+        "description": "Возможное перекрытие с s1",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 9.6,
+        "end": 14.9,
+        "id": "d2",
+        "description": "Возможное перекрытие с s2",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      }
+    ],
+    "afterIssues": [
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 2.9,
+        "end": 14.9,
+        "id": "d0",
+        "description": "Возможное перекрытие с s0",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 5.8,
+        "end": 6.8,
+        "id": "link",
+        "description": "Возможное перекрытие с s1",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 6.2,
+        "end": 14.9,
+        "id": "d1",
+        "description": "Возможное перекрытие с s1",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 9.6,
+        "end": 14.9,
+        "id": "d2",
+        "description": "Возможное перекрытие с s2",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      }
+    ]
+  },
+  {
+    "scene": "r2/stress/scenes/16-rain.json",
+    "video": "r2/stress/results/16-rain/clip.mp4",
+    "sha256": "2ca357fddfef70966670c86417b01662492fb35ca541c5502e02432236c53b6b",
+    "frames": 450,
+    "before": "WARNING",
+    "after": "PASS",
+    "beforeIssues": [
+      {
+        "code": "FREEZE",
+        "severity": "WARNING",
+        "start": 9.266666666666667,
+        "end": 12.9,
+        "description": "Кадр не меняется",
+        "fix": "Проверьте тайминг анимации или укажите интервал статики."
+      }
+    ],
+    "afterIssues": []
+  },
+  {
+    "scene": "r2/stress/scenes/18-recycle.json",
+    "video": "r2/stress/results/18-recycle/clip.mp4",
+    "sha256": "8f563443ab2d8537cc0c40a97571bcab10f59b5251f8343361ed89a9e0dda012",
+    "frames": 450,
+    "before": "WARNING",
+    "after": "PASS",
+    "beforeIssues": [
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 2.4,
+        "end": 10.6,
+        "id": "v1",
+        "description": "Возможное перекрытие с row1",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 3.1,
+        "end": 10.6,
+        "id": "v2",
+        "description": "Возможное перекрытие с row2",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 3.8,
+        "end": 10.6,
+        "id": "v3",
+        "description": "Возможное перекрытие с row3",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 1.7,
+        "end": 14.9,
+        "id": "v0",
+        "description": "Возможное перекрытие с row0",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 11.4,
+        "end": 14.9,
+        "id": "v1",
+        "description": "Возможное перекрытие с row1",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 11.4,
+        "end": 14.9,
+        "id": "v2",
+        "description": "Возможное перекрытие с row2",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 11.4,
+        "end": 14.9,
+        "id": "v3",
+        "description": "Возможное перекрытие с row3",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      }
+    ],
+    "afterIssues": []
+  }
+]
