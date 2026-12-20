@@ -1,0 +1,150 @@
+{
+  "duration": 10,
+  "theme": "technology",
+  "effects": [
+    {
+      "type": "gradient",
+      "colors": [
+        "#f48b54",
+        "#ffd987",
+        "#ff995f"
+      ],
+      "period": 20
+    },
+    {
+      "type": "glow",
+      "x": 540,
+      "y": 895,
+      "radius": 337,
+      "color": "#fff0b1",
+      "core": 0.99,
+      "pulse": 0.12,
+      "parallax": {
+        "x": 0,
+        "y": 55
+      },
+      "period": 10
+    },
+    {
+      "type": "ridge",
+      "height": 385,
+      "y": 1270,
+      "seed": 3,
+      "color": "#e36840",
+      "parallax": {
+        "x": 30,
+        "y": 10
+      },
+      "period": 10
+    },
+    {
+      "type": "ridge",
+      "height": 380,
+      "y": 1390,
+      "seed": 8,
+      "color": "#b43528",
+      "parallax": {
+        "x": 80,
+        "y": 10
+      },
+      "period": 10
+    },
+    {
+      "type": "ridge",
+      "height": 350,
+      "y": 1480,
+      "seed": 4,
+      "color": "#77212a",
+      "parallax": {
+        "x": 175,
+        "y": 10
+      },
+      "period": 10
+    },
+    {
+      "type": "ridge",
+      "height": 330,
+      "y": 1630,
+      "seed": 2,
+      "color": "#351928",
+      "parallax": {
+        "x": 325,
+        "y": 10
+      },
+      "period": 10
+    }
+  ],
+  "items": [
+    {
+      "id": "series",
+      "kind": "graphic",
+      "visual": {
+        "type": "heading",
+        "text": "М А Р Ш Р У Т     №  0 7",
+        "align": "center"
+      },
+      "x": 80,
+      "y": 189,
+      "w": 920,
+      "h": 70,
+      "size": 38,
+      "t": 0,
+      "entrance": "fade",
+      "enter": 0,
+      "font": "Liberation Sans"
+    },
+    {
+      "id": "title",
+      "kind": "graphic",
+      "visual": {
+        "type": "heading",
+        "text": "Выше облаков",
+        "align": "center"
+      },
+      "x": 80,
+      "y": 305,
+      "w": 920,
+      "h": 178,
+      "size": 134,
+      "t": 0.2,
+      "entrance": "fade",
+      "enter": 0.5,
+      "weight": "400"
+    },
+    {
+      "id": "range",
+      "kind": "graphic",
+      "visual": {
+        "type": "heading",
+        "text": "Алтай   /   Северо-Чуйский хребет",
+        "align": "center"
+      },
+      "x": 80,
+      "y": 493,
+      "w": 920,
+      "h": 92,
+      "size": 48,
+      "t": 0.6,
+      "entrance": "fade",
+      "enter": 0.5,
+      "weight": "400"
+    },
+    {
+      "kind": "button",
+      "id": "tag",
+      "x": 105,
+      "y": 1570,
+      "w": 870,
+      "h": 118,
+      "size": 44,
+      "text": "12 км     •     6 часов     •     +840 м",
+      "radius": 59,
+      "entrance": "fade",
+      "t": 1,
+      "color": "#ffdea4",
+      "font": "Liberation Sans"
+    }
+  ],
+  "ink": "#411826",
+  "font": "Liberation Serif"
+}

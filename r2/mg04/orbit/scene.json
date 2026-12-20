@@ -1,0 +1,124 @@
+{
+  "duration": 10,
+  "theme": "technology",
+  "effects": [
+    {
+      "type": "gradient",
+      "colors": [
+        "#180d39",
+        "#03081e",
+        "#17103c"
+      ],
+      "period": 20
+    },
+    {
+      "type": "glow",
+      "x": 540,
+      "y": 855,
+      "radius": 770,
+      "color": "#5552cf",
+      "core": 0,
+      "pulse": 0.45
+    },
+    {
+      "type": "particles",
+      "count": 126,
+      "color": "#e3edff",
+      "size": 3,
+      "period": 24
+    },
+    {
+      "type": "glow",
+      "x": 540,
+      "y": 855,
+      "radius": 407,
+      "color": "#92efff",
+      "core": 0.78,
+      "period": 5
+    },
+    {
+      "type": "glow",
+      "x": 540,
+      "y": 855,
+      "radius": 320,
+      "color": "#07071d",
+      "core": 0.992,
+      "pulse": 0
+    },
+    {
+      "type": "flare",
+      "color": "#eefaff",
+      "x": 763,
+      "y": 628,
+      "radius": 258,
+      "parallax": {
+        "x": 35,
+        "y": 35
+      },
+      "period": 5
+    },
+    {
+      "type": "glass",
+      "target": "tag",
+      "color": "#a6baff",
+      "blur": 18
+    },
+    {
+      "type": "outline",
+      "target": "tag",
+      "color": "#b9f8ff",
+      "width": 4,
+      "period": 4
+    }
+  ],
+  "items": [
+    {
+      "id": "series",
+      "kind": "graphic",
+      "visual": {
+        "type": "heading",
+        "text": "К О С М О С    /    0 1",
+        "align": "center"
+      },
+      "x": 80,
+      "y": 194,
+      "w": 920,
+      "h": 82,
+      "size": 39,
+      "t": 0,
+      "entrance": "fade",
+      "enter": 0,
+      "color": "#a1eeff"
+    },
+    {
+      "id": "title",
+      "kind": "graphic",
+      "visual": {
+        "type": "heading",
+        "text": "Затмение",
+        "align": "center"
+      },
+      "x": 80,
+      "y": 1265,
+      "w": 920,
+      "h": 235,
+      "size": 135,
+      "t": 0.35,
+      "entrance": "fade",
+      "enter": 0.5
+    },
+    {
+      "kind": "button",
+      "id": "tag",
+      "x": 115,
+      "y": 1560,
+      "w": 850,
+      "h": 118,
+      "size": 44,
+      "text": "Луна между Землёй и Солнцем",
+      "radius": 59,
+      "entrance": "fade",
+      "t": 1
+    }
+  ]
+}
