@@ -1,3 +1,4 @@
+import { EffectsSchema, validateEffects } from './effects.js';
 import { before, contactTimes, timingErrors, epsilon } from './timing.js';
 import { raster, RasterError } from './raster.js';
 import { MotionSchema, validateMotion, fraction } from './presets.js';
@@ -99,6 +100,7 @@ const graphic = z.strictObject({
 export const LayerSchema = z.strictObject({
   duration: time.positive(),
   theme: themeName.optional(),
+  effects: EffectsSchema.optional(),
   motion: MotionSchema.optional(),
   safe: safe.optional(),
   transparent: z.boolean().default(false),
@@ -238,6 +240,7 @@ export function parseLayer(raw: unknown, fps = 30, phase = 0) {
     previous = e;
     last = at;
   }
+  validateEffects(l);
   validateMotion(l, fps, phase);
   return l;
 }

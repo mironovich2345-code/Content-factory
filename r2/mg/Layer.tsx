@@ -1,3 +1,4 @@
+import { Background, glassStyle, Outline } from './EffectLayer.js';
 import { sceneStyle, accents } from './presets.js';
 import { Graphic } from './Graphic.js';
 import React from 'react';
@@ -215,6 +216,12 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
     const hover = a.hover === n.id && n.kind !== 'wave' && n.kind !== 'label',
       d = a.offsets.get(n.id);
     const press = hover && a.click >= 0 && a.click < 0.22 ? Math.sin((a.click / 0.22) * Math.PI) : 0;
+    const radius =
+      n.kind === 'label' ||
+      n.kind === 'wave' ||
+      (n.kind === 'graphic' && !n.fill && n.visual.type !== 'image')
+        ? 0
+        : (n.radius ?? l.radius);
     const panel = n.kind === 'browser' || n.kind === 'terminal';
     return (
       <div
@@ -233,12 +240,8 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
           background: n.fill ?? (n.kind === 'browser' ? '#fafafa' : n.kind === 'terminal' ? '#141321' : undefined),
           fontSize: n.size ?? l.size,
           fontFamily: n.font ?? l.font,
-          borderRadius:
-            n.kind === 'label' ||
-            n.kind === 'wave' ||
-            (n.kind === 'graphic' && !n.fill && n.visual.type !== 'image')
-              ? 0
-              : (n.radius ?? l.radius),
+          borderRadius: radius,
+          ...glassStyle(l.effects, n.id),
           boxShadow: panel
             ? l.motion
               ? '0 14px 22px #05051b26'
@@ -256,6 +259,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
         }}
       >
         {content(n)}
+        {l.effects && <Outline effects={l.effects} n={n} radius={radius} t={t} />}
         {fx?.shadows.length ? (
           <div
             style={{
@@ -292,6 +296,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
           }}
         />
       )}
+      {l.effects && <Background effects={l.effects} t={t} />}
       <div
         style={{
           position: 'absolute',

@@ -1,0 +1,154 @@
+{
+  "duration": 10,
+  "theme": "technology",
+  "effects": [
+    {
+      "type": "gradient",
+      "colors": [
+        "#03171e",
+        "#103837",
+        "#021219"
+      ],
+      "period": 20
+    },
+    {
+      "type": "grid",
+      "spacing": 94,
+      "color": "#75ffb4",
+      "opacity": 0.16,
+      "period": 7
+    },
+    {
+      "type": "glow",
+      "x": 540,
+      "y": 870,
+      "radius": 560,
+      "color": "#046759",
+      "core": 0,
+      "pulse": 0.6,
+      "period": 2
+    },
+    {
+      "type": "radial",
+      "x": 540,
+      "y": 870,
+      "radius": 451,
+      "color": "#c7ff49",
+      "count": 112,
+      "period": 15
+    },
+    {
+      "type": "radial",
+      "x": 540,
+      "y": 870,
+      "radius": 288,
+      "color": "#64ffca",
+      "count": 78,
+      "period": 10
+    },
+    {
+      "type": "outline",
+      "target": "tag",
+      "color": "#c7ff49",
+      "width": 4,
+      "period": 4
+    }
+  ],
+  "items": [
+    {
+      "id": "series",
+      "kind": "graphic",
+      "visual": {
+        "type": "heading",
+        "text": "П У Л Ь С    /    0 3",
+        "align": "center"
+      },
+      "x": 80,
+      "y": 175,
+      "w": 920,
+      "h": 70,
+      "size": 39,
+      "t": 0,
+      "entrance": "fade",
+      "enter": 0,
+      "color": "#c7ff49"
+    },
+    {
+      "id": "title",
+      "kind": "graphic",
+      "visual": {
+        "type": "heading",
+        "text": "Темп бега",
+        "align": "center"
+      },
+      "x": 80,
+      "y": 261,
+      "w": 920,
+      "h": 136,
+      "size": 105,
+      "t": 0.1,
+      "entrance": "fade",
+      "enter": 0.5
+    },
+    {
+      "id": "rate",
+      "kind": "graphic",
+      "visual": {
+        "type": "counter",
+        "to": 156,
+        "from": 98,
+        "align": "center"
+      },
+      "x": 80,
+      "y": 726,
+      "w": 920,
+      "h": 213,
+      "size": 155,
+      "t": 0.35,
+      "entrance": "fade",
+      "enter": 0.5,
+      "animate": 8,
+      "font": "DejaVu Sans Mono"
+    },
+    {
+      "id": "unit",
+      "kind": "graphic",
+      "visual": {
+        "type": "heading",
+        "text": "уд / мин",
+        "align": "center"
+      },
+      "x": 80,
+      "y": 930,
+      "w": 920,
+      "h": 78,
+      "size": 46,
+      "t": 0.4,
+      "entrance": "fade",
+      "enter": 0.5
+    },
+    {
+      "kind": "wave",
+      "id": "track",
+      "x": 155,
+      "y": 1360,
+      "w": 770,
+      "h": 115,
+      "color": "#79ffda"
+    },
+    {
+      "kind": "button",
+      "id": "tag",
+      "x": 127,
+      "y": 1555,
+      "w": 825,
+      "h": 118,
+      "size": 46,
+      "text": "Интервальная тренировка",
+      "radius": 59,
+      "entrance": "fade",
+      "t": 1,
+      "fill": "#123b36"
+    }
+  ]
+}
