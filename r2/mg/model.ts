@@ -48,6 +48,8 @@ const leaf = z.strictObject({
   state,
   seed: z.int().min(1).max(999).default(1),
 });
+const windowLimit = 100;
+const sceneLimit = 1000;
 const browser = z.strictObject({
   ...box,
   kind: z.literal('browser'),
@@ -58,7 +60,7 @@ const browser = z.strictObject({
   address: text,
   tabs: z.array(text).min(1).max(4),
   active: z.int().nonnegative().default(0),
-  scroll: z.array(z.strictObject({ ...transition, to: z.number().nonnegative().max(10000) })).default([]),
+  scroll: z.array(z.strictObject({ ...transition, to: z.number().nonnegative().max(10000) })).max(windowLimit).default([]),
   children: z.array(leaf).max(100),
 });
 const terminal = z.strictObject({
@@ -97,7 +99,7 @@ const graphic = z.strictObject({
   accent: color.optional(),
   weight: z.enum(['400', '700']).default('700'),
 });
-export const LayerSchema = z.strictObject({
+const layerShape = z.strictObject({
   duration: time.positive(),
   theme: themeName.optional(),
   effects: EffectsSchema.optional(),
@@ -118,6 +120,24 @@ export const LayerSchema = z.strictObject({
     .max(100),
   cursor: cursor.optional(),
 });
+// Check lengths before Zod walks or clones any scroll event.
+export const LayerSchema = z.preprocess((raw, ctx) => {
+  if (!raw || typeof raw !== 'object' || !('items' in raw) || !Array.isArray(raw.items)) return raw;
+  let count = 0;
+  for (const [index, item] of raw.items.entries()) {
+    if (item?.kind !== 'browser' || !Array.isArray(item.scroll)) continue;
+    count += item.scroll.length;
+    if (item.scroll.length > windowLimit || count > sceneLimit) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['items', index, 'scroll'],
+        message: 'Scroll limit exceeded (100 per browser, 1000 per scene)',
+      });
+      return z.NEVER;
+    }
+  }
+  return raw;
+}, layerShape);
 export type Layer = z.infer<typeof LayerSchema>;
 export type Item = Layer['items'][number];
 export type Leaf = z.infer<typeof leaf>;
@@ -172,8 +192,10 @@ export function parseLayer(raw: unknown, fps = 30, phase = 0) {
       )
         throw Error('Invalid browser');
       let last = 0;
+      let start = 0;
       for (const e of n.scroll) {
-        if (before(e.t, last)) throw Error('Overlapping scroll');
+        if (e.t < start || before(e.t, last)) throw Error('Overlapping scroll');
+        start = e.t;
         last = e.t + e.dur;
       }
       for (const c of n.children) add(c, n);
@@ -261,23 +283,37 @@ export function pose(n: Item, t: number) {
   };
 }
 export function scrollAt(n: z.infer<typeof browser>, t: number) {
-  return n.scroll.reduce((y, e) => y + (e.to - y) * fraction(t, e), 0);
+  // At an exact start the preceding event still determines the position.
+  let lo = 0, hi = n.scroll.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (n.scroll[mid]!.t < t) lo = mid + 1;
+    else hi = mid;
+  }
+  if (!lo) return 0;
+  const event = n.scroll[lo - 1]!;
+  const from = n.scroll[lo - 2]?.to ?? 0;
+  return from + (event.to - from) * fraction(t, event);
 }
 // One geometry pass drives both DOM placement and cursor hit points.
 export function layout(l: Layer, t: number) {
+  const scrolls = new Map<string, number>();
   const rects = new Map<string, { x: number; y: number; w: number; h: number }>();
   const offsets = new Map<string, { x: number; y: number }>();
   for (const n of l.items) {
     const y = n.y + pose(n, t).dy;
     rects.set(n.id, { x: n.x, y, w: n.w, h: n.h });
-    if (n.kind === 'browser')
+    if (n.kind === 'browser') {
+      const scroll = scrollAt(n, t);
+      scrolls.set(n.id, scroll);
       for (const c of n.children)
         rects.set(c.id, {
           x: n.x + c.x,
-          y: y + chromeHeight - scrollAt(n, t) + c.y + pose(c, t).dy,
+          y: y + chromeHeight - scroll + c.y + pose(c, t).dy,
           w: c.w,
           h: c.h,
         });
+    }
   }
   function point(id: string, u = 0.5, v = 0.5) {
     const r = rects.get(id)!;
@@ -311,5 +347,5 @@ export function layout(l: Layer, t: number) {
       if (e.action === 'click') click = before(e.t + e.dur, t) ? t - (e.t + e.dur) : 0;
     }
   }
-  return { p, hover, click, drag, offsets, rects };
+  return { p, hover, click, drag, offsets, rects, scrolls };
 }

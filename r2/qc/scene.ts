@@ -15,7 +15,7 @@ export interface TextMeasurements {
   wrapped: [string, number][];
   labels: [string, LabelExtent][];
 }
-type Box = { content: Rect; id: string; x: number; y: number; w: number; h: number; group: number };
+type Box = { content: Rect[]; id: string; x: number; y: number; w: number; h: number; group: number };
 type Rect = { x: number; y: number; w: number; h: number };
 function overlap(a: Rect, b: Rect) {
   const x = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
@@ -23,6 +23,12 @@ function overlap(a: Rect, b: Rect) {
   return (Math.max(0, x) * Math.max(0, y)) / Math.min(a.w * a.h, b.w * b.h);
 }
 function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map<string, LabelExtent>()) {
+  const glass = new Set<string>();
+  const borders = new Map<string, number>();
+  for (const effect of layer.effects ?? []) {
+    if (effect.type === 'glass') glass.add(effect.target);
+    if (effect.type === 'outline' && effect.opacity > 0) borders.set(effect.target, effect.width);
+  }
   const groups = new Map<string, number>();
   layer.motion?.scenes.forEach((s, i) => s.items.forEach((id) => groups.set(id, i)));
   const safe = layer.safe ?? { x: 0, top: 0, bottom: 0 };
@@ -55,7 +61,7 @@ function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map
       const w = n.w * p.scale * fx.scale,
         h = n.h * p.scale * fx.scale;
       if (n.kind === 'browser') {
-        const scroll = scrollAt(n, t);
+        const scroll = movement?.scrolls.get(n.id) ?? scrollAt(n, t);
         for (const child of n.children) {
           if (visible.has(child.id)) continue;
           const cp = pose(child, t);
@@ -80,11 +86,21 @@ function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map
       const x = n.x + (d?.x ?? 0) + fx.dx + (n.w - w) / 2,
         y = n.y + (d?.y ?? 0) + p.dy + fx.dy + (n.h - h) / 2;
       // Retain the full box for safe zones, animated decorations and unmeasured content.
-      const extent = labels.get(n.id);
-      const content =
+      const extent = !glass.has(n.id) && labels.get(n.id);
+      const content = [
         extent && !fx.shadows.length && !layer.cursor
           ? { x, y: y + h * extent.top, w: w * extent.right, h: h * (extent.bottom - extent.top) }
-          : { x, y, w, h };
+          : { x, y, w, h },
+      ];
+      // The moving stroke can occupy any edge, but never fills the interior.
+      const stroke = borders.get(n.id);
+      if (extent && stroke) {
+        const d = stroke * p.scale * fx.scale;
+        content.push(
+          { x, y, w, h: d }, { x, y: y + h - d, w, h: d },
+          { x, y, w: d, h }, { x: x + w - d, y, w: d, h },
+        );
+      }
       const b = { content, id: n.id, x, y, w, h, group: groups.get(n.id) ?? -1 };
       if (x < safe.x - 1 || y < safe.top - 1 || x + w > 1081 - safe.x || y + h > 1921 - safe.bottom)
         record(n.id, t);
@@ -92,7 +108,7 @@ function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map
         if (a.group >= 0 && b.group >= 0 && a.group !== b.group) continue;
         if (overlap(a, b) <= c.overlap) continue;
         // A scene transition may move an entire group independently of item poses.
-        if (a.group < 0 && b.group < 0 && overlap(a.content, b.content) === 0) continue;
+        if (a.group < 0 && b.group < 0 && !a.content.some((r) => b.content.some((s) => overlap(r, s) > 0))) continue;
         record(n.id, t, a.id);
       }
       boxes.push(b);

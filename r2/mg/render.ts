@@ -1,4 +1,5 @@
-import { readFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { readJson } from './read-json.js';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { bundle } from '@remotion/bundler';
@@ -7,7 +8,7 @@ import { preflight } from './preflight.js';
 
 const [file, out, ...frames] = process.argv.slice(2);
 if (!file || !out) throw Error('Usage: tsx r2/mg/render.ts layer.json out.mp4 [frame ...]');
-const layer = preflight(JSON.parse(readFileSync(file, 'utf8')));
+const layer = preflight(readJson(file));
 const start = performance.now();
 mkdirSync(dirname(out), { recursive: true });
 const dir = mkdtempSync(join(tmpdir(), 'motion-ui-'));
