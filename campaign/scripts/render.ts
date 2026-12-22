@@ -1,5 +1,5 @@
 /**
- * Рендер роликов кампании: npx tsx campaign/scripts/render.ts <R1|R2|R3|all> [--stills t1,t2] [--cover]
+ * Рендер роликов кампании: npx tsx campaign/scripts/render.ts <R1|…|R6|all> [--stills t1,t2] [--cover]
  */
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const OUT = path.join(ROOT, 'campaign', 'out');
 const browserExecutable = process.env.REMOTION_BROWSER_EXECUTABLE || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 const args = process.argv.slice(2);
-const which = args[0] === 'all' || !args[0] ? ['R1', 'R2', 'R3'] : args[0].split(',');
+const which = args[0] === 'all' || !args[0] ? ['R1', 'R2', 'R3', 'R4', 'R5', 'R6'] : args[0].split(',');
 const stillsArg = args.includes('--stills') ? args[args.indexOf('--stills') + 1]! : '';
 const cover = args.includes('--cover');
 const scale = args.includes('--half') ? 0.5 : 1;

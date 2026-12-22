@@ -1,6 +1,6 @@
 """Озвучка роликов: Yandex SpeechKit v3 (LiveTTS) или локальный RHVoice; паузы, тайминг слов, огибающая для рта.
 
-python3 campaign/scripts/voice.py <reel> <out_dir> [--engine speechkit|rhvoice] [--max-rub N]
+python3 campaign/scripts/voice.py <reel> <out_dir> [--engine speechkit|rhvoice|draft] [--max-rub N]
 
 SpeechKit: текст ролика уходит блоками по ≤250 символов (1 единица тарификации = 0,25 ₽ на блок),
 затем блок режется на фразы по паузам. Ответы кешируются в campaign/cache/sk, повтор не оплачивается.
@@ -260,7 +260,12 @@ def main():
     t = lead
     phrases, words = [], []
     for i, (text, pause) in enumerate(CFG['reels'][reel]):
-        if pre:
+        if engine == 'draft':
+            # черновой хронометраж без голоса: темп Василия ≈18,5 симв./с, слоговая огибающая для рта
+            n = int(max(0.42, len(sk_text(text)) / 18.5) * SR)
+            tt = np.arange(n) / SR
+            a = (0.35 * np.abs(np.sin(tt * np.pi * 5.2)) * np.sin(tt * 2 * np.pi * 160)).astype(np.float32)
+        elif pre:
             a, natural = pre[i]
             pause = max(pause, min(natural, pause + 0.25))
         else:

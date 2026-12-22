@@ -42,6 +42,8 @@ function wrapStyle(tr: Tr, side: 'out' | 'in', k: number): React.CSSProperties {
   }
 }
 
+/** Мат в субтитрах всегда со звёздочкой, даже если звучит в озвучке. */
+const MASK: Record<string, string> = { блять: 'бл*ть' };
 const OUTLINE = [0, 45, 90, 135, 180, 225, 270, 315].map((a) => `${(Math.cos((a * Math.PI) / 180) * 6).toFixed(1)}px ${(Math.sin((a * Math.PI) / 180) * 6).toFixed(1)}px 0 #111`).concat(['0 8px 18px rgba(0,0,0,0.6)']).join(', ');
 
 function Captions({ tl, now, pos, accent }: { tl: Timeline; now: number; pos: 'low' | 'mid' | 'high'; accent: string[] }) {
@@ -94,7 +96,7 @@ function Captions({ tl, now, pos, accent }: { tl: Timeline; now: number; pos: 'l
                 transform: `translateY(${-k * 8}px)`,
               }}
             >
-              {clean}
+              {MASK[clean.toLowerCase()] ?? clean}
             </span>
             </React.Fragment>
           );
