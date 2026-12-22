@@ -1,3 +1,4 @@
+import { sequenceWindow } from '../mg/timing.js';
 // Run twice in an isolated process with a bounded heap, from the repository root.
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -168,7 +169,7 @@ const replay = [];
 for (const file of readdirSync(root + 'scenes').sort()) {
   const raw = JSON.parse(readFileSync(root + 'scenes/' + file, 'utf8'));
   const l = preflight(raw);
-  const n = Math.ceil(l.duration * 30);
+  const n = sequenceWindow(0, l.duration, 30).durationInFrames;
   const frames = [
     ...new Set([
       0,

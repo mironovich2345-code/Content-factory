@@ -1,3 +1,4 @@
+import { sequenceWindow } from '../mg/timing.js';
 import { clippedText, svgTextErrors } from './text.js';
 import React from 'react';
 import { Composition, registerRoot, useCurrentFrame, useVideoConfig, getInputProps } from 'remotion';
@@ -18,7 +19,7 @@ registerRoot(() => (
   <Composition
     id="MotionUI"
     component={Frame}
-    durationInFrames={Math.ceil(layer.duration * 30)}
+    durationInFrames={sequenceWindow(0, layer.duration, 30).durationInFrames}
     width={1080}
     height={1920}
     fps={30}

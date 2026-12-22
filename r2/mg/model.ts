@@ -1,7 +1,7 @@
 import { EffectsSchema, validateEffects } from './effects.js';
-import { before, contactTimes, timingErrors, epsilon } from './timing.js';
+import { before, contactTimes, timingErrors, epsilon, hasFrame } from './timing.js';
 import { raster, RasterError } from './raster.js';
-import { MotionSchema, validateMotion, fraction } from './presets.js';
+import { MotionSchema, validateMotion, fraction, entranceTimes, sceneStyle, accents, transitionBoundary } from './presets.js';
 export { fraction } from './presets.js';
 import { z } from 'zod';
 import { visual, themeName, safe, effect, hex as color, themes } from './graphics.js';
@@ -157,6 +157,7 @@ export function parseLayer(raw: unknown, fps = 30, phase = 0) {
         ...(raw as object),
       })
     : source;
+  if (l.motion && !l.motion.events.length && !l.motion.scenes.length) delete l.motion;
   if (l.transparent) delete l.background;
   const ids = new Map<string, Item>();
   const parents = new Map<string, Item>();
@@ -264,6 +265,29 @@ export function parseLayer(raw: unknown, fps = 30, phase = 0) {
   }
   validateEffects(l);
   validateMotion(l, fps, phase);
+  const starts = entranceTimes(l);
+  // Skip whole invisible scene ranges, especially for large nested windows.
+  const ranges = new Map<string, [number, number]>();
+  const scenes = l.motion?.scenes ?? [];
+  for (const [index, scene] of scenes.entries()) {
+    const cut = scene.transition;
+    const next = scenes[index + 1]?.transition;
+    const start = cut ? transitionBoundary(cut, true) : 0;
+    const end = next ? transitionBoundary(next, false) : l.duration;
+    for (const id of scene.items) ranges.set(id, [start, end]);
+  }
+  for (const n of ids.values()) {
+    const parent = parents.get(n.id);
+    const owner = parent ?? n;
+    const range = ranges.get(owner.id);
+    const start = Math.max(n.t, owner.t, starts.get(owner.id) ?? 0, range?.[0] ?? 0);
+    const end = Math.min(n.end ?? l.duration, owner.end ?? l.duration, range?.[1] ?? l.duration);
+    const visible = hasFrame(start, end, fps, phase, (t) =>
+      pose(n, t).opacity > 0 && (!parent || pose(parent, t).opacity > 0) &&
+      (!l.motion || (sceneStyle(l, owner.id, t).opacity !== 0 && accents(l, owner, t).opacity > 0)),
+    );
+    if (!visible) throw Error('No visible frame: ' + n.id);
+  }
   return l;
 }
 export function typed(text: string, t: number, e?: z.infer<typeof progress>) {

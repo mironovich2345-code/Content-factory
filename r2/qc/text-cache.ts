@@ -1,3 +1,5 @@
+import { metadata, prune, retain, recordSize } from './cache-lease.js';
+export { releaseBundle } from './cache-lease.js';
 import { createHash } from 'node:crypto';
 import {
   mkdirSync,
@@ -66,6 +68,7 @@ async function compile(root: string, outDir: string) {
   await bundle({
     entryPoint: join(root, 'r2/qc/text-frame.tsx'),
     publicDir: null,
+    enableCaching: false,
     outDir,
     webpackOverride: (c) => ({
       ...c,
@@ -87,42 +90,84 @@ async function compile(root: string, outDir: string) {
   return [...inputs].sort();
 }
 
-export async function textBundle(root = project, build = compile) {
+// The cold build only discovers its actual dependency list after compilation.
+// Snapshot installed inputs beforehand, excluding generated caches. ctime and
+// inode also catch a write followed by restoration of the original bytes.
+function snapshot(root: string) {
+  const inputs = new Map<string, string>();
+  function visit(dir: string) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const file = join(dir, entry.name);
+      if (entry.isDirectory() && entry.name !== '.cache') visit(file);
+      if (entry.isFile()) inputs.set(file, revision(file));
+    }
+  }
+  visit(resolve(root, 'node_modules'));
+  for (const folder of ['.', 'r2/mg', 'r2/qc']) {
+    const dir = resolve(root, folder);
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isFile() || !/\.(js|jsx|ts|tsx|json)$/.test(entry.name)) continue;
+      const file = join(dir, entry.name);
+      inputs.set(file, revision(file));
+    }
+  }
+  return inputs;
+}
+function revision(file: string) {
+  const s = statSync(file, { bigint: true });
+  return [s.dev, s.ino, s.ctimeNs, s.size, digest(readFileSync(file))].join(':');
+}
+
+export async function textBundle(root = project, build = compile, { budgetBytes = 256 * 1024 ** 2 } = {}) {
+  if (!Number.isSafeInteger(budgetBytes) || budgetBytes < 0) throw Error('Invalid text cache budget');
   const cache = join(root, 'node_modules/.cache/r2-text');
   const key = buildKey(root);
   const pointer = join(cache, key + '.json');
-  try {
-    const m = JSON.parse(readFileSync(pointer, 'utf8'));
-    const dir = join(cache, m.generation, 'dist');
-    if (
-      /^build-[a-zA-Z0-9]{6}$/.test(m.generation) &&
-      m.files.length &&
-      m.inputs === fingerprint(m.files) &&
-      m.output === fingerprint(tree(dir))
-    )
-      return dir;
-  } catch {
-    // A missing dependency or damaged cache requires a new compilation, never a QC pass.
-  }
   mkdirSync(cache, { recursive: true, mode: 0o700 });
+  const hit = metadata(cache, () => {
+    try {
+      const m = JSON.parse(readFileSync(pointer, 'utf8'));
+      const dir = join(cache, m.generation, 'dist');
+      if (
+        /^build-[a-zA-Z0-9]{6}$/.test(m.generation) &&
+        m.files.length &&
+        m.inputs === fingerprint(m.files) &&
+        m.output === fingerprint(tree(dir))
+      )
+        return retain(dir, cache, budgetBytes);
+    } catch {
+      // Missing dependencies or damage require a new compilation.
+    }
+  });
+  if (hit) {
+    metadata(cache, () => prune(cache, budgetBytes));
+    return hit;
+  }
   const generation = mkdtempSync(join(cache, 'build-'));
   const dir = join(generation, 'dist');
   try {
+    const before = snapshot(root);
     const files = await build(root, dir);
-    if (buildKey(root) !== key) throw Error('Text sources changed during compilation');
+    const outputs = tree(dir);
     const manifest = {
       generation: generation.slice(cache.length + 1),
       files,
       inputs: fingerprint(files),
-      output: fingerprint(tree(dir)),
+      output: fingerprint(outputs),
     };
     const temp = join(generation, 'manifest.json');
     writeFileSync(temp, JSON.stringify(manifest));
-    // Atomic publication. Other workers may still be serving an earlier generation.
-    renameSync(temp, pointer);
-    return dir;
+    return metadata(cache, () => {
+      if (buildKey(root) !== key || files.some((file) => before.get(resolve(file)) !== revision(file)))
+        throw Error('Text dependencies changed during compilation');
+      recordSize(generation, outputs);
+      renameSync(temp, pointer);
+      return retain(dir, cache, budgetBytes);
+    });
   } catch (error) {
     rmSync(generation, { recursive: true, force: true });
     throw error;
+  } finally {
+    metadata(cache, () => prune(cache, budgetBytes));
   }
 }
