@@ -1490,6 +1490,7 @@
               },
               "scroll": {
                 "default": [],
+                "maxItems": 100,
                 "type": "array",
                 "items": {
                   "type": "object",

@@ -1,6 +1,7 @@
+import { readJson } from '../mg/read-json.js';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, selectComposition, openBrowser } from '@remotion/renderer';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { preflight } from '../mg/preflight.js';
 import { check } from '../qc/report.js';
@@ -23,7 +24,7 @@ if (name === 'build') {
   });
   console.log('bundle', now() - start);
 } else {
-  const layer = preflight(JSON.parse(readFileSync(scene, 'utf8')));
+  const layer = preflight(readJson(scene));
   const browserExecutable = '/usr/bin/chromium';
   const browser = await openBrowser('chrome', { browserExecutable });
   let render: number;

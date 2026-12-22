@@ -7,7 +7,6 @@ import {
   fraction,
   layout,
   pose,
-  scrollAt,
   typed,
   type Layer,
   type Item,
@@ -108,7 +107,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
             </div>
           </div>
           <div style={{ position: 'relative', height: n.h - chromeHeight, overflow: 'hidden' }}>
-            <div style={{ transform: 'translateY(' + -scrollAt(n, t) + 'px)' }}>{n.children.map(draw)}</div>
+            <div style={{ transform: 'translateY(' + -a.scrolls.get(n.id)! + 'px)' }}>{n.children.map(draw)}</div>
           </div>
         </>
       );

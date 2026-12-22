@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readJson } from '../mg/read-json.js';
 import { parseArgs } from 'node:util';
 import { check } from './report.js';
 try {
@@ -12,7 +12,7 @@ try {
       config: { type: 'string' },
     },
   });
-  const report = check({ video, scene, out, config: config ? JSON.parse(readFileSync(config, 'utf8')) : {} });
+  const report = check({ video, scene, out, config: config ? readJson(config) : {} });
   console.log(report.status, out + '/report.md', report.issues.map((i) => i.code).join(' '));
   if (report.status === 'FAIL') process.exitCode = 1;
 } catch (e) {

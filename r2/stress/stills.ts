@@ -1,6 +1,7 @@
+import { readJson } from '../mg/read-json.js';
 import { bundle } from '@remotion/bundler';
 import { openBrowser, renderStill, selectComposition } from '@remotion/renderer';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { preflight } from '../mg/preflight.js';
@@ -22,7 +23,7 @@ const files = readdirSync(root + 'scenes')
 const results = [];
 try {
   for (const file of files) {
-    const layer = preflight(JSON.parse(readFileSync(root + file, 'utf8')));
+    const layer = preflight(readJson(root + file));
     const opts = { serveUrl, browserExecutable, puppeteerInstance: browser, inputProps: { layer } };
     const composition = await selectComposition({ ...opts, id: 'Inspect' });
     const n = composition.durationInFrames;

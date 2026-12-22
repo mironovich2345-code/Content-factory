@@ -1,6 +1,7 @@
+import { readJson } from '../mg/read-json.js';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Config, chromium, issue, status, type Finding } from './config.js';
 import { inspectScene, type Mark, type TextMeasurements } from './scene.js';
@@ -66,7 +67,7 @@ export function check(job: Job) {
   let measured = false;
   if (job.scene) {
     try {
-      const raw = JSON.parse(readFileSync(job.scene, 'utf8'));
+      const raw = readJson(job.scene);
       const scene = inspectScene(raw, config, (layer) => {
         try {
           const result = spawnSync(

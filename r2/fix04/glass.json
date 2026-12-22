@@ -1,0 +1,1 @@
+{"duration": 2, "items": [{"kind": "label", "id": "b", "x": 400, "y": 400, "w": 300, "h": 200, "text": "SECRET", "enter": 0, "fill": "#00ff00"}, {"kind": "label", "id": "a", "x": 100, "y": 400, "w": 800, "h": 200, "text": "A", "enter": 0}], "effects": [{"type": "glass", "target": "a", "color": "#ff0000", "opacity": 1}, {"type": "outline", "target": "a", "color": "#ffffff"}]}

@@ -35,6 +35,9 @@ export function run(program: 'ffprobe' | 'ffmpeg', args: string[], input?: Buffe
   return result.stdout;
 }
 type Stream = {
+  sample_aspect_ratio?: string;
+  tags?: { rotate?: string };
+  side_data_list?: { side_data_type: string; rotation?: number; displaymatrix?: string }[];
   channels?: number;
   codec_type: string;
   codec_name: string;
@@ -213,11 +216,23 @@ export function inspectMedia(path: string, c: Settings) {
     issues.push(
       issue('CODEC', `Кодек ${v.codec_name}, ожидался ${c.codec}`, 'Повторите кодирование с нужным кодеком.'),
     );
-  if (v.width !== c.width || v.height !== c.height)
+  // This profile requires square pixels and an untransformed display.
+  // Autorotation and the thumbnail scale below would otherwise mask a mismatch.
+  const matrix = v.side_data_list?.find((d) => d.side_data_type === 'Display Matrix');
+  const rotation = Number(matrix?.rotation ?? v.tags?.rotate ?? 0);
+  const sar = v.sample_aspect_ratio ?? '1:1';
+  const [num, den] = sar.split(':').map(Number);
+  const square = sar === 'N/A' || sar === '0:1' || (num === den && Number(num) > 0);
+  const identity = [65536, 0, 0, 0, 65536, 0, 0, 0, 1073741824];
+  const values = matrix?.displaymatrix?.trim().split('\n').flatMap((row) =>
+    row.slice(row.indexOf(':') + 1).trim().split(/\s+/).map(Number),
+  );
+  const transformed = matrix && (!values || values.length !== 9 || identity.some((v, i) => v !== values[i]));
+  if (v.width !== c.width || v.height !== c.height || !square || rotation % 360 !== 0 || transformed)
     issues.push(
       issue(
         'RESOLUTION',
-        `Размер ${v.width}×${v.height}, ожидался ${c.width}×${c.height}`,
+        `Размер ${v.width}×${v.height}, SAR ${sar}, поворот ${rotation}°. Ожидался ${c.width}×${c.height} без преобразований`,
         'Проверьте размер композиции и экспорт.',
       ),
     );
