@@ -1,0 +1,176 @@
+{
+  "cafe": {
+    "status": "PASS",
+    "video": "r2/artifacts/fix-02/cafe/cafe.mp4",
+    "scene": "r2/examples/cafe.json",
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 14,
+      "frames": 420
+    },
+    "issues": [],
+    "textMeasured": true
+  },
+  "drag": {
+    "status": "WARNING",
+    "video": "r2/artifacts/fix-02/drag/drag.mp4",
+    "scene": "r2/examples/drag.json",
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 5,
+      "frames": 150
+    },
+    "issues": [
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 2.5,
+        "end": 4.9,
+        "id": "track",
+        "description": "Возможное перекрытие с folder",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      }
+    ],
+    "textMeasured": true
+  },
+  "energy": {
+    "status": "PASS",
+    "video": "r2/artifacts/fix-02/energy/energy.mp4",
+    "scene": "r2/examples/energy.json",
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 12,
+      "frames": 360
+    },
+    "issues": [],
+    "textMeasured": true
+  },
+  "orbit": {
+    "status": "PASS",
+    "video": "r2/mg04/orbit/clip.mp4",
+    "scene": "r2/mg04/orbit/scene.json",
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "issues": [],
+    "textMeasured": true
+  },
+  "pass": {
+    "status": "PASS",
+    "video": "r2/mg04/pass/clip.mp4",
+    "scene": "r2/mg04/pass/scene.json",
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "issues": [],
+    "textMeasured": true
+  },
+  "pulse": {
+    "status": "PASS",
+    "video": "r2/mg04/pulse/clip.mp4",
+    "scene": "r2/mg04/pulse/scene.json",
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 10,
+      "frames": 300
+    },
+    "issues": [],
+    "textMeasured": true
+  },
+  "signal": {
+    "status": "WARNING",
+    "video": "r2/artifacts/fix-02/signal/signal.mp4",
+    "scene": "r2/examples/signal.json",
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 13,
+      "frames": 390
+    },
+    "issues": [
+      {
+        "code": "SAFE_MOTION",
+        "severity": "WARNING",
+        "start": 0.1,
+        "end": 12.9,
+        "id": "base",
+        "description": "Возможен выход за безопасную область",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "SAFE_MOTION",
+        "severity": "WARNING",
+        "start": 0.1,
+        "end": 12.9,
+        "id": "front",
+        "description": "Возможен выход за безопасную область",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      },
+      {
+        "code": "OVERLAP",
+        "severity": "WARNING",
+        "start": 0.1,
+        "end": 12.9,
+        "id": "front",
+        "description": "Возможное перекрытие с base",
+        "fix": "Проверьте в Chromium позицию, анимацию и порядок слоёв."
+      }
+    ],
+    "textMeasured": true
+  },
+  "workshop": {
+    "status": "PASS",
+    "video": "r2/artifacts/fix-02/workshop/workshop.mp4",
+    "scene": "r2/examples/workshop.json",
+    "metrics": {
+      "audio": false,
+      "container": "isom",
+      "width": 1080,
+      "height": 1920,
+      "codec": "h264",
+      "fps": 30,
+      "duration": 12,
+      "frames": 360
+    },
+    "issues": [],
+    "textMeasured": true
+  }
+}

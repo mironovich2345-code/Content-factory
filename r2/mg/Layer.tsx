@@ -42,6 +42,10 @@ function Bar({ k, color }: { k: number; color: string }) {
     </div>
   );
 }
+// Array.sort is stable. Copy first so equal z values retain JSON order.
+function inPaintOrder(items: Item[]) {
+  return [...items].sort((a, b) => a.z - b.z);
+}
 export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number }) {
   const a = layout(l, t);
   function status(s: Leaf['state'], fallback: string) {
@@ -107,7 +111,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
             </div>
           </div>
           <div style={{ position: 'relative', height: n.h - chromeHeight, overflow: 'hidden' }}>
-            <div style={{ transform: 'translateY(' + -a.scrolls.get(n.id)! + 'px)' }}>{n.children.map(draw)}</div>
+            <div style={{ transform: 'translateY(' + -a.scrolls.get(n.id)! + 'px)' }}>{inPaintOrder(n.children).map(draw)}</div>
           </div>
         </>
       );
@@ -278,7 +282,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
     const style = sceneStyle(l, n.id, t);
     if (style.opacity === 0) return null;
     return (
-      <div key={n.id} style={{ position: 'absolute', inset: 0, isolation: 'isolate', ...style }}>
+      <div key={n.id} style={{ position: 'absolute', inset: 0, isolation: 'isolate', zIndex: a.drag === n.id ? 5 : undefined, ...style }}>
         {draw(n)}
       </div>
     );
@@ -306,7 +310,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
               : undefined,
         }}
       >
-        {[...l.items].sort((a, b) => a.z - b.z).map(compose)}
+        {inPaintOrder(l.items).map(compose)}
         {l.cursor && (
           <div
             style={{

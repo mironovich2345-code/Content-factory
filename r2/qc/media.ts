@@ -21,7 +21,9 @@ export function spans(c: Settings, kind: Kind, start: number, end: number) {
   const [warn, fail] = c[kind];
   return ranges
     .filter(([s, e]) => e > s && e - s + 1e-8 >= warn)
-    .map(([s, e]) => issue(kind.toUpperCase(), ...labels[kind], s, e, e - s + 1e-8 >= fail ? 'FAIL' : 'WARNING'));
+    .map(([s, e]) =>
+      issue(kind.toUpperCase(), ...labels[kind], s, e, e - s + 1e-8 >= fail ? 'FAIL' : 'WARNING'),
+    );
 }
 export function run(program: 'ffprobe' | 'ffmpeg', args: string[], input?: Buffer) {
   const result = spawnSync(program, ['-v', 'error', ...args], {
@@ -81,7 +83,19 @@ function localChange(anchor: Buffer, data: Buffer, offset: number, width: number
   return false;
 }
 
-function visual(data: Buffer, fps: number, c: Settings, issues: Finding[]) {
+function deviation(plane: Buffer) {
+  let sum = 0,
+    square = 0;
+  for (const x of plane) {
+    sum += x;
+    square += x * x;
+  }
+  return Math.sqrt(Math.max(0, square / plane.length - (sum / plane.length) ** 2));
+}
+function visual(data: Buffer, fps: number, c: Settings, issues: Finding[], loadChroma: () => Buffer) {
+  let chroma: Buffer | undefined;
+  let colorAnchor: Buffer | undefined;
+  const plane = 48 * 80;
   const stride = 96 * 160,
     count = data.length / stride;
   let active: Kind | undefined,
@@ -108,10 +122,33 @@ function visual(data: Buffer, fps: number, c: Settings, issues: Finding[]) {
       sd = Math.sqrt(Math.max(0, square / stride - mean * mean));
     const uniform = sd <= c.uniformStd;
     if (uniform) {
+      // Keep the original gray measurement. Only ambiguous blank frames need U/V.
+      if (mean > c.blackLevel) {
+        chroma ??= loadChroma();
+        if (chroma.length !== count * 2 * plane) throw Error('Chroma frame count mismatch');
+        const color = chroma.subarray(i * 2 * plane, (i + 1) * 2 * plane);
+        if (
+          deviation(color.subarray(0, plane)) > c.uniformStd ||
+          deviation(color.subarray(plane)) > c.uniformStd
+        ) {
+          let delta = 0;
+          if (colorAnchor)
+            for (let j = 0; j < color.length; j++) delta += Math.abs(color[j]! - colorAnchor[j]!);
+          if (colorAnchor && delta / color.length <= c.stillDelta && diff / stride <= c.stillDelta) {
+            change('freeze', i - 1);
+            continue;
+          }
+          colorAnchor = color;
+          anchor = frame;
+          change(undefined, i);
+          continue;
+        }
+      }
       change(mean <= c.blackLevel ? 'black' : 'blank', i);
-      anchor = undefined;
+      colorAnchor = anchor = undefined;
       continue;
     }
+    colorAnchor = undefined;
     if (anchor && diff / stride <= c.stillDelta && !localChange(anchor, data, i * stride, 96)) {
       change('freeze', i - 1);
       continue;
@@ -264,7 +301,21 @@ export function inspectMedia(path: string, c: Settings) {
       'rawvideo',
       'pipe:1',
     ]);
-    const count = visual(data, fps || c.fps, c, issues);
+    const count = visual(data, fps || c.fps, c, issues, () =>
+      run('ffmpeg', [
+        '-xerror',
+        ...input,
+        '-map',
+        '0:V:0',
+        '-vf',
+        'scale=48:80:flags=area,format=yuv444p,extractplanes=u+v[u][v];[u][v]vstack',
+        '-fps_mode',
+        'passthrough',
+        '-f',
+        'rawvideo',
+        'pipe:1',
+      ]),
+    );
     metrics.frames = count;
     const wanted = Math.round(expected * c.fps);
     if (!count) issues.push(issue('VIDEO_EMPTY', 'Поток не содержит кадров', 'Повторите экспорт.'));

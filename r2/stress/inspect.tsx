@@ -1,3 +1,4 @@
+import { sequenceWindow } from '../mg/timing.js';
 import React from 'react';
 import { Composition, getInputProps, registerRoot, useCurrentFrame } from 'remotion';
 import { MotionLayer } from '../mg/Layer.js';
@@ -37,7 +38,7 @@ registerRoot(() => (
     id="Inspect"
     width={1080}
     height={1920}
-    durationInFrames={Math.ceil(layer.duration * 30)}
+    durationInFrames={sequenceWindow(0, layer.duration, 30).durationInFrames}
     fps={30}
     component={Inspect}
   />

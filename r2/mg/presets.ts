@@ -128,6 +128,11 @@ function wipe(direction: Cut['direction'], k: number, incoming: boolean) {
   inset[incoming ? edge : (edge + 2) % 4] = 100 * (incoming ? 1 - k : k) + '%';
   return 'inset(' + inset.join(' ') + ')';
 }
+// At a zoom's halfway point both layers have zero opacity.
+export function transitionBoundary(c: Cut, incoming: boolean) {
+  if (c.type !== 'zoom') return incoming ? c.t : c.t + c.dur;
+  return c.t + c.dur * (c.ease === 'out' ? 1 - Math.cbrt(0.5) : 0.5);
+}
 // Complementary masks cut the outgoing layer too, including when the host is transparent.
 export function transitionStyle(c: Cut, t: number, incoming: boolean): CSSProperties {
   const k = fraction(t, c),

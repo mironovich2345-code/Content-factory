@@ -13,6 +13,15 @@ export function sequenceWindow(start: number, duration: number, fps: number) {
   const phase = from / fps - start;
   return { from, durationInFrames, phase: Math.abs(phase) <= epsilon ? 0 : phase };
 }
+// Only actual samples in [start, end) count. An entrance may start at opacity zero.
+export function hasFrame(start: number, end: number, fps: number, phase: number, visible: (t: number) => boolean) {
+  const stop = firstFrame(end - phase, fps);
+  if (!Number.isSafeInteger(stop)) throw Error('Invalid frame grid');
+  for (let i = Math.max(0, firstFrame(start - phase, fps)); i < stop; i++) {
+    if (visible(phase + i / fps)) return true;
+  }
+  return false;
+}
 export function contactTimes(e: { t: number; dur: number }, fps: number, phase: number) {
   const at = e.t + e.dur;
   const frame = phase + firstFrame(at - phase, fps) / fps;
