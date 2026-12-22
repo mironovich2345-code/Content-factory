@@ -118,7 +118,7 @@ function EditorDen({ t, now, emo, pose }: { t: number; now: number; emo: 'tired'
 const s3 = (tl: Timeline): Shot['render'] => (t, _d, now) => {
   // «отправил монтажёру»: видео прилетает на стол, монтажёр зевает
   const fly = kf(t, [[0, 0], [0.45, 1]], ease.in);
-  const said = now > ph(tl, 2, 'end') + 0.05;
+  const said = now > ph(tl, 1, 'end') + 0.05;
   return (
     <>
       <Frame bg="#151a29">
@@ -130,7 +130,7 @@ const s3 = (tl: Timeline): Shot['render'] => (t, _d, now) => {
           </g>
         </Cam>
         {said && (
-          <g transform={`translate(560 430) scale(${ease.back(appear(now, ph(tl, 2, 'end') + 0.05, 0.25, ease.lin))})`}>
+          <g transform={`translate(560 430) scale(${ease.back(appear(now, ph(tl, 1, 'end') + 0.05, 0.25, ease.lin))})`}>
             <path d="M -330 -90 L 330 -90 Q 360 -90 360 -60 L 360 60 Q 360 90 330 90 L 90 90 L 40 150 L 10 90 L -330 90 Q -360 90 -360 60 L -360 -60 Q -360 -90 -330 -90 Z" fill="#fff" {...ln} />
             <Label x={0} y={26} text="Скоро сделаю" size={78} c="#1b1e26" />
           </g>
@@ -147,7 +147,7 @@ const s4: Shot['render'] = (t, _d, now) => (
     <Frame bg="#33131a">
       <Cam t={t} z={1.5} x={540} y={1070}>
         <Street t={now} />
-        <g transform="translate(800 700) scale(0.75)">
+        <g transform="translate(775 700) scale(0.75)">
           <circle r={130} fill="#fff" {...ln} />
           <path d="M 0 0 L 0 -90" {...ln} transform={`rotate(${t * 900})`} />
           <path d="M 0 0 L 56 0" {...ln} transform={`rotate(${t * 110})`} />
@@ -161,8 +161,8 @@ const s4: Shot['render'] = (t, _d, now) => (
 
 const s5 = (tl: Timeline): Shot['render'] => (t, _d, now) => {
   // жизнь тренда: родился → вырос → умер
-  const grow = wordAt(tl, 5, 'вырасти') - 0.05;
-  const die = wordAt(tl, 5, 'умереть') - 0.05;
+  const grow = wordAt(tl, 4, 'вырасти') - 0.05;
+  const die = wordAt(tl, 4, 'умереть') - 0.05;
   const st = now < grow ? 0 : now < die ? 1 : 2;
   const since = now - (st === 0 ? now - t : st === 1 ? grow : die);
   const pop = ease.back(kf(since, [[0, 0.55], [0.22, 1]], ease.lin));
@@ -272,7 +272,7 @@ const s9: Shot['render'] = (t, _d, now) => (
 );
 
 const s10 = (tl: Timeline): Shot['render'] => (t, d, now) => {
-  const sw = wordAt(tl, 9, 'сервис');
+  const sw = wordAt(tl, 7, 'сервис');
   const bub = ease.back(kf(now, [[sw - 0.1, 0], [sw + 0.25, 1]], ease.lin));
   const ghost = kf(t, [[d - 1.5, 0], [d - 0.4, 1]]);
   return (
@@ -282,7 +282,7 @@ const s10 = (tl: Timeline): Shot['render'] => (t, d, now) => {
           <Cemetery t={now} />
           <Tombstone x={800} y={1450} s={0.72} t={now} />
           <g opacity={0.75 * (ghost > 0 ? 1 : 0)}><Trend x={800 + noise(now, 3) * 30} y={1080 - ghost * 160} s={0.5 + ghost * 0.12} t={now * 0.6} stage={0} gray={1} /></g>
-          <Gena t={t} x={400} y={1800} s={1.02} costume="tux" specFix={blackSuit} pose={[[0, 'holdCup'], [ph(tl, 10) - ph(tl, 9), 'thumb']]} emo={[[0, 'confident'], [1.0, 'sarcastic']]} talk now={now} face={{ lidL: kf(t, [[d - 1.3, 0], [d - 1.15, 1], [d - 0.8, 1], [d - 0.65, 0]]) }} extra={{ body: <BowTie />, uprightR: t < ph(tl, 10) - ph(tl, 9) ? <Bouquet /> : undefined }} />
+          <Gena t={t} x={400} y={1800} s={1.02} costume="tux" specFix={blackSuit} pose={[[0, 'holdCup'], [ph(tl, 8) - ph(tl, 7), 'thumb']]} emo={[[0, 'confident'], [1.0, 'sarcastic']]} talk now={now} face={{ lidL: kf(t, [[d - 1.3, 0], [d - 1.15, 1], [d - 0.8, 1], [d - 0.65, 0]]) }} extra={{ body: <BowTie />, uprightR: t < ph(tl, 8) - ph(tl, 7) ? <Bouquet /> : undefined }} />
         </Cam>
         <CommentBubble x={540} y={380} k={bub} s={0.95} />
       </Frame>
@@ -297,15 +297,15 @@ export const R5: ReelDef = {
   shots: (tl) => [
     { at: 0, render: s1, cap: 'low' },
     { at: ph(tl, 1) - 0.12, tr: 'whip', render: s2, cap: 'low' },
-    { at: ph(tl, 2) - 0.08, tr: 'whip', render: s3(tl), cap: 'low' },
-    { at: ph(tl, 3) - 0.12, tr: 'smash', render: s4, cap: 'low' },
-    { at: ph(tl, 4) - 0.1, tr: 'flash', render: s5(tl), cap: 'low' },
-    { at: ph(tl, 5, 'end') + 0.2, tr: 'fade', render: s6, cap: 'low' },
-    { at: ph(tl, 6) - 0.25, tr: 'smash', render: s7, cap: 'low' },
-    { at: ph(tl, 7) - 1.0, tr: 'cut', render: s7b, cap: 'low' },
-    { at: ph(tl, 7) - 0.12, tr: 'whip', render: s8, cap: 'low' },
-    { at: ph(tl, 9) - 1.45, tr: 'flash', render: s9, cap: 'low' },
-    { at: ph(tl, 9) - 0.15, tr: 'whip', render: s10(tl), cap: 'low' },
+    { at: wordAt(tl, 1, 'отправил') - 0.2, tr: 'whip', render: s3(tl), cap: 'low' },
+    { at: ph(tl, 2) - 0.12, tr: 'smash', render: s4, cap: 'low' },
+    { at: ph(tl, 3) - 0.1, tr: 'flash', render: s5(tl), cap: 'low' },
+    { at: ph(tl, 4, 'end') + 0.2, tr: 'fade', render: s6, cap: 'low' },
+    { at: ph(tl, 5) - 0.25, tr: 'smash', render: s7, cap: 'low' },
+    { at: ph(tl, 6) - 1.0, tr: 'cut', render: s7b, cap: 'low' },
+    { at: ph(tl, 6) - 0.12, tr: 'whip', render: s8, cap: 'low' },
+    { at: ph(tl, 7) - 1.45, tr: 'flash', render: s9, cap: 'low' },
+    { at: ph(tl, 7) - 0.15, tr: 'whip', render: s10(tl), cap: 'low' },
   ],
 };
 export const _r5 = { lt };

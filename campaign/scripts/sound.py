@@ -554,6 +554,14 @@ def main():
     dur = tl['duration']
     n = int(dur * SR)
     voice = read_wav(out / 'voice.wav')
+    # --beep: слово из cfg['censor'] закрывается сигналом, файл mix_beep.wav
+    beep = '--beep' in sys.argv
+    if beep:
+        c = cfg['censor']
+        p0 = tl['phrases'][c['p']]['start']
+        i0, i1 = int((p0 + c['from']) * SR), int((p0 + c['to']) * SR)
+        fade = np.minimum(1, np.minimum(np.arange(i1 - i0), np.arange(i1 - i0)[::-1]) / (0.008 * SR))
+        voice[i0:i1] = voice[i0:i1] * (1 - fade) + 0.22 * fade * np.sin(2 * np.pi * 1000 * np.arange(i1 - i0) / SR)
     # обработка голоса: срез низа, лёгкий «эфирный» подъём присутствия
     v = hpf(voice, 90)
     pres = bpf(v, 2500, 6000)
@@ -581,7 +589,7 @@ def main():
     sm = int(0.12 * SR)
     duck = np.convolve(duck, np.ones(sm) / sm, mode='same')
     tail = np.minimum(1, (dur - np.arange(n) / SR) / 0.8)
-    m = m / (np.abs(m).max() + 1e-9) * 0.30 * duck * np.clip(tail, 0, 1)
+    m = m / (np.abs(m).max() + 1e-9) * cfg.get('musicGain', 0.30) * duck * np.clip(tail, 0, 1)
     # эффекты
     fx = np.zeros(n + SR * 4)
     for c in cfg['sfx']:
@@ -593,10 +601,10 @@ def main():
             x = SFX[name]()
         place(fx, x * 10 ** (gain / 20), anchor(tl, a) + off)
     fx = fx[:n]
-    mix = v * 1.0 + m + fx * 0.55
-    raw = out / 'mix_raw.wav'
+    mix = v * 1.0 + m + fx * cfg.get('fxGain', 0.55)
+    raw = out / ('mix_beep_raw.wav' if beep else 'mix_raw.wav')
     write_wav(raw, mix / (np.abs(mix).max() + 1e-9) * 0.7)
-    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(raw), '-af', 'acompressor=threshold=-18dB:ratio=3:attack=5:release=120,loudnorm=I=-14:TP=-1.5:LRA=9', '-ar', '48000', '-ac', '2', str(out / 'mix.wav')], check=True)
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(raw), '-af', 'acompressor=threshold=-18dB:ratio=3:attack=5:release=120,loudnorm=I=-14:TP=-1.5:LRA=9', '-ar', '48000', '-ac', '2', str(out / ('mix_beep.wav' if beep else 'mix.wav'))], check=True)
     print(reel, 'звук готов')
 
 

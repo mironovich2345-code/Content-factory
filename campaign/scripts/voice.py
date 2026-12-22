@@ -274,15 +274,14 @@ def main():
         # внутренние паузы для разбиения на смысловые куски
         chunks = [c.strip() for c in re.split(r'(?<=[,—])\s+', text) if c.strip()]
         bounds = [0.0]
-        g = sorted(gaps(a), key=lambda x: -x[1])[: len(chunks) - 1]
-        if len(chunks) > 1 and len(g) == len(chunks) - 1:
-            bounds += sorted(x[0] for x in g)
-        else:
-            tot = sum(sum(wweight(w) for w in c.split()) for c in chunks)
-            acc = 0
-            for c in chunks[:-1]:
-                acc += sum(wweight(w) for w in c.split())
-                bounds.append(dur * acc / tot)
+        # граница куска: самая длинная пауза рядом с ожидаемым местом, иначе само ожидаемое место
+        tot = sum(sum(wweight(w) for w in c.split()) for c in chunks)
+        acc, gs = 0, gaps(a)
+        for c in chunks[:-1]:
+            acc += sum(wweight(w) for w in c.split())
+            exp = dur * acc / tot
+            near = [x for x in gs if abs(x[0] - exp) < 0.22 and x[0] > bounds[-1] + 0.12]
+            bounds.append(max(near, key=lambda x: x[1])[0] if near else max(exp, bounds[-1] + 0.12))
         bounds.append(dur)
         for k, c in enumerate(chunks):
             words += [dict(x, p=i) for x in words_in(c, t + bounds[k], t + bounds[k + 1])]

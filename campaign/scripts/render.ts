@@ -46,10 +46,13 @@ for (const id of which) {
     serveUrl,
     codec: 'h264',
     crf: 17,
+    frameRange: args.includes('--range') ? (args[args.indexOf('--range') + 1]!.split('-').map(Number) as [number, number]) : null,
     muted: true,
-    outputLocation: path.join(dir, 'video.mp4'),
+    outputLocation: path.join(dir, args.includes('--range') ? `range_${args[args.indexOf('--range') + 1]!.split('-')[0]!.padStart(4, '0')}.mp4` : 'video.mp4'),
     browserExecutable,
-    concurrency: 4,
+    // несколько вкладок одного браузера портят кадры с фильтрами и слоями (плитки) — рендерим в одну; быстрее: render_safe.sh
+    concurrency: Number(process.env.CONC ?? 1),
+    chromiumOptions: { gl: (process.env.GL || null) as null },
     scale,
     onProgress: ({ progress }) => {
       if (Math.round(progress * 100) % 20 === 0) process.stdout.write(`\r${id} ${Math.round(progress * 100)}%`);

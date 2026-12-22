@@ -489,11 +489,12 @@ export function Img2({ src, style }: { src: string; style?: React.CSSProperties 
 
 export function Speedlines({ t, o = 1, c = '#fff', cx = W / 2, cy = H / 2 }: { t: number; o?: number; c?: string; cx?: number; cy?: number }) {
   return (
-    <g opacity={o}>
+    // прозрачность на линиях, а не на группе: групповой слой за краями кадра ломает растеризацию Chromium (кадр «плитками»)
+    <g>
       {Array.from({ length: 36 }, (_, i) => {
         const a = (i / 36) * Math.PI * 2 + hash(`sl${i}`) * 0.2;
         const r0 = 520 + hash(`r${i}${Math.floor(t * 12)}`) * 260;
-        return <line key={i} x1={cx + Math.cos(a) * r0} y1={cy + Math.sin(a) * r0} x2={cx + Math.cos(a) * 1600} y2={cy + Math.sin(a) * 1600} stroke={c} strokeWidth={4 + hash(`w${i}`) * 10} opacity={0.5} />;
+        return <line key={i} x1={cx + Math.cos(a) * r0} y1={cy + Math.sin(a) * r0} x2={cx + Math.cos(a) * 1600} y2={cy + Math.sin(a) * 1600} stroke={c} strokeWidth={4 + hash(`w${i}`) * 10} opacity={0.5 * Math.max(0, Math.min(1, o))} />;
       })}
     </g>
   );

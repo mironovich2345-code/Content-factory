@@ -108,7 +108,7 @@ const s1: Shot['render'] = (t, _d, now) => {
 
 const s2 = (tl: Timeline): Shot['render'] => (_t, _d, now) => {
   // три панели: монтажёр, сценарист, дизайнер
-  const ks: [Crew, number][] = [['ed', wordAt(tl, 1, 'монтаж')], ['wr', wordAt(tl, 1, 'сценар')], ['ds', wordAt(tl, 1, 'дизайн')]];
+  const ks: [Crew, number][] = [['ed', ph(tl, 1) - 0.02], ['wr', wordAt(tl, 1, 'сценар')], ['ds', wordAt(tl, 1, 'дизайн')]];
   const H3 = 416;
   return (
     <>
@@ -124,7 +124,7 @@ const s2 = (tl: Timeline): Shot['render'] => (_t, _d, now) => {
               <clipPath id={`pn${m}`}><rect x={0} y={0} width={1080} height={H3} /></clipPath>
               <g clipPath={`url(#pn${m})`}>
                 <rect width={1080} height={H3} fill={CREW[m].bg} />
-                <g opacity={0.35} transform={`translate(0 ${-y0 + (H3 / 2 - 960) + y0})`}><Speedlines t={now} o={0.7} /></g>
+                <g transform={`translate(0 ${H3 / 2 - 960})`}><Speedlines t={now} o={0.25} /></g>
                 <Member m={m} t={Math.max(0, lt0)} x={i % 2 ? 800 : 280} y={1010} s={0.92} pose={[[0, 'stand'], [0.12, m === 'ed' ? 'thumb' : m === 'wr' ? 'explain' : 'welcome']]} emo={m === 'ed' ? 'tired' : 'pleased'} uid={`p${m}`} />
               </g>
               <g transform={`translate(${i % 2 ? 310 : 760} ${H3 / 2 + 20}) rotate(-3)`}><Label x={0} y={16} text={CREW[m].name} size={86} stroke="#111" /></g>
