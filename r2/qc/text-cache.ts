@@ -1,16 +1,7 @@
-import { metadata, prune, retain, recordSize } from './cache-lease.js';
+import { metadata, beginBuild, retain, recordSize } from './cache-lease.js';
 export { releaseBundle } from './cache-lease.js';
 import { createHash } from 'node:crypto';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -125,6 +116,7 @@ export async function textBundle(root = project, build = compile, { budgetBytes 
   const pointer = join(cache, key + '.json');
   mkdirSync(cache, { recursive: true, mode: 0o700 });
   const hit = metadata(cache, () => {
+    let valid: string | undefined;
     try {
       const m = JSON.parse(readFileSync(pointer, 'utf8'));
       const dir = join(cache, m.generation, 'dist');
@@ -134,16 +126,14 @@ export async function textBundle(root = project, build = compile, { budgetBytes 
         m.inputs === fingerprint(m.files) &&
         m.output === fingerprint(tree(dir))
       )
-        return retain(dir, cache, budgetBytes);
+        valid = dir;
     } catch {
       // Missing dependencies or damage require a new compilation.
     }
+    return valid ? retain(valid, cache, budgetBytes) : undefined;
   });
-  if (hit) {
-    metadata(cache, () => prune(cache, budgetBytes));
-    return hit;
-  }
-  const generation = mkdtempSync(join(cache, 'build-'));
+  if (hit) return hit;
+  const { generation, close } = beginBuild(cache);
   const dir = join(generation, 'dist');
   try {
     const before = snapshot(root);
@@ -161,13 +151,20 @@ export async function textBundle(root = project, build = compile, { budgetBytes 
       if (buildKey(root) !== key || files.some((file) => before.get(resolve(file)) !== revision(file)))
         throw Error('Text dependencies changed during compilation');
       recordSize(generation, outputs);
+      // Complete cleanup before other readers can discover this generation.
+      rmSync(join(generation, 'building'));
       renameSync(temp, pointer);
-      return retain(dir, cache, budgetBytes);
+      try {
+        return retain(dir, cache, budgetBytes);
+      } catch (error) {
+        rmSync(pointer, { force: true });
+        throw error;
+      }
     });
   } catch (error) {
-    rmSync(generation, { recursive: true, force: true });
+    metadata(cache, () => rmSync(generation, { recursive: true, force: true }));
     throw error;
   } finally {
-    metadata(cache, () => prune(cache, budgetBytes));
+    close();
   }
 }

@@ -1,3 +1,4 @@
+import { diagnostics, short, markdown, reportBytes } from './diagnostics.js';
 import { readJson } from '../mg/read-json.js';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -60,11 +61,21 @@ export interface Job {
 }
 export function check(job: Job) {
   const config = Config.parse(job.config ?? {});
-  const issues: Finding[] = [],
+  const sink = diagnostics(),
+    issues = sink.issues,
     marks: Mark[] = [];
   mkdirSync(job.out, { recursive: true });
   if (!job.scene && !job.video) throw Error('Укажите сцену или видео');
-  let measured = false;
+  let measured = false,
+    hidden = 0;
+  function add(f: Finding) {
+    sink.push({
+      ...f,
+      description: short(f.description),
+      fix: short(f.fix),
+      id: f.id ? short(f.id, 64) : undefined,
+    });
+  }
   if (job.scene) {
     try {
       const raw = readJson(job.scene);
@@ -74,7 +85,7 @@ export function check(job: Job) {
             process.execPath,
             ['--import', 'tsx', fileURLToPath(new URL('./text-worker.ts', import.meta.url))],
             {
-              input: JSON.stringify(layer),
+              input: JSON.stringify({ layer, fps: config.fps }),
               encoding: 'utf8',
               timeout: 60000,
               maxBuffer: 4 * 1024 * 1024,
@@ -83,7 +94,7 @@ export function check(job: Job) {
           if (result.status !== 0) throw result.error ?? Error(result.stderr.slice(0, 500));
           const metrics: TextMeasurements = JSON.parse(result.stdout);
           for (const [id, detail] of metrics.hits)
-            issues.push(
+            add(
               issue(
                 'TEXT_CLIPPED',
                 'Текст не помещается: ' + detail,
@@ -97,17 +108,18 @@ export function check(job: Job) {
           measured = true;
           return metrics;
         } catch (error) {
-          issues.push(issue('TEXT_CHECK_FAILED', String(error), 'Проверьте Chromium и зависимости стенда.'));
+          add(issue('TEXT_CHECK_FAILED', String(error), 'Проверьте Chromium и зависимости стенда.'));
         }
       });
-      issues.push(...scene.issues);
-      marks.push(...scene.marks);
+      scene.issues.forEach(add);
+      hidden += scene.hidden;
+      for (const mark of scene.marks) marks.push(mark);
       if (scene.duration) {
         if (
           config.duration !== undefined &&
           Math.abs(config.duration - scene.duration) > config.frameTolerance / config.fps
         )
-          issues.push(
+          add(
             issue(
               'SCENE_DURATION',
               'Длительность задания и сцены расходятся',
@@ -119,7 +131,7 @@ export function check(job: Job) {
         config.duration ??= scene.duration;
       }
     } catch (e) {
-      issues.push(
+      add(
         issue(
           'SCENE_READ',
           'Не удалось проверить JSON: ' + String(e),
@@ -129,7 +141,7 @@ export function check(job: Job) {
     }
   }
   const media = job.video ? inspectMedia(job.video, config) : undefined;
-  if (media) issues.push(...media.issues);
+  media?.issues.forEach(add);
   const m = media?.metrics;
   let sheets: ReturnType<typeof contacts> = [];
   if (job.video && m?.frames && m.fps) {
@@ -142,7 +154,7 @@ export function check(job: Job) {
     try {
       sheets = contacts(job.video, job.out, m.frames, m.fps, marks, config.sceneThreshold);
     } catch (e) {
-      issues.push(
+      add(
         issue(
           'CONTACT_SHEET',
           'Не удалось извлечь кадры: ' + String(e),
@@ -156,51 +168,104 @@ export function check(job: Job) {
   }
   const report = {
     status: status(issues),
-    video: job.video,
-    scene: job.scene,
-    config,
-    metrics: m,
+    video: job.video && short(job.video),
+    scene: job.scene && short(job.scene),
+    hiddenIssues: hidden + sink.hidden,
+    truncated: false,
+    config: {
+      ...config,
+      codec: short(config.codec),
+      decorations: config.decorations.slice(0, 64).map((v) => short(v, 64)),
+      allow: config.allow.slice(0, 64).map((a) => ({ ...a, reason: short(a.reason) })),
+    },
+    metrics: m && { ...m, codec: m.codec && short(m.codec), container: m.container && short(m.container) },
     issues,
     chromium: measured ? chromium.slice(2) : chromium,
     textMeasured: measured,
     sheets,
   };
+  report.truncated =
+    report.hiddenIssues > 0 ||
+    (job.video?.length ?? 0) > 256 ||
+    (job.scene?.length ?? 0) > 256 ||
+    config.codec.length > 256 ||
+    config.allow.length > 64 ||
+    config.decorations.length > 64 ||
+    config.allow.some((a) => a.reason.length > 256) ||
+    config.decorations.some((v) => v.length > 64);
+  // Never stringify an unbounded list of contact labels. Preserve actual sheets
+  // on disk and announce any omissions in both formats.
+  let available = reportBytes / 2;
+  report.sheets = sheets.filter((sheet) => {
+    available -= Buffer.byteLength(JSON.stringify(sheet, null, 2));
+    if (available < 0) report.truncated = true;
+    return available >= 0;
+  });
   const lines = [
     '# QC · ' + report.status,
     '',
-    job.video ?? 'Только JSON',
-    job.scene ?? 'Без сцены',
+    markdown(job.video ?? 'Только JSON'),
+    markdown(job.scene ?? 'Без сцены'),
     '',
     m
-      ? `${m.width ?? '?'}×${m.height ?? '?'} · ${m.fps ?? '?'} FPS · ${m.frames ?? '?'} кадров · ${m.duration ?? '?'} с · ${m.codec ?? '?'} · аудио ${m.audio ? 'есть' : 'нет'}`
+      ? `${m.width ?? '?'}×${m.height ?? '?'} · ${m.fps ?? '?'} FPS · ${m.frames ?? '?'} кадров · ${m.duration ?? '?'} с · ${markdown(m.codec ?? '?')} · аудио ${m.audio ? 'есть' : 'нет'}`
       : '',
     '',
     '## Диагностика',
     '',
   ];
-  if (!issues.length) lines.push('Технических дефектов в выполненных проверках не найдено.');
+  if (!issues.length && !report.hiddenIssues)
+    lines.push('Технических дефектов в выполненных проверках не найдено.');
   for (const i of issues)
     lines.push(
-      `- **${i.severity} · ${i.code}** · ${i.start.toFixed(3)}–${i.end.toFixed(3)} с ${i.id ?? ''} — ${i.description.replaceAll('<', '&lt;')} ${i.fix}`,
+      `- **${i.severity} · ${i.code}** · ${i.start.toFixed(3)}–${i.end.toFixed(3)} с ${markdown(i.id ?? '')} — ${markdown(i.description)} ${markdown(i.fix)}`,
     );
   if (config.decorations.length)
-    lines.push('', 'Фоновые элементы вне эвристики перекрытий и движения: ' + config.decorations.join(', '));
+    lines.push(
+      '',
+      'Фоновые элементы вне эвристики перекрытий и движения: ' +
+        report.config.decorations.map(markdown).join(', '),
+    );
   if (config.allow.length)
     lines.push(
       '',
       '## Разрешённые интервалы',
       '',
-      ...config.allow.map((a) => `- ${a.type} · ${a.start}–${a.end} с — ${a.reason}`),
+      ...report.config.allow.map((a) => `- ${a.type} · ${a.start}–${a.end} с — ${markdown(a.reason)}`),
     );
   lines.push('', '## Требуют Chromium, не проверялись', '', ...report.chromium.map((v) => '- ' + v));
-  for (const sheet of sheets)
+  for (const sheet of report.sheets)
     lines.push(
       '',
       '![' + sheet.name + '](' + sheet.name + ')',
       '',
-      ...sheet.frames.map((f) => '- Кадр ' + f.frame + ' — ' + f.labels.join(', ')),
+      ...sheet.frames.map((f) => '- Кадр ' + f.frame + ' — ' + f.labels.map(markdown).join(', ')),
     );
-  writeFileSync(join(job.out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-  writeFileSync(join(job.out, 'report.md'), lines.join('\n') + '\n');
+  const notice = () => 'Отчёт сокращён. Скрыто диагностик: ' + report.hiddenIssues;
+  let md = lines.join('\n') + '\n';
+  if (Buffer.byteLength(md) > reportBytes - 256) {
+    report.truncated = true;
+    md =
+      Buffer.from(md)
+        .subarray(0, reportBytes - 260)
+        .toString()
+        .split('\n')
+        .slice(0, -1)
+        .join('\n') + '\n';
+  }
+  let json = JSON.stringify(report, null, 2);
+  if (Buffer.byteLength(json) >= reportBytes) {
+    report.truncated = true;
+    report.sheets = [];
+    json = JSON.stringify(report, null, 2);
+  }
+  if (Buffer.byteLength(json) >= reportBytes) {
+    report.config.allow = [];
+    report.config.decorations = [];
+    json = JSON.stringify(report, null, 2);
+  }
+  if (report.truncated) md += '\n' + notice() + '\n';
+  writeFileSync(join(job.out, 'report.json'), json + '\n');
+  writeFileSync(join(job.out, 'report.md'), md);
   return report;
 }

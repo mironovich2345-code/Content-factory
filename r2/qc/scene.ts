@@ -1,7 +1,8 @@
+import { diagnostics, detailLimit, short } from './diagnostics.js';
 import { timingErrors, epsilon, before } from '../mg/timing.js';
 import { LayerSchema, pose, layout, scrollAt, chromeHeight, type Layer, type Item } from '../mg/model.js';
 import { accents, sceneStyle, entranceTimes } from '../mg/presets.js';
-import { issue, type Finding, type Settings } from './config.js';
+import { issue, type Settings } from './config.js';
 import { preflight } from '../mg/preflight.js';
 import { RasterError } from '../mg/raster.js';
 
@@ -22,7 +23,12 @@ function overlap(a: Rect, b: Rect) {
   const y = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   return (Math.max(0, x) * Math.max(0, y)) / Math.min(a.w * a.h, b.w * b.h);
 }
-function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map<string, LabelExtent>()) {
+function geometry(
+  layer: Layer,
+  c: Settings,
+  sink: Pick<ReturnType<typeof diagnostics>, 'push'>,
+  labels = new Map<string, LabelExtent>(),
+) {
   const glass = new Set<string>();
   const borders = new Map<string, number>();
   for (const effect of layer.effects ?? []) {
@@ -68,7 +74,11 @@ function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map
           if (!cp.opacity) continue;
           sampled.add(child.id);
           const y =
-            child.y + cp.dy - scroll + (movement?.offsets.get(child.id)?.y ?? 0) + (child.h * (1 - cp.scale)) / 2;
+            child.y +
+            cp.dy -
+            scroll +
+            (movement?.offsets.get(child.id)?.y ?? 0) +
+            (child.h * (1 - cp.scale)) / 2;
           if (y < n.h - chromeHeight && y + child.h * cp.scale > 0) visible.add(child.id);
         }
       }
@@ -97,8 +107,10 @@ function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map
       if (extent && stroke) {
         const d = stroke * p.scale * fx.scale;
         content.push(
-          { x, y, w, h: d }, { x, y: y + h - d, w, h: d },
-          { x, y, w: d, h }, { x: x + w - d, y, w: d, h },
+          { x, y, w, h: d },
+          { x, y: y + h - d, w, h: d },
+          { x, y, w: d, h },
+          { x: x + w - d, y, w: d, h },
         );
       }
       const b = { content, id: n.id, x, y, w, h, group: groups.get(n.id) ?? -1 };
@@ -108,7 +120,8 @@ function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map
         if (a.group >= 0 && b.group >= 0 && a.group !== b.group) continue;
         if (overlap(a, b) <= c.overlap) continue;
         // A scene transition may move an entire group independently of item poses.
-        if (a.group < 0 && b.group < 0 && !a.content.some((r) => b.content.some((s) => overlap(r, s) > 0))) continue;
+        if (a.group < 0 && b.group < 0 && !a.content.some((r) => b.content.some((s) => overlap(r, s) > 0)))
+          continue;
         record(n.id, t, a.id);
       }
       boxes.push(b);
@@ -118,7 +131,7 @@ function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map
     if (n.kind !== 'browser') continue;
     for (const child of n.children) {
       if (sampled.has(child.id) && !visible.has(child.id))
-        issues.push(
+        sink.push(
           issue(
             'BROWSER_CLIP',
             'Элемент не виден по вертикали ни в одной пробе окна',
@@ -134,7 +147,7 @@ function geometry(layer: Layer, c: Settings, issues: Finding[], labels = new Map
   for (const h of hits.values()) finish(h);
   function finish(h: Hit) {
     if (before(h.last - h.first, 0.2)) return;
-    issues.push(
+    sink.push(
       issue(
         h.other ? 'OVERLAP' : 'SAFE_MOTION',
         h.other ? 'Возможное перекрытие с ' + h.other : 'Возможен выход за безопасную область',
@@ -152,11 +165,12 @@ export function inspectScene(
   c: Settings,
   measure?: (layer: Layer) => TextMeasurements | undefined,
 ) {
-  const issues: Finding[] = [],
+  const sink = diagnostics(),
+    issues = sink.issues,
     marks: Mark[] = [];
   const parsed = LayerSchema.safeParse(raw);
   if (!parsed.success) {
-    for (const e of parsed.error.issues) {
+    for (const e of parsed.error.issues.slice(0, detailLimit)) {
       const path = e.path.join('.');
       let ref: { id: string; t?: number } | undefined;
       let obj: unknown = raw;
@@ -166,19 +180,19 @@ export function inspectScene(
         obj = Reflect.get(obj, k);
       }
       const at = typeof ref?.t === 'number' ? ref.t : 0;
-      issues.push(
+      sink.push(
         issue(
           'SCHEMA',
-          path + ' — ' + e.message,
+          short(path, 100) + ' — ' + short(e.message, 150),
           'Исправьте данные по r2/layer.schema.json.',
           at,
           at,
           'FAIL',
-          typeof ref?.id === 'string' ? ref.id : undefined,
+          ref?.id && /^[a-zA-Z][\w-]{0,63}$/.test(ref.id) ? ref.id : undefined,
         ),
       );
     }
-    return { issues, marks };
+    return { issues, marks, hidden: parsed.error.issues.length - issues.length };
   }
   const l = parsed.data;
   const seen = new Set<string>();
@@ -186,9 +200,9 @@ export function inspectScene(
   function inspect(n: Item, parent?: Item) {
     const end = n.end ?? parent?.end ?? l.duration;
     const fail = (code: string, text: string, fix: string) =>
-      issues.push(issue(code, text, fix, n.t, end, 'FAIL', n.id));
+      sink.push(issue(code, text, fix, n.t, end, 'FAIL', n.id));
     const warn = (code: string, text: string, fix: string) =>
-      issues.push(issue(code, text, fix, n.t, end, 'WARNING', n.id));
+      sink.push(issue(code, text, fix, n.t, end, 'WARNING', n.id));
     if (seen.has(n.id)) fail('DUPLICATE_ID', 'Идентификатор повторяется', 'Задайте уникальный id.');
     seen.add(n.id);
     for (const error of timingErrors(n, l.duration, parent))
@@ -232,7 +246,7 @@ export function inspectScene(
       for (const [i, child] of n.children.entries()) {
         inspect(child, n);
         if (child.x < 0 || child.x + child.w > n.w)
-          issues.push(
+          sink.push(
             issue(
               'BROWSER_CLIP',
               'Рамка обрезана по ширине окна',
@@ -247,7 +261,7 @@ export function inspectScene(
           const start = Math.max(n.t, child.t, previous.t),
             finish = Math.min(end, child.end ?? end, previous.end ?? end);
           if (before(0.3, finish - start) && overlap(child, previous) > c.overlap)
-            issues.push(
+            sink.push(
               issue(
                 'OVERLAP',
                 'В браузере возможно перекрытие с ' + previous.id,
@@ -274,15 +288,27 @@ export function inspectScene(
       if (n.text && n.h < size) warn('TEXT_OVERFLOW', 'Высота меньше кегля', 'Увеличьте высоту.');
     }
     if (size < c.minFont)
-      warn('SMALL_FONT', 'Задан кегль ' + size + ' px', 'Увеличьте шрифт или проверьте читаемость на телефоне.');
+      warn(
+        'SMALL_FONT',
+        'Задан кегль ' + size + ' px',
+        'Увеличьте шрифт или проверьте читаемость на телефоне.',
+      );
   }
   for (const n of l.items) inspect(n);
   for (const e of l.cursor?.events ?? []) {
     mark(e.t, 'Начало движения → ' + e.target);
     mark(e.t + e.dur, e.action + ' ' + e.target);
     if (!seen.has(e.target))
-      issues.push(
-        issue('REFERENCE', 'Нет цели курсора', 'Укажите существующий id.', e.t, e.t + e.dur, 'FAIL', e.target),
+      sink.push(
+        issue(
+          'REFERENCE',
+          'Нет цели курсора',
+          'Укажите существующий id.',
+          e.t,
+          e.t + e.dur,
+          'FAIL',
+          e.target,
+        ),
       );
   }
   const top = new Set(l.items.map((n) => n.id));
@@ -294,7 +320,7 @@ export function inspectScene(
     }
     for (const id of s.items)
       if (!top.has(id))
-        issues.push(
+        sink.push(
           issue('REFERENCE', 'Нет участника сцены', 'Проверьте items.', cut?.t ?? 0, l.duration, 'FAIL', id),
         );
   }
@@ -302,12 +328,12 @@ export function inspectScene(
   for (const e of l.motion?.events ?? []) {
     for (const id of e.targets) {
       if (!top.has(id))
-        issues.push(issue('REFERENCE', 'Нет цели события', 'Проверьте targets.', e.t, e.t + e.dur, 'FAIL', id));
+        sink.push(issue('REFERENCE', 'Нет цели события', 'Проверьте targets.', e.t, e.t + e.dur, 'FAIL', id));
       else if (
         ['flash', 'highlight', 'enlarge', 'focus'].includes(e.type) &&
         !before(entrances.get(id) ?? 0, e.t + e.dur)
       )
-        issues.push(
+        sink.push(
           issue(
             'HIDDEN_ACCENT',
             'Акцент заканчивается до появления цели',
@@ -326,7 +352,7 @@ export function inspectScene(
   } catch (e) {
     const id = e instanceof RasterError ? e.id : String(e).split(': ').at(-1);
     const target = l.items.find((n) => n.id === id);
-    issues.push(
+    sink.push(
       issue(
         e instanceof RasterError ? 'ASSET' : 'SCENE_INVALID',
         String(e),
@@ -346,10 +372,11 @@ export function inspectScene(
       const wrapped = new Map(measured.wrapped);
       for (let i = issues.length - 1; i >= 0; i--) {
         const { code, id } = issues[i]!;
-        if (code === 'TEXT_OVERFLOW' && id && (wrapped.get(id) ?? -1) >= c.minFont) issues.splice(i, 1);
+        if (!sink.hidden && code === 'TEXT_OVERFLOW' && id && (wrapped.get(id) ?? -1) >= c.minFont)
+          issues.splice(i, 1);
       }
     }
-    geometry(l, c, issues, new Map(measured?.labels));
+    geometry(l, c, sink, new Map(measured?.labels));
   }
-  return { issues, marks, duration: l.duration };
+  return { issues, marks, duration: l.duration, hidden: sink.hidden };
 }

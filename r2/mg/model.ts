@@ -1,7 +1,16 @@
 import { EffectsSchema, validateEffects } from './effects.js';
 import { before, contactTimes, timingErrors, epsilon, hasFrame } from './timing.js';
 import { raster, RasterError } from './raster.js';
-import { MotionSchema, validateMotion, fraction, entranceTimes, sceneStyle, accents, transitionBoundary } from './presets.js';
+import {
+  MotionSchema,
+  validateMotion,
+  fraction,
+  entranceTimes,
+  intersectsScene,
+  crop,
+  accents,
+  transitionBoundary,
+} from './presets.js';
 export { fraction } from './presets.js';
 import { z } from 'zod';
 import { visual, themeName, safe, effect, hex as color, themes } from './graphics.js';
@@ -16,7 +25,9 @@ const transition = { t: time, dur: time.positive(), ease };
 const style = {
   color: color.optional(),
   fill: color.optional(),
-  font: z.enum(['Liberation Serif', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'DejaVu Sans Mono']).optional(),
+  font: z
+    .enum(['Liberation Serif', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'DejaVu Sans Mono'])
+    .optional(),
   size: size.optional(),
   radius: size.optional(),
 };
@@ -60,7 +71,10 @@ const browser = z.strictObject({
   address: text,
   tabs: z.array(text).min(1).max(4),
   active: z.int().nonnegative().default(0),
-  scroll: z.array(z.strictObject({ ...transition, to: z.number().nonnegative().max(10000) })).max(windowLimit).default([]),
+  scroll: z
+    .array(z.strictObject({ ...transition, to: z.number().nonnegative().max(10000) }))
+    .max(windowLimit)
+    .default([]),
   children: z.array(leaf).max(100),
 });
 const terminal = z.strictObject({
@@ -265,6 +279,60 @@ export function parseLayer(raw: unknown, fps = 30, phase = 0) {
   }
   validateEffects(l);
   validateMotion(l, fps, phase);
+  // Layout only needs cursor participants for the sampled trajectory. Keep the
+  // original object identities for effects, and all previous drag offsets.
+  const participants = new Set(l.cursor?.events.flatMap((e) => [e.from, e.target]));
+  const track = {
+    ...l,
+    items: l.items.map((n) =>
+      n.kind === 'browser' ? { ...n, children: n.children.filter((c) => participants.has(c.id)) } : n,
+    ),
+  };
+  let remainingSamples = 2_000_000;
+  function sample() {
+    if (--remainingSamples < 0) throw Error('Visibility sample budget exceeded');
+  }
+  for (const e of l.cursor?.events ?? []) {
+    if (e.action !== 'drag') continue;
+    const source = ids.get(e.from!)!;
+    const parent = parents.get(source.id);
+    const owner = parent ?? source;
+    const invalid = hasFrame(e.t, e.t + e.dur, fps, phase, (t) => {
+      sample();
+      const { p, rects } = layout(track, t);
+      const fx = accents(l, owner, t);
+      const safe = l.motion && l.safe;
+      if (
+        !pose(source, t).opacity ||
+        !pose(owner, t).opacity ||
+        !fx.opacity ||
+        p.x < (safe?.x ?? 0) ||
+        p.x >= 1080 - (safe?.x ?? 0) ||
+        p.y < (safe?.top ?? 0) ||
+        p.y >= 1920 - (safe?.bottom ?? 0)
+      )
+        return true;
+      const r = rects.get(owner.id)!;
+      // Invert the panel transform to test the actual hotspot in local space.
+      const scale = pose(owner, t).scale * fx.scale;
+      const x = r.x + r.w / 2 + (p.x - r.x - r.w / 2 - fx.dx) / scale;
+      const y = r.y + r.h / 2 + (p.y - r.y - r.h / 2 - fx.dy) / scale;
+      const bounds = { left: r.x, right: r.x + r.w, top: r.y, bottom: r.y + r.h };
+      if (fx.reveal) crop(bounds, fx.reveal.edge, fx.reveal.amount);
+      if (parent) bounds.top = Math.max(bounds.top, r.y + chromeHeight);
+      const s = rects.get(source.id)!;
+      return (
+        x < bounds.left ||
+        x >= bounds.right ||
+        y < bounds.top ||
+        y >= bounds.bottom ||
+        (parent !== undefined &&
+          (Math.abs(x - p.x) >= (s.w * pose(source, t).scale) / 2 ||
+            Math.abs(y - p.y) >= (s.h * pose(source, t).scale) / 2))
+      );
+    });
+    if (invalid) throw Error('Invisible drag source: ' + source.id);
+  }
   const starts = entranceTimes(l);
   // Skip whole invisible scene ranges, especially for large nested windows.
   const ranges = new Map<string, [number, number]>();
@@ -282,10 +350,40 @@ export function parseLayer(raw: unknown, fps = 30, phase = 0) {
     const range = ranges.get(owner.id);
     const start = Math.max(n.t, owner.t, starts.get(owner.id) ?? 0, range?.[0] ?? 0);
     const end = Math.min(n.end ?? l.duration, owner.end ?? l.duration, range?.[1] ?? l.duration);
-    const visible = hasFrame(start, end, fps, phase, (t) =>
-      pose(n, t).opacity > 0 && (!parent || pose(parent, t).opacity > 0) &&
-      (!l.motion || (sceneStyle(l, owner.id, t).opacity !== 0 && accents(l, owner, t).opacity > 0)),
-    );
+    const visible = hasFrame(start, end, fps, phase, (t) => {
+      sample();
+      const local = pose(n, t),
+        panel = parent ? pose(owner, t) : local;
+      if (!local.opacity || !panel.opacity) return false;
+      const fx = accents(l, owner, t);
+      if (!fx.opacity) return false;
+      // Standalone scrolling content may intentionally be outside the viewport
+      // (BROWSER_CLIP). Inside a cut it must survive both clipping stages.
+      if (parent && !range) return true;
+      const offsets = participants.has(n.id) ? layout(track, t).offsets.get(n.id) : undefined;
+      const scale = panel.scale * fx.scale;
+      const left = owner.x + fx.dx + (parent ? 0 : (offsets?.x ?? 0)) + (owner.w * (1 - scale)) / 2;
+      const top = owner.y + panel.dy + fx.dy + (parent ? 0 : (offsets?.y ?? 0)) + (owner.h * (1 - scale)) / 2;
+      const bounds = { left, top, right: left + owner.w * scale, bottom: top + owner.h * scale };
+      if (fx.reveal) crop(bounds, fx.reveal.edge, fx.reveal.amount);
+      if (parent?.kind === 'browser') {
+        const x = left + scale * (n.x + (offsets?.x ?? 0) + (n.w * (1 - local.scale)) / 2);
+        const y =
+          top +
+          scale *
+            (chromeHeight -
+              scrollAt(parent, t) +
+              n.y +
+              local.dy +
+              (offsets?.y ?? 0) +
+              (n.h * (1 - local.scale)) / 2);
+        bounds.left = Math.max(bounds.left, x);
+        bounds.top = Math.max(bounds.top, top + scale * chromeHeight, y);
+        bounds.right = Math.min(bounds.right, x + n.w * scale * local.scale);
+        bounds.bottom = Math.min(bounds.bottom, y + n.h * scale * local.scale);
+      }
+      return intersectsScene(l, owner.id, t, bounds);
+    });
     if (!visible) throw Error('No visible frame: ' + n.id);
   }
   return l;
@@ -293,6 +391,17 @@ export function parseLayer(raw: unknown, fps = 30, phase = 0) {
 export function typed(text: string, t: number, e?: z.infer<typeof progress>) {
   const chars = Array.from(text);
   return e ? chars.slice(0, Math.floor(chars.length * fraction(t, e))).join('') : text;
+}
+export function leafText(n: Leaf, t: number) {
+  const e = n.typing;
+  const caret = e && t >= e.t && t < e.t + e.dur + 0.25 && (!n.progress || fraction(t, n.progress) < 1);
+  return typed(n.text, t, e) + (caret ? '│' : '');
+}
+export function terminalText(row: z.infer<typeof terminal>['lines'][number], t: number) {
+  return (
+    typed(row.text, t, row.typing ? { t: row.t, dur: row.typing, ease: 'linear' } : undefined) +
+    (t < row.t + row.typing ? '▌' : '')
+  );
 }
 export function pose(n: Item, t: number) {
   const a = n.enter ? fraction(t, { t: n.t, dur: n.enter, ease: n.easing ?? 'out' }) : 1;
@@ -308,7 +417,8 @@ export function pose(n: Item, t: number) {
 }
 export function scrollAt(n: z.infer<typeof browser>, t: number) {
   // At an exact start the preceding event still determines the position.
-  let lo = 0, hi = n.scroll.length;
+  let lo = 0,
+    hi = n.scroll.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
     if (n.scroll[mid]!.t < t) lo = mid + 1;
