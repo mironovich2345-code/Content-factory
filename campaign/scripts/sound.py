@@ -345,7 +345,48 @@ def sfx_gramophone(d):
     return norm(crackle + lpf(noise(d), 1500) * 0.05, 0.3)
 
 
+def sfx_shutter():
+    x = np.zeros(int(0.22 * SR))
+    for s, g in ((0, 1.0), (0.07, 0.8)):
+        c = bpf(noise(0.04), 1500, 9000) * env_ad(int(0.04 * SR), 0.0005, 0.008) * g
+        place(x, c, s)
+    place(x, sfx_ding(5200, 0.15) * 0.12, 0.01)
+    return norm(x, 0.7)
+
+
+def sfx_horn():
+    t = T(1.0)
+    x = sum(np.sin(2 * np.pi * f * h * t) / h for f in (196, 247, 294, 392) for h in (1, 2, 3, 4, 5))
+    return norm(lpf(x, 1800) * np.minimum(1, t / 0.05) * np.exp(-t * 2.2), 0.6)
+
+
+def sfx_crickets(d=1.6):
+    t = T(d)
+    return norm(np.sin(2 * np.pi * 4300 * t) * (np.sin(2 * np.pi * 26 * t) > 0) * (np.sin(2 * np.pi * 1.7 * t) > -0.1), 0.3)
+
+
+def sfx_switch():
+    x = np.zeros(int(0.12 * SR)); place(x, sfx_click(), 0); place(x, sfx_click() * 0.7, 0.045)
+    return norm(x, 0.8)
+
+
+def sfx_laugh(d=2.4):
+    # мультяшный смех «ха-ха»: короткие гласные с падающим тоном, два голоса
+    x = np.zeros(int(d * SR))
+    for f0, st, dt in ((330, 0.0, 0.17), (210, 0.08, 0.2)):
+        k = st
+        while k < d - 0.2:
+            tt = np.arange(int(0.13 * SR)) / SR
+            f = f0 * (1.15 - 0.9 * tt)
+            ph_ = 2 * np.pi * np.cumsum(f) / SR
+            v = bpf(sum(np.sin(h * ph_) / h for h in range(1, 12)), 600, 1700) * np.sin(np.pi * tt / tt[-1]) ** 0.6
+            place(x, v + bpf(rng.standard_normal(len(tt)), 1500, 4000) * 0.05, k)
+            k += dt * rng.uniform(0.9, 1.15)
+    return norm(x, 0.5)
+
+
 SFX = {
+    'shutter': sfx_shutter, 'horn': sfx_horn, 'crickets': sfx_crickets, 'switch': sfx_switch, 'laugh': sfx_laugh,
     'whoosh': lambda: sfx_whoosh(0.35), 'whooshL': lambda: sfx_whoosh(0.6), 'pop': sfx_pop, 'click': sfx_click, 'ding': sfx_ding,
     'ding2': lambda: sfx_ding(1760, 0.8), 'clink': sfx_clink, 'sip': sfx_sip, 'splash': sfx_splash, 'purr': sfx_purr, 'cloche': sfx_cloche,
     'boom': sfx_boom, 'riser': sfx_riser, 'scratch': sfx_scratch, 'kiss': sfx_kiss, 'servo': sfx_servo, 'clap': sfx_clap, 'zipper': sfx_zipper,
@@ -445,6 +486,18 @@ def music(style, dur, sections):
         bpm = 104
         prog = [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 55, 59]]
         roots = [45, 41, 43, 40]
+    elif style == 'epic':
+        bpm = 96
+        prog = [[50, 57, 62, 65], [46, 53, 58, 62], [53, 57, 60, 65], [48, 55, 60, 64]]
+        roots = [38, 34, 41, 36]
+    elif style == 'noir':
+        bpm = 92
+        prog = [[57, 60, 64, 67], [55, 58, 62, 65], [53, 57, 60, 64], [52, 56, 59, 62]]
+        roots = [45, 43, 41, 40]
+    elif style == 'funeral':
+        bpm = 88
+        prog = [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]]
+        roots = [45, 41, 38, 40]
     else:
         bpm = 118
         prog = [[61, 65, 68], [58, 61, 65], [54, 58, 61], [56, 60, 63]]
@@ -460,6 +513,52 @@ def music(style, dur, sections):
         mode = sec[2] if sec else 'full'
         if mode == 'mute':
             pass
+        elif mode == 'bright':
+            # светлая тема после поворота: общий пульс, мажорные аккорды
+            up = [[60, 64, 67], [65, 69, 72], [57, 60, 64], [55, 59, 62]][bi % 4]
+            rr = [36, 41, 33, 43][bi % 4]
+            for k in range(8):
+                place(buf, pluck(up[k % 3] + 12 * (k % 2), 0.25, 0.14), t + k * beat / 2)
+            for k in range(4):
+                place(buf, kick(0.7) if k % 2 == 0 else snare(0.32), t + k * beat)
+                place(buf, hat(0.12), t + k * beat + beat / 2)
+                place(buf, bass(rr + (7 if k == 3 else 0), beat * 0.8), t + k * beat)
+            place(buf, ep(up, bar, 0.08), t)
+        elif mode == 'hype':
+            # пародийный «мотивационный» бит
+            for k in range(4):
+                place(buf, kick(1.0), t + k * beat)
+                place(buf, snare(0.5) if k % 2 else np.zeros(1), t + k * beat)
+                for h in range(4):
+                    place(buf, hat(0.16, 0.04), t + k * beat + h * beat / 4)
+            for k in range(8):
+                place(buf, saw_chord([57 + bi % 2 * 3, 64 + bi % 2 * 3, 69], beat * 0.4, 0.07, 3500), t + k * beat / 2)
+                place(buf, bass(33 + bi % 2 * 3, beat * 0.4, 0.4), t + k * beat / 2)
+        elif style == 'epic':
+            place(buf, saw_chord(ch, bar, 0.05, 1500), t)
+            for k in range(16):
+                place(buf, pluck(ch[(k * 2) % 4] + (12 if k % 4 == 0 else 0), 0.16, 0.13), t + k * beat / 4)
+            for k in (0, 1.5, 2, 3, 3.5):
+                place(buf, kick(1.0 if k in (0, 2) else 0.55), t + k * beat)
+            place(buf, snare(0.4), t + beat); place(buf, snare(0.4), t + 3 * beat)
+            place(buf, bass(r, bar * 0.9, 0.4), t)
+        elif style == 'noir':
+            for k, st in enumerate((0, 3, 7, 10)):
+                place(buf, bass(r + st, beat * 0.8, 0.42), t + k * beat)
+                place(buf, hat(0.13, 0.09), t + k * beat)
+                place(buf, hat(0.08, 0.05), t + k * beat + beat * 0.66)
+            place(buf, ep(ch, beat * 0.6, 0.12), t + beat * 1.66)
+            place(buf, ep(ch, beat * 0.5, 0.1), t + beat * 3.66)
+            if bi % 2:
+                place(buf, pluck(ch[3] + 12, 0.5, 0.12), t + beat * 2.5)
+        elif style == 'funeral':
+            place(buf, pad([n - 12 for n in ch], bar, 0.09), t)
+            place(buf, kick(0.8), t); place(buf, kick(0.5), t + beat * 1.5); place(buf, kick(0.7), t + beat * 2)
+            place(buf, ep([ch[0] + 12], beat * 1.4, 0.14), t)
+            place(buf, ep([ch[2]], beat * 0.5, 0.12), t + beat * 1.5)
+            place(buf, ep([ch[1] + 12], beat * 1.8, 0.14), t + beat * 2)
+            for k in range(4):
+                place(buf, snare(0.1), t + beat * (3.5 + k * 0.125))
         elif style == 'lounge':
             place(buf, ep(ch, bar), t)
             place(buf, ep(ch, beat * 1.5, 0.1), t + beat * 2.5)
@@ -601,6 +700,8 @@ def main():
             x = SFX[name]()
         place(fx, x * 10 ** (gain / 20), anchor(tl, a) + off)
     fx = fx[:n]
+    if '--no-voice' in sys.argv:  # черновик без озвучки
+        v = v * 0
     mix = v * 1.0 + m + fx * cfg.get('fxGain', 0.55)
     raw = out / ('mix_beep_raw.wav' if beep else 'mix_raw.wav')
     write_wav(raw, mix / (np.abs(mix).max() + 1e-9) * 0.7)

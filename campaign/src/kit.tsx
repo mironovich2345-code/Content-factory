@@ -201,6 +201,8 @@ export interface GenaProps {
   extra?: { head?: React.ReactNode; body?: React.ReactNode; handR?: React.ReactNode; handL?: React.ReactNode; uprightR?: React.ReactNode; uprightL?: React.ReactNode };
   uid?: string;
   rim?: string;
+  /** Фаза шага (1 = полный цикл); null — стоит. */
+  walk?: number | null;
   opacity?: number;
 }
 
@@ -224,7 +226,7 @@ export function Gena(p: GenaProps) {
     blink: p.blink === null ? 0 : (p.blink ?? blinkAt(p.t, p.uid ?? 'g')),
     headTurn: (p.headTurn ?? 0) + noise(p.t * 0.6, 3) * 0.06,
     talk,
-    walk: null,
+    walk: p.walk ?? null,
     lookX: (p.lookX ?? 0) + noise(p.t * 0.4, 9) * 0.08,
     lookY: p.lookY ?? 0,
     browBounce: (p.brow ?? 0) + (p.talk ? tk * 0.6 : 0),

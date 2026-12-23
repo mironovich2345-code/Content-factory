@@ -15,12 +15,21 @@ import tl4 from '../data/r4.timeline.json';
 import tl5 from '../data/r5.timeline.json';
 // @ts-expect-error JSON через бандлер
 import tl6 from '../data/r6.timeline.json';
+// @ts-expect-error JSON через бандлер
+import tl7 from '../data/r7.timeline.json';
+// @ts-expect-error JSON через бандлер
+import tl8 from '../data/r8.timeline.json';
+// @ts-expect-error JSON через бандлер
+import tl9 from '../data/r9.timeline.json';
 import { R1 } from './reels/r1.js';
 import { R2 } from './reels/r2.js';
 import { R3 } from './reels/r3.js';
 import { R4 } from './reels/r4.js';
 import { R5 } from './reels/r5.js';
 import { R6 } from './reels/r6.js';
+import { R7 } from './reels/r7.js';
+import { R8 } from './reels/r8.js';
+import { R9 } from './reels/r9.js';
 
 const REELS: [string, ReelDef, Timeline][] = [
   ['R1', R1, tl1 as Timeline],
@@ -29,6 +38,9 @@ const REELS: [string, ReelDef, Timeline][] = [
   ['R4', R4, tl4 as Timeline],
   ['R5', R5, tl5 as Timeline],
   ['R6', R6, tl6 as Timeline],
+  ['R7', R7, tl7 as Timeline],
+  ['R8', R8, tl8 as Timeline],
+  ['R9', R9, tl9 as Timeline],
 ];
 
 export const CampaignRoot: React.FC = () => (

@@ -43,7 +43,7 @@ function wrapStyle(tr: Tr, side: 'out' | 'in', k: number): React.CSSProperties {
 }
 
 /** Мат в субтитрах всегда со звёздочкой, даже если звучит в озвучке. */
-const MASK: Record<string, string> = { блять: 'бл*ть' };
+const MASK: Record<string, string> = { блять: 'бл*ть', нетфликс: 'Netflix', двести: '200' };
 const OUTLINE = [0, 45, 90, 135, 180, 225, 270, 315].map((a) => `${(Math.cos((a * Math.PI) / 180) * 6).toFixed(1)}px ${(Math.sin((a * Math.PI) / 180) * 6).toFixed(1)}px 0 #111`).concat(['0 8px 18px rgba(0,0,0,0.6)']).join(', ');
 
 function Captions({ tl, now, pos, accent }: { tl: Timeline; now: number; pos: 'low' | 'mid' | 'high'; accent: string[] }) {
@@ -141,6 +141,8 @@ export function Reel({ def, tl }: { def: ReelDef; tl: Timeline }) {
     let style: React.CSSProperties = {};
     if (sinceIn < inD && i > 0) style = wrapStyle(inTr, 'in', sinceIn / inD);
     else if (toOut < outD && outTr !== 'fade' && outTr !== 'flash') style = wrapStyle(outTr, 'out', toOut / outD);
+    // под сдвинутым кадром «вжуха» лежит он же без сдвига: вместо чёрной полосы у края — смазанный фон
+    if (style.transform?.startsWith('translate') && style.filter) layers.push(renderShot(i, { filter: 'blur(30px)', transform: 'scale(1.08)' }, 'under'));
     layers.push(renderShot(i, style, 'cur'));
   }
   const flash = Math.max(inTr === 'flash' && i > 0 ? 1 - sinceIn / 0.16 : 0, outTr === 'flash' ? 1 - toOut / 0.06 : 0);
