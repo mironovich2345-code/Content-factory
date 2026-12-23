@@ -154,9 +154,9 @@ def block_id(text: str) -> str:
     return hashlib.sha1(text.encode()).hexdigest()[:10]
 
 
-def sk_phrases(texts, max_rub):
+def sk_phrases(texts, max_rub, blocks=None):
     """Фразы ролика → блоки ≤250 символов → синтез → разрезание блока по паузам на фразы."""
-    blocks = sk_blocks(texts)
+    blocks = blocks or sk_blocks(texts)
     res = {}
     for blk in blocks:
         txt = block_text(texts, blk)
@@ -251,7 +251,7 @@ def main():
     engine = sys.argv[sys.argv.index('--engine') + 1] if '--engine' in sys.argv else CFG.get('engine', 'rhvoice')
     max_rub = float(sys.argv[sys.argv.index('--max-rub') + 1]) if '--max-rub' in sys.argv else 2.0
     texts = [x[0] for x in CFG['reels'][reel]]
-    pre = sk_phrases(texts, max_rub) if engine == 'speechkit' else None
+    pre = sk_phrases(texts, max_rub, CFG.get('blocks', {}).get(reel)) if engine == 'speechkit' else None
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = out_dir / 'phr'
     tmp.mkdir(exist_ok=True)
