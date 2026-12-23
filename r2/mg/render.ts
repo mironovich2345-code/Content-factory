@@ -31,7 +31,12 @@ try {
   const before = performance.now();
   if (frames.length)
     for (const frame of frames)
-      await renderStill({ ...options, composition, frame: Number(frame), output: out + '-' + frame + '.png' });
+      await renderStill({
+        ...options,
+        composition,
+        frame: Number(frame),
+        output: out + '-' + frame + '.png',
+      });
   else
     await renderMedia({
       ...options,
@@ -39,7 +44,6 @@ try {
       codec: 'h264',
       crf: 16,
       pixelFormat: 'yuv420p',
-      concurrency: 3,
       outputLocation: out,
     });
   console.log({

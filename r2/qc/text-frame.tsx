@@ -2,23 +2,79 @@ import React from 'react';
 import { Composition, registerRoot, getInputProps } from 'remotion';
 import { MotionLayer } from '../mg/Layer.js';
 import type { TextMeasurements } from './scene.js';
-import type { Layer, Item } from '../mg/model.js';
+import { leafText, terminalText, type Layer, type Item } from '../mg/model.js';
 import { clippedText, svgTextErrors } from '../mg/text.js';
 
-// One layout pass, with completed text even on short-lived/initially hidden items.
-// Transforms, scroll and transitions do not change intrinsic line widths.
-const layer = getInputProps().layer as Layer;
+// Completed lines and reachable typing states share the actual DOM and fonts.
+const { layer, fps } = getInputProps() as { layer: Layer; fps: number };
 layer.motion = undefined;
 layer.cursor = undefined;
-function show(item: Item) {
+type Track = { id: string; row: number; start: number; end: number; text: (time: number) => string };
+const tracks: Track[] = [];
+function show(item: Item, parentEnd = layer.duration) {
+  const end = Math.min(parentEnd, item.end ?? parentEnd);
+  if (item.kind === 'browser') item.children.forEach((child) => show(child, end));
+  else if (item.kind === 'terminal') {
+    item.lines.forEach((v, row) => {
+      if (v.typing)
+        tracks.push({
+          id: item.id,
+          row,
+          start: v.t,
+          end: Math.min(end, v.t + v.typing),
+          text: (t) => terminalText(v, t),
+        });
+    });
+  } else if (item.kind !== 'graphic' && item.kind !== 'progress' && item.kind !== 'wave' && item.typing) {
+    const e = item.typing;
+    tracks.push({
+      id: item.id,
+      row: 0,
+      start: e.t,
+      end: Math.min(end, e.t + e.dur + 0.25),
+      text: (t) => leafText(item, t),
+    });
+  }
   item.end = undefined;
   item.exit = 0;
-  if (item.kind === 'browser') item.children.forEach(show);
 }
-layer.items.forEach(show);
+layer.items.forEach((item) => show(item));
+function measureTyping(hits: Map<string, string>) {
+  let remaining = 200000;
+  for (const track of tracks) {
+    if (hits.has(track.id)) continue;
+    const el = document.querySelector<HTMLElement>(
+      '[data-id="' + track.id + '"] [data-typing="' + track.row + '"]',
+    );
+    if (!el) throw Error('Missing typing element ' + track.id);
+    const full = el.textContent;
+    const stop = Math.ceil(track.end * fps);
+    if (!Number.isSafeInteger(stop)) throw Error('Invalid typing grid');
+    for (let frame = Math.ceil(track.start * fps); frame < stop;) {
+      if (--remaining < 0) throw Error('Typing measurement budget exceeded');
+      const value = track.text(frame / fps);
+      el.textContent = value;
+      if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) {
+        hits.set(track.id, 'typing frame ' + frame + ' ' + el.scrollWidth + ' / ' + el.clientWidth);
+        break;
+      }
+      // The prefix grows monotonically. Skip repeats, not intermediate glyphs.
+      let lo = frame + 1,
+        hi = stop;
+      while (lo < hi) {
+        const mid = lo + Math.floor((hi - lo) / 2);
+        if (track.text(mid / fps) === value) lo = mid + 1;
+        else hi = mid;
+      }
+      frame = lo;
+    }
+    el.textContent = full;
+  }
+}
 function TextFrame() {
   React.useLayoutEffect(() => {
     const hits = new Map([...clippedText(), ...svgTextErrors(0)]);
+    measureTyping(hits);
     const labels: TextMeasurements['labels'] = [];
     const wrapped: TextMeasurements['wrapped'] = [];
     for (const item of layer.items) {

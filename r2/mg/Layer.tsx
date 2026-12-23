@@ -7,7 +7,8 @@ import {
   fraction,
   layout,
   pose,
-  typed,
+  terminalText,
+  leafText,
   type Layer,
   type Item,
   type Leaf,
@@ -111,7 +112,9 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
             </div>
           </div>
           <div style={{ position: 'relative', height: n.h - chromeHeight, overflow: 'hidden' }}>
-            <div style={{ transform: 'translateY(' + -a.scrolls.get(n.id)! + 'px)' }}>{inPaintOrder(n.children).map(draw)}</div>
+            <div style={{ transform: 'translateY(' + -a.scrolls.get(n.id)! + 'px)' }}>
+              {inPaintOrder(n.children).map(draw)}
+            </div>
           </div>
         </>
       );
@@ -140,9 +143,8 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
               >
                 <div style={row}>
                   {mark(v.state)}
-                  <span style={line}>
-                    {typed(v.text, t, v.typing ? { t: v.t, dur: v.typing, ease: 'linear' } : undefined)}
-                    {t < v.t + v.typing ? '▌' : ''}
+                  <span style={line} data-typing={v.typing ? i : undefined}>
+                    {terminalText(v, t)}
                   </span>
                 </div>
                 {v.progress && (
@@ -176,15 +178,16 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
         }}
       >
         {card && (
-          <div style={{ width: 112, height: 112, flexShrink: 0, borderRadius: 22, background: fg, padding: 10 }}>
+          <div
+            style={{ width: 112, height: 112, flexShrink: 0, borderRadius: 22, background: fg, padding: 10 }}
+          >
             <Wave time={t} seed={n.seed} color={n.fill ?? l.accent} />
           </div>
         )}
         {mark(n.state)}
         <div style={{ ...line, flex: card ? 1 : undefined }}>
-          <div style={line}>
-            {typed(n.text, t, n.typing)}
-            {n.typing && t >= n.typing.t && k < 1 && t < n.typing.t + n.typing.dur + 0.25 ? '│' : ''}
+          <div style={line} data-typing={n.typing ? 0 : undefined}>
+            {leafText(n, t)}
           </div>
           {n.detail && (
             <div
@@ -240,7 +243,8 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
           clipPath: fx?.clipPath,
           overflow: 'hidden',
           color: n.color ?? l.ink,
-          background: n.fill ?? (n.kind === 'browser' ? '#fafafa' : n.kind === 'terminal' ? '#141321' : undefined),
+          background:
+            n.fill ?? (n.kind === 'browser' ? '#fafafa' : n.kind === 'terminal' ? '#141321' : undefined),
           fontSize: n.size ?? l.size,
           fontFamily: n.font ?? l.font,
           borderRadius: radius,
@@ -282,7 +286,16 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
     const style = sceneStyle(l, n.id, t);
     if (style.opacity === 0) return null;
     return (
-      <div key={n.id} style={{ position: 'absolute', inset: 0, isolation: 'isolate', zIndex: a.drag === n.id ? 5 : undefined, ...style }}>
+      <div
+        key={n.id}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          isolation: 'isolate',
+          zIndex: a.drag === n.id ? 5 : undefined,
+          ...style,
+        }}
+      >
         {draw(n)}
       </div>
     );

@@ -230,7 +230,19 @@ export function inspectMedia(path: string, c: Settings) {
     issues.push(issue('PROBE', 'Файл не читается: ' + String(e), 'Проверьте путь и целостность контейнера.'));
     return { issues, metrics };
   }
-  const v = probe.streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
+  // Match the 0:V:0 selector used for both decoding and contact sheets.
+  const videos = probe.streams.filter((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
+  if (videos.length > 1) {
+    issues.push(
+      issue(
+        'VIDEO_MULTIPLE',
+        'Несколько видеопотоков: ' + videos.length,
+        'Оставьте один основной поток без альтернативных дорожек.',
+      ),
+    );
+    return { issues, metrics };
+  }
+  const v = videos[0];
   const a = probe.streams.find((s) => s.codec_type === 'audio');
   metrics.audio = !!a;
   metrics.container = probe.format.tags?.major_brand ?? probe.format.format_name;
@@ -240,7 +252,9 @@ export function inspectMedia(path: string, c: Settings) {
   )
     issues.push(issue('CONTAINER', 'Ожидался MP4, получен ' + metrics.container, 'Перепакуйте файл в MP4.'));
   if (!a && c.requireAudio)
-    issues.push(issue('AUDIO_MISSING', 'Нет обязательной аудиодорожки', 'Добавьте звук при мультиплексировании.'));
+    issues.push(
+      issue('AUDIO_MISSING', 'Нет обязательной аудиодорожки', 'Добавьте звук при мультиплексировании.'),
+    );
   if (!v) {
     issues.push(issue('VIDEO_EMPTY', 'Нет видеопотока', 'Проверьте экспорт видеодорожки.'));
     return { issues, metrics };
@@ -261,9 +275,16 @@ export function inspectMedia(path: string, c: Settings) {
   const [num, den] = sar.split(':').map(Number);
   const square = sar === 'N/A' || sar === '0:1' || (num === den && Number(num) > 0);
   const identity = [65536, 0, 0, 0, 65536, 0, 0, 0, 1073741824];
-  const values = matrix?.displaymatrix?.trim().split('\n').flatMap((row) =>
-    row.slice(row.indexOf(':') + 1).trim().split(/\s+/).map(Number),
-  );
+  const values = matrix?.displaymatrix
+    ?.trim()
+    .split('\n')
+    .flatMap((row) =>
+      row
+        .slice(row.indexOf(':') + 1)
+        .trim()
+        .split(/\s+/)
+        .map(Number),
+    );
   const transformed = matrix && (!values || values.length !== 9 || identity.some((v, i) => v !== values[i]));
   if (v.width !== c.width || v.height !== c.height || !square || rotation % 360 !== 0 || transformed)
     issues.push(
@@ -368,7 +389,8 @@ export function inspectMedia(path: string, c: Settings) {
       const offset = Number(a.start_time ?? 0) - Number(v.start_time ?? 0);
       const stats = audio(pcm, c, issues, offset, channels);
       Object.assign(metrics, stats);
-      if (!pcm.length) issues.push(issue('AUDIO_EMPTY', 'Пустая звуковая дорожка', 'Добавьте звуковые данные.'));
+      if (!pcm.length)
+        issues.push(issue('AUDIO_EMPTY', 'Пустая звуковая дорожка', 'Добавьте звуковые данные.'));
       if (Math.max(Math.abs(offset), Math.abs(stats.audioDuration + offset - duration)) > c.audioDrift)
         issues.push(
           issue(
