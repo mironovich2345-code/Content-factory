@@ -57,6 +57,10 @@ export const Root: React.FC = () => (
 
     <Composition id="R1Scene916" component={SceneView as unknown as React.FC<Record<string, unknown>>} width={1080} height={1920} fps={30} durationInFrames={300}
       defaultProps={{ scene: {}, characters: {} } as unknown as Record<string, unknown>}
-      calculateMetadata={({ props }) => ({ durationInFrames: Math.round((((props as unknown as SceneViewProps).scene as { duration: number }).duration) * 30) })} />
+      calculateMetadata={({ props }) => {
+        const scene = props.scene as {duration:number;format?:{fps:number}};
+        const fps = scene.format?.fps ?? 30;
+        return {fps,durationInFrames:Math.round(scene.duration*fps)};
+      }} />
   </>
 );

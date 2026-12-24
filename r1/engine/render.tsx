@@ -38,6 +38,7 @@ const PoseView: React.FC<{ c: Character; f: Frame; pose: NonNullable<Sprites['po
   return (
     <g transform={`scale(1 ${r1(breathe * 1000) / 1000})`}>
       <image href={src(pose.href)} x={pose.x} y={pose.y} width={pose.w} height={pose.h} preserveAspectRatio="none" />
+      {!pose.head && <rect data-face="" x={pose.x} y={pose.y} width={pose.w} height={pose.h*.35} fill="none"/>}
       {face}
     </g>
   );
@@ -57,7 +58,7 @@ const RigView: React.FC<{ rig: Rig; frame: Frame; uid: string; renderHeld?: (id:
     items.push({ z: p.z + lift, el: <PartView key={`${p.id}${i}`} p={p} m={mats[p.bone]!} mats={mats} rig={rig} shift={(p.parallax ?? 0) * turnPx} uid={`${uid}-${i}`} ol={ol} ow={ow} /> });
   });
   if (sp?.heads) items.push({ z: 42, el: <g key="head-sprite" transform={mstr(mats['head']!)}><HeadSprite c={c} f={frame} /></g> });
-  if (!spriteFace) items.push({ z: faceZ, el: <g key="face" transform={mstr(mats['head']!)}><Face c={c} f={frame} uid={uid} shift={turnPx} /></g> });
+  if (!spriteFace) items.push({ z: faceZ, el: <g data-face="" key="face" transform={mstr(mats['head']!)}><Face c={c} f={frame} uid={uid} shift={turnPx} /></g> });
   if (frame.held && renderHeld) {
     // предмет в кисти: центр кисти (середина кости), под слоем самой кисти — пальцы поверх предмета
     const hb = rig.bone[`hand${frame.held.hand}`]; const hm = mats[`hand${frame.held.hand}`];
@@ -77,7 +78,7 @@ const RigView: React.FC<{ rig: Rig; frame: Frame; uid: string; renderHeld?: (id:
 /** Голова по эмоции (с растворением при смене эмоции), моргание — головой blink, речь — ртом-виземой поверх. */
 const HeadSprite: React.FC<{ c: Character; f: Frame }> = ({ c, f }) => {
   const H = c.sprites?.heads; if (!H) return null;
-  const img = (h: NonNullable<Sprites['heads']>[string], o = 1, key = '') => <image key={key} href={src(h.href)} x={h.x} y={h.y} width={h.w} height={h.h} opacity={o < 1 ? r1(o * 100) / 100 : undefined} preserveAspectRatio="none" />;
+  const img = (h: NonNullable<Sprites['heads']>[string], o = 1, key = '') => <image data-face="" key={key} href={src(h.href)} x={h.x} y={h.y} width={h.w} height={h.h} opacity={o < 1 ? r1(o * 100) / 100 : undefined} preserveAspectRatio="none" />;
   const cur = H[f.face.emotion] ?? H.neutral!; const prev = H[f.face.prevEmotion] ?? H.neutral!;
   const blink = f.face.blink > 0.5 && H.blink;
   const box = (cur.mouth ?? (c.sprites?.mouth ? { x: c.sprites.mouth.x, y: c.sprites.mouth.y, w: c.sprites.mouth.w * 0.6, h: c.sprites.mouth.w * 0.2 } : undefined));

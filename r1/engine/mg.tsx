@@ -146,7 +146,7 @@ export const GraphicView: React.FC<{ g: G; t: number }> = ({ g, t }) => {
 };
 
 /** Караоке-подписи: фраза из 3–4 слов, произнесённое слово подсвечено, ключевые — цветом. */
-export const Captions: React.FC<{ words: Word[]; t: number; y: number; accent: string[] }> = ({ words, t, y, accent }) => {
+export const Captions: React.FC<{ plate?:boolean; words: Word[]; t: number; y: number; accent: string[] }> = ({ words, t, y, accent,plate }) => {
   if (!words.length) return null;
   const groups: Word[][] = []; let cur: Word[] = [];
   for (const w of words) { cur.push(w); if (cur.length >= 3 || /[.!?,—:]$/.test(w.w)) { groups.push(cur); cur = []; } }
@@ -154,9 +154,9 @@ export const Captions: React.FC<{ words: Word[]; t: number; y: number; accent: s
   const g = groups.find((x) => t >= x[0]!.t0 - 0.05 && t <= x.at(-1)!.t1 + 0.25); if (!g) return null;
   const acc = new Set(accent.map((a) => a.toLowerCase()));
   return (
-    <div style={{ position: 'absolute', left: 60, right: 60, top: y, textAlign: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 84, lineHeight: 1.12, textTransform: 'lowercase' }}>
+    <div data-captions="" style={{ position: 'absolute', left: 60, right: 60, top: y, textAlign: 'center', fontFamily: FONT, fontWeight: 900, fontSize: plate?70:84, ...(plate?{background:'#101c35ed',borderRadius:32,padding:'20px 16px',lineHeight:1.26}:{lineHeight:1.12}), textTransform: 'lowercase' }}>
       {g.map((w, i) => { const spoken = t >= w.t0; const key = w.w.toLowerCase().replace(/[^\p{L}\d]/gu, ''); const pop = clamp((t - w.t0) / 0.12, 0, 1);
-        return <span key={i} style={{ display: 'inline-block', margin: '0 14px', color: spoken ? (acc.has(key) ? THEME.accent2 : '#fff') : 'rgba(255,255,255,0.45)', WebkitTextStroke: `11px ${THEME.ink}`, paintOrder: 'stroke fill', transform: `scale(${1 + Math.sin(pop * Math.PI) * 0.08})` }}>{w.w}</span>; })}
+        return <span key={i} style={{ display: 'inline-block', margin: '0 14px', color: plate ? (spoken ? (acc.has(key)?'#64f5c4':'#fff'):'#acb6c9') : spoken ? (acc.has(key) ? THEME.accent2 : '#fff') : 'rgba(255,255,255,0.45)', WebkitTextStroke: plate?'0':`11px ${THEME.ink}`, paintOrder: 'stroke fill', transform: `scale(${1 + Math.sin(pop * Math.PI) * 0.08})` }}>{w.w}</span>; })}
     </div>
   );
 };

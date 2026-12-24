@@ -1,0 +1,751 @@
+{
+  "schema": "cf-scene/1",
+  "id": "focus",
+  "title": "Мира • Один тихий час",
+  "profile": "B-presenter",
+  "duration": 22.8,
+  "environment": "@room",
+  "narration": {
+    "speaker": "mira",
+    "at": 0.35,
+    "text": "Села писать статью. Через час у меня открыто двадцать вкладок. А где статья? Я придумала себе простое правило. На ноутбуке оставляю один документ. На телефоне включаю тихий режим. Ставлю таймер на двадцать пять минут. И пишу всего один абзац. Вот он, мой первый черновик! А сообщения немного подождут."
+  },
+  "captions": {
+    "y": 1510,
+    "accent": [
+      "час",
+      "двадцать",
+      "где",
+      "один",
+      "тихий",
+      "пять",
+      "абзац",
+      "черновик"
+    ],
+    "plate": true
+  },
+  "cast": [
+    {
+      "id": "mira",
+      "character": "mira",
+      "start": {
+        "x": 460,
+        "dir": 1
+      },
+      "scale": 1.85,
+      "z": 30,
+      "actions": [
+        {
+          "t": 0,
+          "do": "emote",
+          "dur": 0.24,
+          "emotion": "happy"
+        },
+        {
+          "t": "@Через",
+          "do": "emote",
+          "dur": 0.24,
+          "emotion": "surprised"
+        },
+        {
+          "t": "@где",
+          "do": "emote",
+          "dur": 0.24,
+          "emotion": "thinking"
+        },
+        {
+          "t": "@придумала",
+          "do": "emote",
+          "dur": 0.24,
+          "emotion": "excited"
+        },
+        {
+          "t": "@ноутбуке",
+          "do": "emote",
+          "dur": 0.24,
+          "emotion": "happy"
+        },
+        {
+          "t": "@таймер",
+          "do": "emote",
+          "dur": 0.24,
+          "emotion": "thinking"
+        },
+        {
+          "t": "@Вот",
+          "do": "emote",
+          "dur": 0.24,
+          "emotion": "excited"
+        },
+        {
+          "t": "@сообщения",
+          "do": "emote",
+          "dur": 0.24,
+          "emotion": "happy"
+        },
+        {
+          "t": 0.12,
+          "do": "gesture",
+          "dur": 1.6,
+          "name": "wave",
+          "hand": "B"
+        },
+        {
+          "t": "@Через",
+          "do": "gesture",
+          "dur": 1.6,
+          "name": "shrug"
+        },
+        {
+          "t": "@где",
+          "do": "gesture",
+          "dur": 1.6,
+          "name": "think",
+          "hand": "B"
+        },
+        {
+          "t": "@придумала",
+          "do": "pose",
+          "name": "explain",
+          "until": "@ноутбуке-0.18",
+          "fadeIn": 0,
+          "fadeOut": 0
+        },
+        {
+          "t": "@пишу",
+          "do": "pose",
+          "name": "point",
+          "until": "@Вот",
+          "fadeIn": 0,
+          "fadeOut": 0
+        },
+        {
+          "t": "@Вот",
+          "do": "pose",
+          "name": "celebrate",
+          "until": "@сообщения",
+          "fadeIn": 0,
+          "fadeOut": 0
+        }
+      ]
+    }
+  ],
+  "props": [
+    {
+      "from": "lamp",
+      "id": "lamp",
+      "x": 704,
+      "y": -381,
+      "z": 23,
+      "state": "off",
+      "states": [
+        {
+          "t": "@придумала",
+          "state": "on"
+        }
+      ]
+    },
+    {
+      "id": "mac",
+      "kind": "vector",
+      "asset": "laptop",
+      "x": 915,
+      "y": -346,
+      "z": 28,
+      "scale": 1.15,
+      "state": "closed",
+      "states": [
+        {
+          "t": "@ноутбуке-0.18",
+          "state": "open"
+        },
+        {
+          "t": "@Ставлю",
+          "state": "closed"
+        }
+      ]
+    },
+    {
+      "id": "mobile",
+      "kind": "vector",
+      "asset": "phone",
+      "x": 1140,
+      "y": -350,
+      "z": 32,
+      "scale": 0.67,
+      "state": "on"
+    }
+  ],
+  "lighting": {
+    "vignette": 0.22,
+    "glows": [
+      {
+        "x": 704,
+        "y": 1300,
+        "r": 290,
+        "color": "#ffc77d",
+        "opacity": 0.32,
+        "when": "prop:lamp=on"
+      }
+    ]
+  },
+  "shots": [
+    {
+      "t": 0,
+      "dur": "auto",
+      "camera": {
+        "frame": "custom",
+        "point": {
+          "x": 460,
+          "y": 1330
+        },
+        "height": 1260,
+        "move": {
+          "type": "pushIn",
+          "amount": 0.055
+        }
+      },
+      "transition": "cut"
+    },
+    {
+      "t": "@Через",
+      "dur": "auto",
+      "camera": {
+        "frame": "custom",
+        "point": {
+          "x": 655,
+          "y": 1310
+        },
+        "height": 1540,
+        "move": {
+          "type": "panLeft",
+          "amount": 0.055
+        }
+      },
+      "transition": "cut"
+    },
+    {
+      "t": "@где",
+      "dur": "auto",
+      "camera": {
+        "frame": "custom",
+        "point": {
+          "x": 460,
+          "y": 1210
+        },
+        "height": 895,
+        "move": {
+          "type": "pushIn",
+          "amount": 0.055
+        }
+      },
+      "transition": "cut"
+    },
+    {
+      "t": "@придумала",
+      "dur": "auto",
+      "camera": {
+        "frame": "custom",
+        "point": {
+          "x": 630,
+          "y": 1250
+        },
+        "height": 1390,
+        "move": {
+          "type": "pullOut",
+          "amount": 0.055
+        }
+      },
+      "transition": "cut"
+    },
+    {
+      "t": "@ноутбуке-0.18",
+      "dur": "auto",
+      "camera": {
+        "frame": "custom",
+        "point": {
+          "x": 915,
+          "y": 1450
+        },
+        "height": 720,
+        "move": {
+          "type": "pushIn",
+          "amount": 0.055
+        }
+      },
+      "transition": "cut"
+    },
+    {
+      "t": "@телефоне-0.18",
+      "dur": "auto",
+      "camera": {
+        "frame": "custom",
+        "point": {
+          "x": 1140,
+          "y": 1440
+        },
+        "height": 448,
+        "move": {
+          "type": "pullOut",
+          "amount": 0.055
+        }
+      },
+      "transition": "cut"
+    },
+    {
+      "t": "@Ставлю",
+      "dur": "auto",
+      "camera": {
+        "frame": "custom",
+        "point": {
+          "x": 655,
+          "y": 1310
+        },
+        "height": 1540,
+        "move": {
+          "type": "pushIn",
+          "amount": 0.055
+        }
+      },
+      "transition": "cut"
+    },
+    {
+      "t": "@пишу",
+      "dur": "auto",
+      "camera": {
+        "frame": "custom",
+        "point": {
+          "x": 680,
+          "y": 1280
+        },
+        "height": 1550,
+        "move": {
+          "type": "panRight",
+          "amount": 0.055
+        }
+      },
+      "transition": "cut"
+    },
+    {
+      "t": "@Вот",
+      "dur": "auto",
+      "camera": {
+        "frame": "custom",
+        "point": {
+          "x": 460,
+          "y": 1340
+        },
+        "height": 1340,
+        "move": {
+          "type": "pullOut",
+          "amount": 0.055
+        }
+      },
+      "transition": "cut"
+    },
+    {
+      "t": "@сообщения",
+      "dur": "auto",
+      "camera": {
+        "frame": "custom",
+        "point": {
+          "x": 460,
+          "y": 1200
+        },
+        "height": 960,
+        "move": {
+          "type": "pushIn",
+          "amount": 0.055
+        }
+      },
+      "transition": "cut"
+    }
+  ],
+  "overlays": [
+    {
+      "provider": "r2",
+      "t": 0.12,
+      "dur": 1.48,
+      "id": "hook",
+      "layer": {
+        "duration": 1.48,
+        "transparent": true,
+        "items": [
+          {
+            "kind": "button",
+            "id": "title",
+            "text": "ОДИН ТИХИЙ ЧАС",
+            "x": 160,
+            "y": 150,
+            "w": 760,
+            "h": 116,
+            "size": 58,
+            "fill": "#64f5c4",
+            "color": "#13203b",
+            "t": 0,
+            "enter": 0.25,
+            "exit": 0.18
+          }
+        ],
+        "font": "DejaVu Sans",
+        "accent": "#64f5c4"
+      },
+      "anchor": {
+        "mode": "screen"
+      }
+    },
+    {
+      "provider": "r2",
+      "t": "@Через+0.01",
+      "dur": 2.7,
+      "id": "tabs",
+      "layer": {
+        "duration": 2.7,
+        "transparent": true,
+        "items": [
+          {
+            "kind": "button",
+            "id": "t0",
+            "text": "01    Почта",
+            "x": 580,
+            "y": 390,
+            "w": 435,
+            "h": 130,
+            "size": 47,
+            "fill": "#13203b",
+            "color": "#fff6da",
+            "t": 0.0,
+            "enter": 0.25,
+            "exit": 0.18
+          },
+          {
+            "kind": "button",
+            "id": "t1",
+            "text": "08    Чаты",
+            "x": 580,
+            "y": 547,
+            "w": 435,
+            "h": 130,
+            "size": 47,
+            "fill": "#13203b",
+            "color": "#fff6da",
+            "t": 0.25,
+            "enter": 0.25,
+            "exit": 0.18
+          },
+          {
+            "kind": "button",
+            "id": "t2",
+            "text": "20    Вкладки",
+            "x": 580,
+            "y": 704,
+            "w": 435,
+            "h": 130,
+            "size": 47,
+            "fill": "#ff936e",
+            "color": "#13203b",
+            "t": 0.5,
+            "enter": 0.25,
+            "exit": 0.18
+          }
+        ],
+        "font": "DejaVu Sans",
+        "accent": "#64f5c4"
+      },
+      "anchor": {
+        "mode": "screen"
+      }
+    },
+    {
+      "provider": "r2",
+      "t": "@ноутбуке",
+      "dur": 2.43,
+      "id": "doc",
+      "layer": {
+        "duration": 2.43,
+        "transparent": false,
+        "items": [
+          {
+            "kind": "button",
+            "id": "tag",
+            "text": "ЧЕРНОВИК    /    01",
+            "x": 45,
+            "y": 45,
+            "w": 990,
+            "h": 134,
+            "size": 64,
+            "fill": "#64f5c4",
+            "color": "#13203b",
+            "t": 0,
+            "enter": 0.25,
+            "exit": 0.18
+          },
+          {
+            "kind": "button",
+            "id": "line",
+            "text": "Мой первый абзац",
+            "x": 48,
+            "y": 233,
+            "w": 980,
+            "h": 150,
+            "size": 76,
+            "fill": "#13203b",
+            "color": "#fff6da",
+            "t": 0,
+            "enter": 0.25,
+            "exit": 0.18,
+            "typing": {
+              "t": 0.32,
+              "dur": 1.14
+            }
+          },
+          {
+            "kind": "progress",
+            "id": "bar",
+            "x": 87,
+            "y": 484,
+            "w": 890,
+            "h": 60,
+            "progress": {
+              "t": 0.1,
+              "dur": 1.7
+            },
+            "enter": 0,
+            "exit": 0
+          }
+        ],
+        "font": "DejaVu Sans",
+        "accent": "#64f5c4",
+        "background": "#13203b"
+      },
+      "anchor": {
+        "mode": "prop",
+        "prop": "mac",
+        "state": "open",
+        "rect": [
+          -115,
+          -185,
+          230,
+          158
+        ]
+      }
+    },
+    {
+      "provider": "r2",
+      "t": "@телефоне",
+      "dur": 2.2,
+      "id": "mute",
+      "layer": {
+        "duration": 2.2,
+        "transparent": false,
+        "items": [
+          {
+            "kind": "button",
+            "id": "time",
+            "text": "09:41",
+            "x": 80,
+            "y": 170,
+            "w": 920,
+            "h": 260,
+            "size": 179,
+            "fill": "#13203b",
+            "color": "#fff6da",
+            "t": 0,
+            "enter": 0.25,
+            "exit": 0.18
+          },
+          {
+            "kind": "button",
+            "id": "quiet",
+            "text": "ТИХИЙ",
+            "x": 60,
+            "y": 705,
+            "w": 960,
+            "h": 250,
+            "size": 154,
+            "fill": "#64f5c4",
+            "color": "#13203b",
+            "t": 0.12,
+            "enter": 0.25,
+            "exit": 0.18
+          },
+          {
+            "kind": "button",
+            "id": "mode",
+            "text": "РЕЖИМ",
+            "x": 60,
+            "y": 1010,
+            "w": 960,
+            "h": 250,
+            "size": 154,
+            "fill": "#64f5c4",
+            "color": "#13203b",
+            "t": 0.26,
+            "enter": 0.25,
+            "exit": 0.18
+          },
+          {
+            "kind": "button",
+            "id": "ok",
+            "text": "ВКЛЮЧЁН",
+            "x": 60,
+            "y": 1390,
+            "w": 960,
+            "h": 205,
+            "size": 108,
+            "fill": "#13203b",
+            "color": "#fff6da",
+            "t": 0,
+            "enter": 0.25,
+            "exit": 0.18
+          }
+        ],
+        "font": "DejaVu Sans",
+        "accent": "#64f5c4",
+        "motion": {
+          "events": [
+            {
+              "type": "highlight",
+              "targets": [
+                "ok"
+              ],
+              "t": 0.55,
+              "dur": 0.9
+            }
+          ]
+        },
+        "background": "#13203b"
+      },
+      "anchor": {
+        "mode": "prop",
+        "prop": "mobile",
+        "state": "on",
+        "rect": [
+          -76,
+          -288,
+          152,
+          270
+        ]
+      }
+    },
+    {
+      "provider": "r2",
+      "t": "@Ставлю+0.01",
+      "dur": 2.5,
+      "id": "timer",
+      "layer": {
+        "duration": 2.5,
+        "transparent": true,
+        "items": [
+          {
+            "kind": "button",
+            "id": "focus",
+            "text": "ФОКУС",
+            "x": 580,
+            "y": 545,
+            "w": 434,
+            "h": 102,
+            "size": 45,
+            "fill": "#64f5c4",
+            "color": "#13203b",
+            "t": 0,
+            "enter": 0.25,
+            "exit": 0.18
+          },
+          {
+            "kind": "button",
+            "id": "time",
+            "text": "25:00",
+            "x": 580,
+            "y": 671,
+            "w": 434,
+            "h": 196,
+            "size": 112,
+            "fill": "#13203b",
+            "color": "#fff6da",
+            "t": 0,
+            "enter": 0.25,
+            "exit": 0.18
+          },
+          {
+            "kind": "progress",
+            "id": "bar",
+            "x": 585,
+            "y": 877,
+            "w": 418,
+            "h": 66,
+            "progress": {
+              "t": 0.25,
+              "dur": 2
+            },
+            "enter": 0.15,
+            "exit": 0.25
+          }
+        ],
+        "font": "DejaVu Sans",
+        "accent": "#64f5c4",
+        "motion": {
+          "events": [
+            {
+              "type": "enlarge",
+              "targets": [
+                "time"
+              ],
+              "t": 0.45,
+              "dur": 1.2,
+              "factor": 1.04
+            }
+          ]
+        }
+      },
+      "anchor": {
+        "mode": "screen"
+      }
+    },
+    {
+      "provider": "r2",
+      "t": "@Вот+0.1",
+      "dur": 1.95,
+      "id": "finish",
+      "layer": {
+        "duration": 1.95,
+        "transparent": true,
+        "items": [
+          {
+            "kind": "button",
+            "id": "done",
+            "text": "01   /   ГОТОВО",
+            "x": 195,
+            "y": 152,
+            "w": 690,
+            "h": 120,
+            "size": 66,
+            "fill": "#64f5c4",
+            "color": "#13203b",
+            "t": 0,
+            "enter": 0.25,
+            "exit": 0.18
+          }
+        ],
+        "font": "DejaVu Sans",
+        "accent": "#64f5c4",
+        "motion": {
+          "events": [
+            {
+              "type": "highlight",
+              "targets": [
+                "done"
+              ],
+              "color": "#ffffff",
+              "t": 0.5,
+              "dur": 0.95
+            }
+          ]
+        }
+      },
+      "anchor": {
+        "mode": "screen"
+      }
+    }
+  ]
+}

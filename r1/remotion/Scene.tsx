@@ -1,7 +1,10 @@
+import {Device, Screen} from '../../r3/OverlayView.js';
+import type {Prepared} from '../../r3/overlays.js';
+import {inspectFrame} from '../../r3/frame.js';
 // Исполнитель cf-scene/1: окружение с параллаксом, персонажи (общий движок R1), предметы с состояниями,
 // камера по планам, переходы, свет, моушн-графика и подписи. Один компонент на все сцены и профили.
 import React from 'react';
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
+import { cancelRender,continueRender,delayRender,AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 import { CharacterSchema, type Character } from '../engine/schema.js';
 import { Performance, Rig, type Prop as MotionProp } from '../engine/motion.js';
 import { CharacterView } from '../engine/render.js';
@@ -10,13 +13,36 @@ import { src } from '../engine/href.js';
 import { LAYER_ASSETS, PROP_ASSETS, PROP_GRIP, SharedDefs } from '../engine/assets.js';
 import { Captions, GraphicView } from '../engine/mg.js';
 
-export interface SceneViewProps { scene: unknown; characters: Record<string, unknown>; [k: string]: unknown }
+export interface SceneViewProps { layers?: Prepared[]; scene: unknown; characters: Record<string, unknown>; [k: string]: unknown }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-export const SceneView: React.FC<SceneViewProps> = ({ scene: raw, characters }) => {
+export const SceneView: React.FC<SceneViewProps> = ({ scene: raw, characters, layers=[] }) => {
   const frame = useCurrentFrame(); const { fps } = useVideoConfig(); const t = frame / fps;
   const s: Scene = React.useMemo(() => SceneSchema.parse(raw), [raw]);
+  if(s.overlays.length!==layers.length) throw Error('Unprepared R2 overlays');
+  // SVG <image> is not a Remotion Img. Wait for new sprites before capturing.
+  const root=React.useRef<SVGSVGElement>(null);
+  const decoded=React.useRef(new Map<string,Promise<void>>());
+  React.useLayoutEffect(()=>{
+    const urls=new Set(Array.from(root.current!.querySelectorAll('image'),el=>el.getAttribute('href')).filter((url):url is string=>!!url));
+    const pending=[];
+    for(const url of urls){
+      let ready=decoded.current.get(url);
+      if(!ready){
+        const img=new Image();
+        img.src=url;
+        ready=img.decode();
+        decoded.current.set(url,ready);
+      }
+      pending.push(ready);
+    }
+    const handle=delayRender('R1 sprite decode');
+    Promise.all(pending).then(()=>{
+      if(layers.length)inspectFrame(frame,layers);
+      continueRender(handle);
+    }).catch(cancelRender);
+  },[frame,layers]);
   const env = s.environment; const floor = env.floorY; const vw = s.format.w; const vh = s.format.h;
   // персонажи: движок работает в единицах персонажа, поэтому мировые координаты делим на масштаб
   const cast = React.useMemo(() => s.cast.map((c) => {
@@ -46,10 +72,11 @@ export const SceneView: React.FC<SceneViewProps> = ({ scene: raw, characters }) 
   const tf = (d: number) => { const sc = base * (1 + (cam.zoom - 1) * d); const cx = W / 2 + (cam.cx - W / 2) * d; const cy = H / 2 + (cam.cy - H / 2) * d; return `translate(${r2(vw / 2 - cx * sc + whip * d)} ${r2(vh / 2 - cy * sc)}) scale(${r2(sc)})`; };
   const held = new Set<string>(); cast.forEach((q) => s.props.forEach((p) => { if (q.perf.isHeld(t, p.id)) held.add(p.id); }));
   const propImg = (p: Scene['props'][number]) => { const im = p.images?.[propState(p, t)] ?? p.images?.default ?? (p.images ? Object.values(p.images)[0] : undefined); return im; };
+  const device = (id:string) => layers.length ? <Device layers={layers} id={id}/> : null;
   const propNode = (id: string, k: number) => {
     const p = s.props.find((x) => x.id === id); if (!p) return null; const im = propImg(p);
-    if (im) return <g transform={`scale(${p.scale / k}) translate(${-im.grip.x} ${-im.grip.y})`}><image href={src(im.href)} x={-im.w / 2} y={-im.h} width={im.w} height={im.h} /></g>;
-    const A = PROP_ASSETS[p.asset ?? '']; const gr = PROP_GRIP[p.asset ?? ''] ?? { x: 0, y: 0 }; return <g transform={`scale(${p.scale / k}) translate(${-gr.x} ${-gr.y})`}>{A ? A({ state: propState(p, t), t, w: 0, h: 0 }) : null}</g>;
+    if (im) return <g transform={`scale(${p.scale / k}) translate(${-im.grip.x} ${-im.grip.y})`}><image href={src(im.href)} x={-im.w / 2} y={-im.h} width={im.w} height={im.h} />{device(id)}</g>;
+    const A = PROP_ASSETS[p.asset ?? '']; const gr = PROP_GRIP[p.asset ?? ''] ?? { x: 0, y: 0 }; return <g transform={`scale(${p.scale / k}) translate(${-gr.x} ${-gr.y})`}>{A ? A({ state: propState(p, t), t, w: 0, h: 0 }) : null}{device(id)}</g>;
   };
   type Item = { z: number; d: number; blur: number; el: React.ReactNode; key: string };
   const items: Item[] = [];
@@ -62,7 +89,7 @@ export const SceneView: React.FC<SceneViewProps> = ({ scene: raw, characters }) 
     const a = animK(t, p.enter, p.exit); if (a.o <= 0) continue;
     const A = p.asset ? PROP_ASSETS[p.asset] : undefined;
     const im = propImg(p); const body = im ? <image href={src(im.href)} x={-im.w / 2} y={-im.h} width={im.w} height={im.h} /> : p.kind === 'image' && p.href ? <image href={src(p.href)} x={-100} y={-200} width={200} height={200} /> : A ? A({ state: propState(p, t), t, w: 0, h: 0 }) : null;
-    items.push({ z: p.z, d: 1, blur: 0, key: `P-${p.id}`, el: <g opacity={a.o} transform={`translate(${p.x + a.dx} ${floor + p.y + a.dy}) rotate(${p.rotation}) scale(${p.scale * a.s})`}>{body}</g> });
+    items.push({ z: p.z, d: 1, blur: 0, key: `P-${p.id}`, el: <g opacity={a.o} transform={`translate(${p.x + a.dx} ${floor + p.y + a.dy}) rotate(${p.rotation}) scale(${p.scale * a.s})`}>{body}{device(p.id)}</g> });
   }
   cast.forEach((q, i) => {
     const f = frames[i]!;
@@ -83,7 +110,7 @@ export const SceneView: React.FC<SceneViewProps> = ({ scene: raw, characters }) 
   const words = s.narration?.words ?? [];
   return (
     <AbsoluteFill style={{ background: '#111' }}>
-      <svg width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} style={{ position: 'absolute', clipPath: iris < 1 ? `circle(${iris * 120}% at 50% 45%)` : undefined }}>
+      <svg ref={root} width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} style={{ position: 'absolute', clipPath: iris < 1 ? `circle(${iris * 120}% at 50% 45%)` : undefined }}>
         <SharedDefs />
         <defs>
           {blurs.map((b) => <filter key={b} id={`bl${String(b).replace('.', '_')}`} x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation={b} /></filter>)}
@@ -94,7 +121,8 @@ export const SceneView: React.FC<SceneViewProps> = ({ scene: raw, characters }) 
         <rect width={vw} height={vh} fill="url(#vignette)" opacity={s.lighting.vignette} />
       </svg>
       {s.graphics.map((g) => <GraphicView key={g.id} g={g} t={t} />)}
-      {s.captions.style !== 'none' ? <Captions words={words} t={t} y={s.captions.y} accent={s.captions.accent} /> : null}
+      <Screen layers={layers}/>
+      {s.captions.style !== 'none' ? <Captions plate={s.captions.plate} words={words} t={t} y={s.captions.y} accent={s.captions.accent} /> : null}
     </AbsoluteFill>
   );
 };

@@ -325,7 +325,7 @@ export function MotionLayer({ layer: l, time: t }: { layer: Layer; time: number 
       >
         {inPaintOrder(l.items).map(compose)}
         {l.cursor && (
-          <div
+          <div data-r3-cursor=""
             style={{
               opacity:
                 l.cursor.end === undefined

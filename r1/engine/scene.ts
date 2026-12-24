@@ -2,6 +2,7 @@
 // Сцена = окружение (слои с глубиной) + персонажи (cf-character/1 + действия cf-actions/1)
 // + предметы + планы (камера, переход) + графика (экранные компоненты) + речь, подписи, звук, свет.
 // GPT заполняет эти данные; исполняемого кода сцены нет.
+import { Overlay } from '../../r3/overlays.js';
 import { z } from 'zod';
 import { ActionSchema } from './motion.js';
 
@@ -98,9 +99,10 @@ export const SceneSchema = z.object({
   cast: z.array(CastSchema).default([]),
   props: z.array(PropSchema).default([]),
   shots: z.array(ShotSchema).min(1),
+  overlays: z.array(Overlay).max(24).default([]),
   graphics: z.array(GraphicSchema).default([]),
   narration: z.object({ text: z.string(), voice: z.string().default('ru'), speaker: z.string().optional(), at: Num.default(0), audio: z.string().optional(), words: z.array(WordSchema).default([]) }).optional(),
-  captions: z.object({ style: z.enum(['karaoke', 'phrase', 'none']).default('karaoke'), y: Num.default(1500), accent: z.array(z.string()).default([]) }).default({ style: 'karaoke', y: 1500, accent: [] }),
+  captions: z.object({ plate:z.boolean().optional(), style: z.enum(['karaoke', 'phrase', 'none']).default('karaoke'), y: Num.default(1500), accent: z.array(z.string()).default([]) }).default({ style: 'karaoke', y: 1500, accent: [] }),
   audio: z.array(z.object({ t: Num, sfx: z.enum(['whoosh', 'pop', 'click', 'type', 'ding']), gain: Num.default(0.6) })).default([]),
   lighting: z.object({ tint: z.string().optional(), tintOpacity: Num.default(0), vignette: Num.min(0).max(1).default(0.25), glows: z.array(z.object({ x: Num, y: Num, r: Num, color: z.string(), opacity: Num.default(0.35), when: z.string().optional() })).default([]) }).default({ tintOpacity: 0, vignette: 0.25, glows: [] }),
 }).superRefine((s, ctx) => {
@@ -213,7 +215,12 @@ export function resolveCues(raw: unknown, words: { w: string; t0: number; t1: nu
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
     if (v && typeof v === 'object') {
-      const o: Record<string, unknown> = {}; for (const [k, x] of Object.entries(v)) o[k] = (k === 't' || k === 'at' || k === 'until') && typeof x === 'string' && x.startsWith('@') ? at(x) : walk(x);
+      const o: Record<string, unknown> = Object.create(null);
+      for (const [k, x] of Object.entries(v)) {
+        // Only the host clock resolves speech cues. The layer owns its local timeline.
+        if (k === 'layer' && 'provider' in v && v.provider === 'r2') o[k] = x;
+        else o[k] = (k === 't' || k === 'at' || k === 'until') && typeof x === 'string' && x.startsWith('@') ? at(x) : walk(x);
+      }
       // until — конец действия по слову: dur = until − t (поза до следующей фразы, склейка точно на слове)
       if (typeof o.until === 'number' && typeof o.t === 'number') { o.dur = Math.round((o.until - o.t) * 1000) / 1000; delete o.until; }
       return o;
