@@ -57,7 +57,7 @@ export const ExpressionSchema = z.object({
   pupil: z.number().default(1), mouthCurve: z.number().default(0), mouthOpen: z.number().default(0), mouthWide: z.number().default(0),
   headTilt: z.number().default(0), headNod: z.number().default(0), shoulders: z.number().default(0), lean: z.number().default(0), blush: z.number().default(0),
 });
-export const EMOTIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'scared', 'thinking', 'embarrassed'] as const;
+export const EMOTIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'scared', 'thinking', 'embarrassed', 'excited'] as const;
 export type Emotion = (typeof EMOTIONS)[number];
 
 export const FaceSchema = z.object({
@@ -86,12 +86,27 @@ const ImgRect = z.object({ href: z.string(), x: z.number(), y: z.number(), w: z.
  * Спрайты иллюстрированного персонажа (путь R): лицо не перерисовывается параметрически,
  * а меняется картинками — голова по эмоции (+ blink), рот по виземе, поза целиком.
  */
+/** Место рта на спрайте: центр, размер нарисованного рта (для заплатки), наклон головы в позе. */
+const MouthBox = z.object({ x: z.number(), y: z.number(), w: z.number().positive(), h: z.number().positive(), rot: z.number().default(0) });
 export const SpritesSchema = z.object({
   mode: z.enum(['parametric', 'sprites']).default('parametric'),
-  heads: z.record(z.string(), ImgRect).optional(),
-  mouths: z.record(z.string(), z.object({ href: z.string(), aspect: z.number().positive() })).optional(),
+  /** Голова по эмоции; mouth — где на этой голове нарисован рот (его закрывает заплатка цвета мордочки во время речи). */
+  heads: z.record(z.string(), ImgRect.extend({ mouth: MouthBox.optional() })).optional(),
+  /** Рты-виземы: w — ширина в координатах персонажа (иначе sprites.mouth.w), scale — множитель (например, F = уменьшенное E). */
+  mouths: z.record(z.string(), z.object({ href: z.string(), aspect: z.number().positive(), w: z.number().positive().optional(), scale: z.number().positive().default(1) })).optional(),
   mouth: z.object({ x: z.number(), y: z.number(), w: z.number().positive() }).optional(),
-  poses: z.record(z.string(), ImgRect.extend({ head: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).optional() })).optional(),
+  /** Цвет заплатки под ртом-виземой (цвет мордочки). */
+  patch: Color.optional(),
+  /**
+   * Иллюстрированные позы для крупных жестов. gesture — жест скелета, который подводит руки к позе (плавный вход/выход),
+   * mouth — где рот на картинке позы (речь поверх позы), head — рамка головы для замены эмоцией (если голова позы фронтальна).
+   */
+  poses: z.record(z.string(), ImgRect.extend({
+    head: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number(), rot: z.number().default(0) }).optional(),
+    mouth: MouthBox.optional(),
+    gesture: z.object({ name: z.string(), hand: z.enum(['A', 'B', 'both']).default('B') }).optional(),
+    fade: z.number().min(0).max(1).default(0.1),
+  })).optional(),
 });
 export const CharacterSchema = z.object({
   schema: z.literal('cf-character/1'),
@@ -151,4 +166,5 @@ export const DEFAULT_EXPRESSIONS: Record<Emotion, Partial<Expression>> = {
   scared: { browY: -0.4, browTilt: -0.7, pupil: 0.6, lidTop: -0.2, mouthCurve: -0.6, mouthOpen: 0.2, shoulders: 0.5, lean: -5 },
   thinking: { browY: -0.1, browTilt: 0.35, lidTop: 0.2, mouthCurve: -0.15, headTilt: -8, headNod: -4 },
   embarrassed: { browTilt: -0.4, lidTop: 0.25, mouthCurve: 0.35, headTilt: 9, headNod: 6, blush: 1, shoulders: 0.2 },
+  excited: { browY: -0.35, pupil: 0.85, lidTop: -0.15, mouthCurve: 1, mouthOpen: 0.25, headTilt: 3, headNod: -3, lean: -2 },
 };

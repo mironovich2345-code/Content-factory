@@ -1,0 +1,43 @@
+{
+  "floor": 0.87,
+  "worldW": 1440,
+  "backdropDepth": 0.9,
+  "characters": {
+    "mira": {
+      "name": "Мира",
+      "expressions": { "grid": [3, 3], "names": ["neutral", "happy", "sad", "angry", "surprised", "scared", "thinking", "excited", "blink"] },
+      "mouths": {
+        "grid": [3, 3],
+        "names": ["X", "A", "B", "C", "D", "E", "G", null, null],
+        "derive": { "F": { "from": "E", "scale": 0.72 }, "H": { "from": "C", "scale": 1 } }
+      },
+      "poses": {
+        "explain": { "gesture": { "name": "explain", "hand": "B" } },
+        "point": { "gesture": { "name": "point", "hand": "B" } },
+        "celebrate": { "gesture": { "name": "handsUp", "hand": "both" } }
+      },
+      "rejected": {
+        "characters/mira/expressions.png#8": "слот 8 нарисован как «excited» (восторг), а не «embarrassed» — импортирован как excited; embarrassed отсутствует (замена — neutral)",
+        "characters/mira/mouths.png#8": "слот 8 (большой открытый рот) дублирует D — не используется",
+        "characters/mira/mouths.png#9": "слот 9 (стиснутые зубы) не соответствует ни одной виземе — не используется; F = уменьшенный E, H = C"
+      }
+    }
+  },
+  "props": {
+    "laptop": { "height": 190, "ref": "open" },
+    "lamp": { "height": 250, "ref": "off" },
+    "cup": { "height": 100, "grip": { "x": 44, "y": -64 } }
+  },
+  "furniture": {
+    "desk": {
+      "x": 0.66, "height": 480, "depth": 1, "z": 20, "bottom": 0.85,
+      "note": "встроенная настольная лампа убрана (на её место ставится предмет lamp с состояниями off/on), основание закрашено соседним участком столешницы",
+      "edits": [
+        { "clear": [140, 100, 490, 509] },
+        { "copy": { "from": [400, 505, 585, 540], "to": [160, 505] } },
+        { "copy": { "from": [160, 563, 346, 585], "to": [160, 541] } }
+      ]
+    },
+    "plant-fg": { "from": "desk", "crop": [935, 290, 1150, 572], "x": 0.07, "height": 560, "depth": 1.3, "z": 80, "bottom": 1.05, "blur": 5, "note": "растение со стола как передний план (глубина)" }
+  }
+}

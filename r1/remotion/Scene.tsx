@@ -21,7 +21,9 @@ export const SceneView: React.FC<SceneViewProps> = ({ scene: raw, characters }) 
   // персонажи: движок работает в единицах персонажа, поэтому мировые координаты делим на масштаб
   const cast = React.useMemo(() => s.cast.map((c) => {
     const ch: Character = CharacterSchema.parse(characters[c.character]); const rig = new Rig(ch); const k = c.scale;
-    const mprops: MotionProp[] = s.props.filter((p) => p.pickable).map((p) => ({ id: p.id, x: p.x / k, y: p.y / k, w: 0, h: 0, draw: 'cup' }));
+    // все предметы видны движку (касание reach — любого, взять pickUp — только pickable); размер и хват — по картинке состояния
+    const mprops: MotionProp[] = s.props.map((p) => { const im = p.images?.[p.state] ?? p.images?.default ?? (p.images ? Object.values(p.images)[0] : undefined); const q = p.scale / k;
+      return { id: p.id, x: p.x / k, y: p.y / k, w: (im?.w ?? 0) * q, h: (im?.h ?? 0) * q, draw: 'cup' as const, ...(im ? { grip: { x: im.grip.x * q, y: im.grip.y * q } } : {}) }; });
     const acts = c.actions.map((a) => (a.do === 'walk' ? { ...a, to: a.to / k } : a.do === 'sit' ? { ...a, seat: { x: a.seat.x / k, y: a.seat.y / k } } : a));
     return { c, rig, k, perf: new Performance(rig, { schema: 'cf-actions/1', start: { x: c.start.x / k, dir: c.start.dir }, actions: acts }, mprops) };
   }), [s, characters]);

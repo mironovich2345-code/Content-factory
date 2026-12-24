@@ -1,4 +1,4 @@
-// Рендер сцены cf-scene/1: озвучка (espeak-ng, бесплатно) → тайминг слов → привязки "@слово" →
+// Рендер сцены cf-scene/1: озвучка (RHVoice или espeak-ng, локально и бесплатно) → тайминг слов → привязки "@слово" →
 // виземы → Remotion (9:16) → сведение речи и шумов (ffmpeg). Без платных запросов.
 //   npx tsx r1/scripts/scene.ts <scene.json> <out-dir> [stills: t1,t2,...] [--universe <выход импорта>]
 // С --universe: "environment": "@id" берётся из universe.json, предметы {"from": "<id>", …} — из каталога,
@@ -29,8 +29,17 @@ const id = raw.id; const t0 = Date.now(); const metrics: Record<string, unknown>
 let words: { w: string; t0: number; t1: number }[] = []; let wav: string | undefined; let vis: { t: number; v: string }[] = [];
 if (raw.narration) {
   const at = raw.narration.at ?? 0; wav = path.join(OUT, `${id}-voice.wav`);
-  execFileSync('espeak-ng', ['-v', raw.narration.voice ?? 'ru', '-s', process.env.R1_TTS_SPEED ?? '135', '-p', '45', '-g', '4', '-w', wav, raw.narration.text]);
-  const stderr = execFileSync('bash', ['-c', `ffmpeg -hide_banner -i '${wav}' -af silencedetect=noise=-35dB:d=0.18 -f null - 2>&1`], { encoding: 'utf8' });
+  // R1_TTS=rhvoice:<голос> — локальный RHVoice (бесплатно, офлайн; голоса anna/elena/irina/aleksandr — LGPL-2.1+), иначе espeak-ng
+  const tts = process.env.R1_TTS ?? 'espeak'; let detect = { src: wav, noise: '-35dB', d: '0.18' };
+  if (tts.startsWith('rhvoice')) {
+    const voice = tts.split(':')[1] ?? 'anna'; const tmp = `${wav}.raw.wav`;
+    execFileSync('RHVoice-test', ['-p', voice, '-r', process.env.R1_TTS_RATE ?? '100', '-t', process.env.R1_TTS_PITCH ?? '100', '-o', tmp], { input: raw.narration.text });
+    // нормализация громкости, 44.1 кГц моно; мягкая компрессия — речь ровнее на телефоне
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', tmp, '-af', 'highpass=f=70,acompressor=threshold=-20dB:ratio=3:attack=5:release=80,loudnorm=I=-16:TP=-1.5:LRA=9', '-ar', '44100', '-ac', '1', wav]);
+    metrics.tts = `RHVoice ${voice} (LGPL), темп ${process.env.R1_TTS_RATE ?? '100'} %`;
+    detect = { src: tmp, noise: '-40dB', d: '0.08' }; // паузы RHVoice между фразами короче (0.1–0.16 с), ищем по сырому сигналу
+  } else { execFileSync('espeak-ng', ['-v', raw.narration.voice ?? 'ru', '-s', process.env.R1_TTS_SPEED ?? '135', '-p', '45', '-g', '4', '-w', wav, raw.narration.text]); metrics.tts = 'espeak-ng'; }
+  const stderr = execFileSync('bash', ['-c', `ffmpeg -hide_banner -i '${detect.src}' -af silencedetect=noise=${detect.noise}:d=${detect.d} -f null - 2>&1`], { encoding: 'utf8' });
   const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', wav], { encoding: 'utf8' }));
   const starts = [...stderr.matchAll(/silence_start: ([\d.]+)/g)].map((m) => Number(m[1])); const ends = [...stderr.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));
   // речевые отрезки = дополнение тишины
@@ -65,7 +74,8 @@ const serveUrl = await bundle({ entryPoint: path.resolve('r1/remotion/index.ts')
 const inputProps = { scene, characters: chars };
 const comp = await selectComposition({ serveUrl, id: 'R1Scene916', inputProps, browserExecutable: BROWSER });
 const silent = path.join(OUT, `${id}.silent.mp4`); const r0 = Date.now();
-await renderMedia({ composition: comp, serveUrl, codec: 'h264', crf: 19, pixelFormat: 'yuv420p', outputLocation: silent, inputProps, concurrency: 4, browserExecutable: BROWSER });
+const STILLS_ONLY = process.env.R1_STILLS_ONLY === '1'; // быстрая проверка кадров без полного видео
+if (!STILLS_ONLY) await renderMedia({ composition: comp, serveUrl, codec: 'h264', crf: 19, pixelFormat: 'yuv420p', outputLocation: silent, inputProps, concurrency: 4, browserExecutable: BROWSER });
 metrics.renderMs = Date.now() - r0; metrics.frames = comp.durationInFrames; metrics.msPerFrame = Math.round((Date.now() - r0) / comp.durationInFrames);
 
 // 5. Звук: речь + шумы (синтез ffmpeg, без сторонних файлов)
@@ -80,7 +90,7 @@ const inputs: string[] = []; const parts: string[] = []; let n = 0;
 if (wav) { inputs.push('-i', wav); parts.push(`[${n + 1}:a]adelay=${Math.round((scene.narration?.at ?? 0) * 1000)}:all=1,volume=1.0[a${n}]`); n++; }
 for (const a of scene.audio) { inputs.push('-f', 'lavfi', '-i', SFX[a.sfx]!); parts.push(`[${n + 1}:a]aformat=sample_rates=44100:channel_layouts=mono,adelay=${Math.round(a.t * 1000)}:all=1,volume=${a.gain}[a${n}]`); n++; }
 const final = path.join(OUT, `${id}.mp4`);
-if (n) {
+if (STILLS_ONLY) { /* без видео — без сведения */ } else if (n) {
   const mix = `${parts.join(';')};${Array.from({ length: n }, (_, i) => `[a${i}]`).join('')}amix=inputs=${n}:normalize=0:duration=longest,apad[aout]`;
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, ...inputs, '-filter_complex', mix, '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', final]);
 } else execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-c', 'copy', final]);
