@@ -40,3 +40,16 @@ for (const { name, y, expected } of cases) {
   console.log(name, problems);
   assert.deepEqual(problems, expected);
 }
+
+// Reject a broken image rather than recording an empty rectangle as a face.
+const raw = read(join(dir, 'focus.resolved.json'));
+raw.environment.layers[0].href = 'data:image/png;base64,YmFk';
+const scene = SceneSchema.parse(raw);
+const opts = {
+  inputProps: { scene, characters, layers: prepareOverlays(scene) },
+  serveUrl: resolve(dir, 'bundle'),
+  browserExecutable: process.env.R1_BROWSER ?? '/usr/bin/chromium',
+};
+const composition = await selectComposition({ ...opts, id: 'R1Scene916' });
+await assert.rejects(renderStill({ ...opts, composition, frame: 24 }), /Failed to load R1 sprite/);
+console.log('Invalid sprite correctly blocked');

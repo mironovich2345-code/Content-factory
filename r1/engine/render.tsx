@@ -1,3 +1,4 @@
+import { SpriteImage } from './SpriteImage.js';
 import React from 'react';
 import type { Character, Part } from './schema.js';
 import { src } from './href.js';
@@ -37,7 +38,7 @@ const PoseView: React.FC<{ c: Character; f: Frame; pose: NonNullable<Sprites['po
   } else if (pose.mouth) face = <MouthOver sp={sp} f={f} box={pose.mouth} />;
   return (
     <g transform={`scale(1 ${r1(breathe * 1000) / 1000})`}>
-      <image href={src(pose.href)} x={pose.x} y={pose.y} width={pose.w} height={pose.h} preserveAspectRatio="none" />
+      <SpriteImage href={src(pose.href)} x={pose.x} y={pose.y} width={pose.w} height={pose.h} preserveAspectRatio="none" />
       {!pose.head && <rect data-face="" x={pose.x} y={pose.y} width={pose.w} height={pose.h*.35} fill="none"/>}
       {face}
     </g>
@@ -78,7 +79,7 @@ const RigView: React.FC<{ rig: Rig; frame: Frame; uid: string; renderHeld?: (id:
 /** Голова по эмоции (с растворением при смене эмоции), моргание — головой blink, речь — ртом-виземой поверх. */
 const HeadSprite: React.FC<{ c: Character; f: Frame }> = ({ c, f }) => {
   const H = c.sprites?.heads; if (!H) return null;
-  const img = (h: NonNullable<Sprites['heads']>[string], o = 1, key = '') => <image data-face="" key={key} href={src(h.href)} x={h.x} y={h.y} width={h.w} height={h.h} opacity={o < 1 ? r1(o * 100) / 100 : undefined} preserveAspectRatio="none" />;
+  const img = (h: NonNullable<Sprites['heads']>[string], o = 1, key = '') => <SpriteImage data-face="" key={key} href={src(h.href)} x={h.x} y={h.y} width={h.w} height={h.h} opacity={o < 1 ? r1(o * 100) / 100 : undefined} preserveAspectRatio="none" />;
   const cur = H[f.face.emotion] ?? H.neutral!; const prev = H[f.face.prevEmotion] ?? H.neutral!;
   const blink = f.face.blink > 0.5 && H.blink;
   const box = (cur.mouth ?? (c.sprites?.mouth ? { x: c.sprites.mouth.x, y: c.sprites.mouth.y, w: c.sprites.mouth.w * 0.6, h: c.sprites.mouth.w * 0.2 } : undefined));
@@ -100,7 +101,7 @@ const MouthOver: React.FC<{ sp: Sprites; f: Frame; box: MBox }> = ({ sp, f, box 
   return (
     <g transform={`translate(${r1(box.x)} ${r1(box.y)})${box.rot ? ` rotate(${box.rot})` : ''}`}>
       {sp.patch ? <ellipse cx={0} cy={0} rx={r1(box.w * 0.58)} ry={r1(box.h * 0.6)} fill={sp.patch} /> : null}
-      <image href={src(m.href)} x={r1(-w / 2)} y={r1(top)} width={r1(w)} height={r1(h)} preserveAspectRatio="none" />
+      <SpriteImage href={src(m.href)} x={r1(-w / 2)} y={r1(top)} width={r1(w)} height={r1(h)} preserveAspectRatio="none" />
     </g>
   );
 };
@@ -123,7 +124,7 @@ const PartView: React.FC<{ p: Part; m: M; mats: Record<string, M>; rig: Rig; shi
   }
   const inner = p.kind === 'path'
     ? <path d={p.d} fill={p.fill} stroke={p.stroke ?? 'none'} strokeWidth={p.strokeWidth ?? 0} strokeLinejoin="round" strokeLinecap="round" />
-    : <image href={src(p.href)} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="none" />;
+    : <SpriteImage href={src(p.href)} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="none" />;
   return (
     <g transform={mstr(m)} opacity={p.opacity ?? 1}>
       {clip}

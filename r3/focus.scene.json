@@ -78,7 +78,7 @@
           "emotion": "excited"
         },
         {
-          "t": "@сообщения",
+          "t": "@сообщения-0.06",
           "do": "emote",
           "dur": 0.24,
           "emotion": "happy"
