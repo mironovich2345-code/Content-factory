@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Config, chromium, issue, status, type Finding } from './config.js';
-import { inspectScene, type Mark, type TextMeasurements } from './scene.js';
+import { localTime, placementGrid, sampleIndex, type Placement, type FrameGrid } from '../mg/grid.js';
+import { sequenceWindow } from '../mg/timing.js';
+import { inspectOnGrid, type Mark, type TextMeasurements } from './scene.js';
 import { inspectMedia, run } from './media.js';
 
 function contacts(video: string, dir: string, frames: number, fps: number, marks: Mark[], threshold: number) {
@@ -22,8 +24,8 @@ function contacts(video: string, dir: string, frames: number, fps: number, marks
   for (const m of changes.matchAll(/pts_time:([\d.]+)/g))
     marks.push({ time: Number(m[1]), label: 'Смена кадра' });
   const index = new Map<number, Set<string>>();
-  for (const { time, label } of marks) {
-    const frame = Math.max(0, Math.min(frames - 1, Math.ceil(time * fps - 1e-7)));
+  for (const { time, label, frame: explicit } of marks) {
+    const frame = Math.max(0, Math.min(frames - 1, explicit ?? Math.ceil(time * fps - 1e-7)));
     if (!index.has(frame)) index.set(frame, new Set());
     index.get(frame)!.add(label);
   }
@@ -60,7 +62,16 @@ export interface Job {
   config?: unknown;
 }
 export function check(job: Job) {
+  return runCheck(job);
+}
+// In this adapter video (if supplied) is the entire host, not a layer crop.
+export function checkSequence(job: Job & { scene: string }, placement: Placement) {
+  if (!job.scene || !placement) throw Error('Missing scene or placement');
+  return runCheck(job, placement);
+}
+function runCheck(job: Job, placement?: Placement) {
   const config = Config.parse(job.config ?? {});
+  let grid: FrameGrid | undefined;
   const sink = diagnostics(),
     issues = sink.issues,
     marks: Mark[] = [];
@@ -76,45 +87,87 @@ export function check(job: Job) {
       id: f.id ? short(f.id, 64) : undefined,
     });
   }
-  if (job.scene) {
+  if (placement) {
+    try {
+      grid = placementGrid(placement);
+      if (job.config && typeof job.config === 'object' && 'fps' in job.config && config.fps !== grid.fps)
+        throw Error('Conflicting FPS');
+      config.fps = grid.fps;
+      if (
+        config.duration !== undefined &&
+        sequenceWindow(0, config.duration, grid.fps).durationInFrames < grid.from + grid.durationInFrames
+      )
+        throw Error('Sequence extends beyond host duration');
+    } catch (error) {
+      grid = undefined;
+      add(issue('SEQUENCE_INVALID', String(error), 'Проверьте t, dur и FPS хоста.'));
+    }
+  }
+  if (job.scene && (!placement || grid)) {
     try {
       const raw = readJson(job.scene);
-      const scene = inspectScene(raw, config, (layer) => {
-        try {
-          const result = spawnSync(
-            process.execPath,
-            ['--import', 'tsx', fileURLToPath(new URL('./text-worker.ts', import.meta.url))],
-            {
-              input: JSON.stringify({ layer, fps: config.fps }),
-              encoding: 'utf8',
-              timeout: 60000,
-              maxBuffer: 4 * 1024 * 1024,
-            },
-          );
-          if (result.status !== 0) throw result.error ?? Error(result.stderr.slice(0, 500));
-          const metrics: TextMeasurements = JSON.parse(result.stdout);
-          for (const [id, detail] of metrics.hits)
-            add(
-              issue(
-                'TEXT_CLIPPED',
-                'Текст не помещается: ' + detail,
-                'Проверьте размеры блока и шрифт.',
-                0,
-                layer.duration,
-                'FAIL',
-                id,
-              ),
+      const offset = grid ? grid.from / grid.fps - grid.phase : 0;
+      function addLocal(f: Finding) {
+        add({ ...f, start: f.start + offset, end: f.end + offset });
+      }
+      const scene = inspectOnGrid(
+        raw,
+        config,
+        (layer) => {
+          try {
+            const result = spawnSync(
+              process.execPath,
+              ['--import', 'tsx', fileURLToPath(new URL('./text-worker.ts', import.meta.url))],
+              {
+                input: JSON.stringify({
+                  layer,
+                  grid: grid ?? { fps: config.fps, ...sequenceWindow(0, layer.duration, config.fps) },
+                }),
+                encoding: 'utf8',
+                timeout: 60000,
+                maxBuffer: 4 * 1024 * 1024,
+              },
             );
-          measured = true;
-          return metrics;
-        } catch (error) {
-          add(issue('TEXT_CHECK_FAILED', String(error), 'Проверьте Chromium и зависимости стенда.'));
-        }
-      });
-      scene.issues.forEach(add);
+            if (result.status !== 0) throw result.error ?? Error(result.stderr.slice(0, 500));
+            const metrics: TextMeasurements = JSON.parse(result.stdout);
+            for (const [id, detail, frame] of metrics.hits) {
+              const hit = grid && frame !== undefined ? localTime(grid, frame) : undefined;
+              addLocal(
+                issue(
+                  'TEXT_CLIPPED',
+                  'Текст не помещается: ' + detail,
+                  'Проверьте размеры блока и шрифт.',
+                  hit ?? 0,
+                  hit ?? layer.duration,
+                  'FAIL',
+                  id,
+                ),
+              );
+            }
+            measured = true;
+            return metrics;
+          } catch (error) {
+            add(issue('TEXT_CHECK_FAILED', String(error), 'Проверьте Chromium и зависимости стенда.'));
+          }
+        },
+        grid,
+        placement?.dur,
+      );
+      scene.issues.forEach(addLocal);
       hidden += scene.hidden;
-      for (const mark of scene.marks) marks.push(mark);
-      if (scene.duration) {
+      if (grid) {
+        const { from, durationInFrames, fps } = grid;
+        const last = from + durationInFrames - 1;
+        marks.push(
+          { time: from / fps, frame: from, label: 'Sequence начало' },
+          { time: last / fps, frame: last, label: 'Sequence последний кадр' },
+        );
+        for (const mark of scene.marks) {
+          const frame = from + sampleIndex(grid, mark.time);
+          if (frame <= last) marks.push({ time: frame / fps, frame, label: mark.label });
+        }
+      } else for (const mark of scene.marks) marks.push(mark);
+      if (!placement && scene.duration) {
         if (
           config.duration !== undefined &&
           Math.abs(config.duration - scene.duration) > config.frameTolerance / config.fps
@@ -143,6 +196,14 @@ export function check(job: Job) {
   const media = job.video ? inspectMedia(job.video, config) : undefined;
   media?.issues.forEach(add);
   const m = media?.metrics;
+  if (grid && m?.frames !== undefined && m.frames < grid.from + grid.durationInFrames)
+    add(
+      issue(
+        'SEQUENCE_TRUNCATED',
+        'Видео не содержит все кадры Sequence',
+        'Проверьте длительность композиции.',
+      ),
+    );
   let sheets: ReturnType<typeof contacts> = [];
   if (job.video && m?.frames && m.fps) {
     marks.push({ time: 0, label: 'Начало' }, { time: (m.frames - 1) / m.fps, label: 'Конец' });
@@ -168,6 +229,7 @@ export function check(job: Job) {
   }
   const report = {
     status: status(issues),
+    grid,
     video: job.video && short(job.video),
     scene: job.scene && short(job.scene),
     hiddenIssues: hidden + sink.hidden,
@@ -204,6 +266,11 @@ export function check(job: Job) {
   const lines = [
     '# QC · ' + report.status,
     '',
+    ...(grid
+      ? [
+          `Sequence · ${grid.fps} FPS · from ${grid.from} · durationInFrames ${grid.durationInFrames} · phase ${grid.phase} с`,
+        ]
+      : []),
     markdown(job.video ?? 'Только JSON'),
     markdown(job.scene ?? 'Без сцены'),
     '',
