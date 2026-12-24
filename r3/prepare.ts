@@ -43,7 +43,7 @@ export function prepareOverlays(s: Scene): Prepared[] {
       }
       return { id, layer, anchor, grid };
     } catch (e) {
-      throw Error(id + ': ' + String(e).slice(0, 512));
+      throw Error(id + ': ' + String(e).slice(0, 512), { cause: e });
     }
   });
 }

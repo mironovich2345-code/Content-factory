@@ -3,7 +3,7 @@ import { AbsoluteFill, Composition, useCurrentFrame, useVideoConfig } from 'remo
 import { CharacterSchema, type Character } from '../engine/schema.js';
 import { ActionsSchema, Performance, Rig, type Actions, type Prop } from '../engine/motion.js';
 import { CharacterView, PropShape } from '../engine/render.js';
-import { SceneView, type SceneViewProps } from './Scene.js';
+import { SceneView } from './Scene.js';
 
 /** R1: сцена-стенд. Все персонажи рисуются ОДНИМ движком; различаются только данные (cf-character/1 + cf-actions/1). */
 export interface CastItem { character: Character; actions: Actions; scale?: number; label?: string }
