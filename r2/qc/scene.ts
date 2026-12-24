@@ -3,16 +3,18 @@ import { timingErrors, epsilon, before } from '../mg/timing.js';
 import { LayerSchema, pose, layout, scrollAt, chromeHeight, type Layer, type Item } from '../mg/model.js';
 import { accents, sceneStyle, entranceTimes } from '../mg/presets.js';
 import { issue, type Settings } from './config.js';
-import { preflight } from '../mg/preflight.js';
+import { localTime, sampleIndex, type FrameGrid } from '../mg/grid.js';
+import { preflight, preflightOnGrid } from '../mg/preflight.js';
 import { RasterError } from '../mg/raster.js';
 
 export interface Mark {
+  frame?: number;
   time: number;
   label: string;
 }
 export type LabelExtent = { right: number; top: number; bottom: number };
 export interface TextMeasurements {
-  hits: [string, string][];
+  hits: [string, string, number?][];
   wrapped: [string, number][];
   labels: [string, LabelExtent][];
 }
@@ -28,6 +30,7 @@ function geometry(
   c: Settings,
   sink: Pick<ReturnType<typeof diagnostics>, 'push'>,
   labels = new Map<string, LabelExtent>(),
+  grid?: FrameGrid,
 ) {
   const glass = new Set<string>();
   const borders = new Map<string, number>();
@@ -53,9 +56,15 @@ function geometry(
   }
   // Sample top-level geometry before clipping and children in the scrolling viewport.
   const hasDrag = layer.cursor?.events.some((e) => e.action === 'drag');
-  const hz = Math.min(c.fps, 10, 6000 / layer.duration);
-  for (let i = 0; i < layer.duration * hz; i++) {
-    const t = i / hz;
+  // For a host placement evaluate actual frames, never synthetic 0.1 s
+  // instants. Bound long scenes by decimating on integer frame indices.
+  const stride = grid ? Math.ceil(grid.durationInFrames / 6000) : 1;
+  const hz = grid ? grid.fps / stride : Math.min(c.fps, 10, 6000 / layer.duration);
+  const count = grid ? grid.durationInFrames : Math.ceil(layer.duration * hz);
+  const lastSample = Math.ceil((count - 1) / stride);
+  for (let sample = 0; sample <= lastSample; sample++) {
+    const i = Math.min(sample * stride, count - 1);
+    const t = grid ? localTime(grid, i) : i / hz;
     const movement = hasDrag ? layout(layer, t) : undefined;
     const boxes: Box[] = [];
     for (const n of layer.items) {
@@ -164,6 +173,15 @@ export function inspectScene(
   raw: unknown,
   c: Settings,
   measure?: (layer: Layer) => TextMeasurements | undefined,
+) {
+  return inspectOnGrid(raw, c, measure);
+}
+export function inspectOnGrid(
+  raw: unknown,
+  c: Settings,
+  measure?: (layer: Layer) => TextMeasurements | undefined,
+  grid?: FrameGrid,
+  expectedDuration?: number,
 ) {
   const sink = diagnostics(),
     issues = sink.issues,
@@ -326,6 +344,26 @@ export function inspectScene(
   }
   const entrances = entranceTimes(l);
   for (const e of l.motion?.events ?? []) {
+    if (grid) {
+      mark(e.t, e.type + ' начало');
+      mark(e.t + e.dur, e.type + ' конец');
+      // Pulse effects have zero strength at both endpoints.
+      if (['flash', 'highlight', 'enlarge', 'focus'].includes(e.type)) {
+        let first = sampleIndex(grid, e.t);
+        if (first < grid.durationInFrames && localTime(grid, first) <= e.t) first++;
+        if (first >= sampleIndex(grid, e.t + e.dur))
+          sink.push(
+            issue(
+              'UNSAMPLED_ACCENT',
+              e.type + ' между кадрами',
+              'Продлите акцент или сдвиньте начало.',
+              e.t,
+              e.t + e.dur,
+              'WARNING',
+            ),
+          );
+      }
+    }
     for (const id of e.targets) {
       if (!top.has(id))
         sink.push(issue('REFERENCE', 'Нет цели события', 'Проверьте targets.', e.t, e.t + e.dur, 'FAIL', id));
@@ -348,7 +386,9 @@ export function inspectScene(
   }
   let layer: Layer | undefined;
   try {
-    layer = preflight(raw, c.fps);
+    if (grid && (grid.fps !== c.fps || (expectedDuration !== undefined && expectedDuration !== l.duration)))
+      throw Error('Layer duration or FPS differs from placement');
+    layer = grid ? preflightOnGrid(raw, grid) : preflight(raw, c.fps);
   } catch (e) {
     const id = e instanceof RasterError ? e.id : String(e).split(': ').at(-1);
     const target = l.items.find((n) => n.id === id);
@@ -376,7 +416,7 @@ export function inspectScene(
           issues.splice(i, 1);
       }
     }
-    geometry(l, c, sink, new Map(measured?.labels));
+    geometry(l, c, sink, new Map(measured?.labels), grid);
   }
   return { issues, marks, duration: l.duration, hidden: sink.hidden };
 }

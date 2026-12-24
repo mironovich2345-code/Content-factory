@@ -1,3 +1,4 @@
+import { localTime, sampleIndex, type FrameGrid } from '../mg/grid.js';
 import React from 'react';
 import { Composition, registerRoot, getInputProps } from 'remotion';
 import { MotionLayer } from '../mg/Layer.js';
@@ -6,7 +7,7 @@ import { leafText, terminalText, type Layer, type Item } from '../mg/model.js';
 import { clippedText, svgTextErrors } from '../mg/text.js';
 
 // Completed lines and reachable typing states share the actual DOM and fonts.
-const { layer, fps } = getInputProps() as { layer: Layer; fps: number };
+const { layer, grid } = getInputProps() as { layer: Layer; grid: FrameGrid };
 layer.motion = undefined;
 layer.cursor = undefined;
 type Track = { id: string; row: number; start: number; end: number; text: (time: number) => string };
@@ -40,6 +41,7 @@ function show(item: Item, parentEnd = layer.duration) {
 }
 layer.items.forEach((item) => show(item));
 function measureTyping(hits: Map<string, string>) {
+  const frames = new Map<string, number>();
   let remaining = 200000;
   for (const track of tracks) {
     if (hits.has(track.id)) continue;
@@ -48,14 +50,18 @@ function measureTyping(hits: Map<string, string>) {
     );
     if (!el) throw Error('Missing typing element ' + track.id);
     const full = el.textContent;
-    const stop = Math.ceil(track.end * fps);
+    const stop = sampleIndex(grid, track.end);
     if (!Number.isSafeInteger(stop)) throw Error('Invalid typing grid');
-    for (let frame = Math.ceil(track.start * fps); frame < stop;) {
+    for (let frame = sampleIndex(grid, track.start); frame < stop;) {
       if (--remaining < 0) throw Error('Typing measurement budget exceeded');
-      const value = track.text(frame / fps);
+      const value = track.text(localTime(grid, frame));
       el.textContent = value;
       if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) {
-        hits.set(track.id, 'typing frame ' + frame + ' ' + el.scrollWidth + ' / ' + el.clientWidth);
+        frames.set(track.id, frame);
+        hits.set(
+          track.id,
+          'typing frame ' + (grid.from + frame) + ' ' + el.scrollWidth + ' / ' + el.clientWidth,
+        );
         break;
       }
       // The prefix grows monotonically. Skip repeats, not intermediate glyphs.
@@ -63,18 +69,19 @@ function measureTyping(hits: Map<string, string>) {
         hi = stop;
       while (lo < hi) {
         const mid = lo + Math.floor((hi - lo) / 2);
-        if (track.text(mid / fps) === value) lo = mid + 1;
+        if (track.text(localTime(grid, mid)) === value) lo = mid + 1;
         else hi = mid;
       }
       frame = lo;
     }
     el.textContent = full;
   }
+  return frames;
 }
 function TextFrame() {
   React.useLayoutEffect(() => {
     const hits = new Map([...clippedText(), ...svgTextErrors(0)]);
-    measureTyping(hits);
+    const frames = measureTyping(hits);
     const labels: TextMeasurements['labels'] = [];
     const wrapped: TextMeasurements['wrapped'] = [];
     for (const item of layer.items) {
@@ -129,10 +136,26 @@ function TextFrame() {
           hits.set(item.id, 'address ' + address.scrollWidth + ' / ' + address.clientWidth);
       }
     }
-    console.log('R2-TEXT ' + JSON.stringify({ hits: [...hits], labels, wrapped }));
+    console.log(
+      'R2-TEXT ' +
+        JSON.stringify({
+          hits: [...hits].map(([id, detail]) =>
+            frames.has(id) ? [id, detail, frames.get(id)] : [id, detail],
+          ),
+          labels,
+          wrapped,
+        }),
+    );
   }, []);
   return <MotionLayer layer={layer} time={layer.duration + 1} />;
 }
 registerRoot(() => (
-  <Composition id="Text" component={TextFrame} durationInFrames={1} width={1080} height={1920} fps={30} />
+  <Composition
+    id="Text"
+    component={TextFrame}
+    durationInFrames={1}
+    width={1080}
+    height={1920}
+    fps={grid.fps}
+  />
 ));

@@ -3,7 +3,7 @@ import type { Item } from './model.js';
 // Only absorb floating-point noise at shared boundaries, in seconds.
 export const epsilon = 1e-9;
 export const before = (a: number, b: number) => a < b - epsilon;
-const firstFrame = (seconds: number, fps: number) => Math.ceil((seconds - epsilon) * fps);
+export const firstFrame = (seconds: number, fps: number) => Math.ceil((seconds - epsilon) * fps);
 export function sequenceWindow(start: number, duration: number, fps: number) {
   if (!Number.isFinite(start) || !Number.isFinite(duration) || !Number.isFinite(fps) || duration <= 0 || fps <= 0)
     throw Error('Invalid sequence timing');

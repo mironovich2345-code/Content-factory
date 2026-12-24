@@ -1,3 +1,5 @@
+import { placementGrid, type FrameGrid, type Placement } from './grid.js';
+import { firstFrame } from './timing.js';
 import { spawnSync } from 'node:child_process';
 import { parseLayer, type Layer } from './model.js';
 import { raster, RasterError } from './raster.js';
@@ -45,5 +47,19 @@ function decodeImages(layer: Layer) {
 export function preflight(raw: unknown, fps = 30, phase = 0) {
   const layer = parseLayer(raw, fps, phase);
   decodeImages(layer);
+  return layer;
+}
+
+// R2-only adapter. Keep parseLayer and preflight callable by standalone clients.
+export function prepareSequence(raw: unknown, placement: Placement) {
+  const grid = placementGrid(placement);
+  const layer = preflightOnGrid(raw, grid);
+  if (layer.duration !== placement.dur) throw Error('Layer duration differs from placement');
+  return { grid, layer };
+}
+export function preflightOnGrid(raw: unknown, grid: FrameGrid) {
+  const layer = preflight(raw, grid.fps, grid.phase);
+  if (firstFrame(layer.duration - grid.phase, grid.fps) !== grid.durationInFrames)
+    throw Error('Layer does not match Sequence window');
   return layer;
 }
