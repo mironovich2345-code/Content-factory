@@ -1,0 +1,37 @@
+{
+  "provider": "mock",
+  "client": "fc27379be45e6bdca156371f113f028f",
+  "account": "16f5e1f3a5c425526354121dad139ba5",
+  "video": "3491c3a1e2154bdd0e5e4a05da531dd73679123f8002aea377daef5c9a737382",
+  "scheduled": "2030-06-01T10:00:00+03:00",
+  "early": [],
+  "post": {
+    "id": "2eb9ae256c763ce6b715524fb2c19774",
+    "state": "done",
+    "attempts": 1,
+    "remote": "mock-post-2eb9ae256c763ce6b715524fb2c19774",
+    "zone": "Europe/Moscow",
+    "due": 1906527600,
+    "next_run": null,
+    "post": null,
+    "text": "Нужен пример? Напишите «Сервис»."
+  },
+  "comment": "c1",
+  "reply": {
+    "id": "8aa553b6b8630e49c3e8bf7a70111b30",
+    "state": "done",
+    "attempts": 1,
+    "remote": "mock-reply-8aa553b6b8630e49c3e8bf7a70111b30",
+    "zone": null,
+    "due": 1906527600,
+    "next_run": null,
+    "post": "2eb9ae256c763ce6b715524fb2c19774",
+    "text": "Пример есть в закреплённой записи."
+  },
+  "stats": {
+    "views": 120,
+    "likes": 9,
+    "comments": 1,
+    "replies": 1
+  }
+}
