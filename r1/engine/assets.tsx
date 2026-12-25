@@ -89,7 +89,13 @@ const notebook: AssetFn = () => (
   </g>
 );
 
-export const PROP_ASSETS: Record<string, AssetFn> = { cup, laptop, lamp, plant, desk, chair, notebook };
+const phone: AssetFn = () => <g>
+ <rect x={-84} y={-308} width={168} height={308} rx={21} fill="#07152c" stroke="#b6c4e4" strokeWidth={4}/>
+ <rect x={-76} y={-288} width={152} height={270} rx={5} fill="#15213b"/>
+ <rect x={-16} y={-300} width={32} height={5} rx={2} fill="#536682"/>
+ <rect x={-22} y={-12} width={44} height={4} rx={2} fill="#ffffff"/>
+</g>;
+export const PROP_ASSETS: Record<string, AssetFn> = { phone, cup, laptop, lamp, plant, desk, chair, notebook };
 /** Точка хвата предмета (локальные координаты ассета): её совмещают с центром кисти. */
 export const PROP_GRIP: Record<string, { x: number; y: number }> = { cup: { x: 6, y: -38 }, notebook: { x: 0, y: -9 } };
 

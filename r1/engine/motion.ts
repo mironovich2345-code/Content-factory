@@ -6,7 +6,7 @@ import { DEFAULT_EXPRESSIONS, DEFAULT_VISEMES, EMOTIONS, VISEMES, type BoneId, t
  * мировые повороты костей, положения суставов и параметры лица. Ни одно действие не знает о конкретном персонаже:
  * цели рук и ног задаются в долях длины конечности, обратная кинематика подстраивается под пропорции.
  */
-export const GESTURES = ['wave', 'explain', 'point', 'shrug', 'think', 'handsUp'] as const;
+export const GESTURES = ['wave', 'explain', 'point', 'shrug', 'think', 'handsUp', 'drink', 'present'] as const;
 export const ActionSchema = z.discriminatedUnion('do', [
   z.object({ do: z.literal('walk'), t: z.number(), to: z.number(), speed: z.number().positive().default(1) }),
   z.object({ do: z.literal('sit'), t: z.number(), seat: z.object({ x: z.number(), y: z.number() }) }),
@@ -19,18 +19,23 @@ export const ActionSchema = z.discriminatedUnion('do', [
   z.object({ do: z.literal('say'), t: z.number(), visemes: z.array(z.object({ t: z.number(), v: z.enum(VISEMES) })) }),
   z.object({ do: z.literal('face'), t: z.number(), dir: z.union([z.literal(1), z.literal(-1)]) }),
   /** Поза из библиотеки спрайтов (путь R): персонаж показывается целой картинкой позы на время dur. */
-  z.object({ do: z.literal('pose'), t: z.number(), name: z.string(), dur: z.number().positive() }),
+  /** fadeIn/fadeOut — длительность растворения, с (по умолчанию из персонажа); 0 — смена на монтажной склейке, без растворения. */
+  z.object({ do: z.literal('pose'), t: z.number(), name: z.string(), dur: z.number().positive(), fadeIn: z.number().min(0).optional(), fadeOut: z.number().min(0).optional() }),
   z.object({ do: z.literal('pickUp'), t: z.number(), prop: z.string(), hand: z.enum(['A', 'B', 'auto']).default('auto'), dur: z.number().default(1.4) }),
+  /** Вернуть взятый предмет на его место: рука несёт его обратно и отпускает. */
+  z.object({ do: z.literal('putDown'), t: z.number(), prop: z.string(), dur: z.number().default(1.1) }),
+  /** Коснуться предмета (открыть ноутбук, нажать кнопку лампы): рука тянется к точке предмета и возвращается. */
+  z.object({ do: z.literal('reach'), t: z.number(), prop: z.string(), hand: z.enum(['A', 'B', 'auto']).default('auto'), dur: z.number().default(1.0), at: z.enum(['top', 'grip', 'front']).default('top') }),
 ]);
 export type Action = z.infer<typeof ActionSchema>;
-export interface Prop { id: string; x: number; y: number; w: number; h: number; draw: 'cup' | 'book' | 'ball' | 'phone' }
+export interface Prop { id: string; x: number; y: number; w: number; h: number; draw: 'cup' | 'book' | 'ball' | 'phone'; grip?: V }
 export const ActionsSchema = z.object({ schema: z.literal('cf-actions/1'), start: z.object({ x: z.number(), dir: z.union([z.literal(1), z.literal(-1)]).default(1) }), actions: z.array(ActionSchema) });
 export type Actions = z.infer<typeof ActionsSchema>;
 /** Входной формат (значения по умолчанию можно опускать). */
 export type ActionsIn = z.input<typeof ActionsSchema>;
 
 type V = { x: number; y: number };
-export interface FaceState { turn: number; tilt: number; gazeX: number; gazeY: number; blink: number; mouth: MouthShapeT; expr: Expression; emotion: Emotion; viseme: Viseme }
+export interface FaceState { turn: number; tilt: number; gazeX: number; gazeY: number; blink: number; mouth: MouthShapeT; expr: Expression; emotion: Emotion; viseme: Viseme; prevEmotion: Emotion; emoK: number }
 export interface Frame {
   /** Положение корня (таз) в пикселях сцены относительно пола, направление (зеркало). */
   x: number; dir: 1 | -1;
@@ -42,8 +47,10 @@ export interface Frame {
   face: FaceState;
   /** Предметы: где нарисовать (в координатах сцены) и кто держит. */
   held?: { prop: string; at: V; angle: number; hand: 'A' | 'B' };
-  /** Активная поза-спрайт и фаза появления (0..1). */
-  pose?: { name: string; k: number; since: number };
+  /** Рука перед лицом (пьёт): кисть и предплечье этой руки рисуются поверх головы. */
+  front?: 'A' | 'B';
+  /** Активная поза-спрайт: k — появление (0..1), out — остаток до конца (1 → 0 на выходе), since — секунды с начала. */
+  pose?: { name: string; k: number; out: number; since: number; prev?: string };
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -92,10 +99,18 @@ export class Performance {
     this.script = ActionsSchema.parse(script); this.acts = [...this.script.actions].sort((a, b) => a.t - b.t);
     // hand: 'auto' — берёт ближняя к предмету рука (рука B на стороне +x персонажа), чтобы рука не шла через корпус
     this.acts = this.acts.map((a) => {
-      if (a.do !== 'pickUp' || a.hand !== 'auto') return a;
+      if ((a.do !== 'pickUp' && a.do !== 'reach') || a.hand !== 'auto') return a;
       const p = this.props.find((x) => x.id === a.prop); const loc = this.locomotion(a.t);
       return { ...a, hand: p && (p.x - loc.x) * loc.dir < 0 ? 'A' as const : 'B' as const };
     });
+    // иллюстрированная поза ведёт за собой жест скелета (данные персонажа: sprites.poses.<имя>.gesture):
+    // руки рига заранее идут к позе и плавно опускаются после неё — переход без скачка
+    const extra: Action[] = [];
+    for (const a of this.acts) {
+      if (a.do !== 'pose') continue; const g = rig.c.sprites?.poses?.[a.name]?.gesture;
+      if (g && (GESTURES as readonly string[]).includes(g.name)) extra.push({ do: 'gesture', t: Math.max(0, a.t - 0.32), name: g.name as (typeof GESTURES)[number], dur: a.dur + 0.64, hand: g.hand });
+    }
+    if (extra.length) this.acts = [...this.acts, ...extra].sort((a, b) => a.t - b.t);
   }
 
   /** Положение и режим (стоит/идёт/сидит) в момент t. */
@@ -132,11 +147,20 @@ export class Performance {
     return lerpArr(prev, cur, ease((t - since) / dur));
   }
 
-  private emotionName(t: number): Emotion { let e: Emotion = 'neutral'; for (const a of this.acts) { if (a.t > t) break; if (a.do === 'emote') e = a.emotion; } return e; }
+  private emotionName(t: number): { e: Emotion; prev: Emotion; k: number } {
+    let e: Emotion = 'neutral'; let prev: Emotion = 'neutral'; let since = -99; let dur = 0.3;
+    for (const a of this.acts) { if (a.t > t) break; if (a.do === 'emote') { prev = e; e = a.emotion; since = a.t; dur = a.dur; } }
+    // смена рисованных голов — растворение в 1–2 кадра: дольше видно «двоение» глаз
+    return { e, prev, k: clamp((t - since) / Math.min(0.05, Math.max(0.03, dur)), 0, 1) };
+  }
   private visemeAt(t: number): Viseme { let v: Viseme = 'X'; for (const a of this.acts) { if (a.do !== 'say' || a.t > t) continue; for (const k of a.visemes) if (a.t + k.t <= t) v = k.v; } return v; }
   private poseAt(t: number): Frame['pose'] {
-    const a = [...this.acts].reverse().find((x): x is Extract<Action, { do: 'pose' }> => x.do === 'pose' && t >= x.t && t < x.t + x.dur);
-    return a ? { name: a.name, k: clamp((t - a.t) / 0.1, 0, 1), since: t - a.t } : undefined;
+    const live = this.acts.filter((x): x is Extract<Action, { do: 'pose' }> => x.do === 'pose' && t >= x.t && t < x.t + x.dur);
+    const a = live.at(-1); if (!a) return undefined; const def = this.rig.c.sprites?.poses?.[a.name]?.fade ?? 0.1;
+    const fi = a.fadeIn ?? def; const fo = a.fadeOut ?? def;
+    // поза поверх ещё не закончившейся позы — переход поза → поза (под новой — предыдущая, а не скелет)
+    const prev = live.length > 1 ? live.at(-2)!.name : undefined;
+    return { name: a.name, k: fi > 0 ? clamp((t - a.t) / fi, 0, 1) : 1, out: fo > 0 ? clamp((a.t + a.dur - t) / fo, 0, 1) : 1, since: t - a.t, ...(prev ? { prev } : {}) };
   }
 
   private mouth(t: number): MouthShapeT {
@@ -172,15 +196,25 @@ export class Performance {
         case 'wave': tgt = { x: 0.55 + osc * 0.18, y: -0.75 }; break;
         case 'explain': tgt = { x: 0.62 + Math.sin(u * 5) * 0.1, y: 0.1 + Math.sin(u * 3.3) * 0.12 }; break;
         case 'point': tgt = { x: 0.97, y: -0.12 }; break;
-        case 'shrug': tgt = { x: 0.62, y: 0.22 }; sh = 0.6; break;
+        // кисти в стороны ладонями вверх, но плечо не выше угла покоя (A-поза): иначе в подмышке открывается клин слоя
+        case 'shrug': tgt = { x: 0.5, y: 0.46 }; sh = 0.7; break;
         case 'think': tgt = { x: 0.05, y: -0.42 }; break;
         case 'handsUp': tgt = { x: 0.35, y: -0.92 }; sh = 0.2; break;
+        case 'present': tgt = { x: 0.8, y: 0.0 + Math.sin(u * 2.4) * 0.04 }; break;
+        case 'drink': tgt = this.mouthTarget(); break;
       }
-      const hands = a.hand === 'both' || a.name === 'shrug' || a.name === 'handsUp' ? ['A', 'B'] : [a.hand];
+      const hands = a.name === 'drink' ? [a.hand === 'A' ? 'A' : 'B'] : a.hand === 'both' || a.name === 'shrug' || a.name === 'handsUp' ? ['A', 'B'] : [a.hand];
       res = { ...res, shoulders: sh * w, weight: w, name: a.name };
       for (const h of hands) (res as Record<string, unknown>)[h] = tgt!;
     }
     return res;
+  }
+
+  /** Цель кисти «к губам» (доли руки от плеча B): из положения рта персонажа (данные), предмет в кисти — у рта. */
+  private mouthTarget(): V {
+    const c = this.rig.c; const H = c.proportions.height; const L = this.rig.armLen; const sh = this.rig.bone['upperArmB']!.joint;
+    const m = c.sprites?.mouth ?? { x: c.face.center.x, y: this.rig.bone['head']!.joint.y + c.face.mouth.y };
+    return { x: (m.x + H * 0.05 - sh.x) / L, y: (m.y + H * 0.05 - sh.y) / L };
   }
 
   frame(t: number): Frame {
@@ -196,12 +230,13 @@ export class Performance {
     const ph = loc.walkPhase * Math.PI * 2;
     const bob = -Math.abs(Math.sin(ph)) * c.motion.bounce * H * loc.walking + (1 - loc.walking) * breath * H * 0.003;
     const hip0 = B['root']!.joint;
-    let pelvis: V = { x: hip0.x, y: hip0.y + bob + H * 0.004 * loc.walking };
+    const idle = (1 - loc.walking) * (1 - loc.sit); // перенос веса стоя: таз чуть качается, корпус отвечает
+    let pelvis: V = { x: hip0.x + Math.sin(t * 0.83) * H * 0.0035 * idle, y: hip0.y + bob + H * 0.004 * loc.walking };
     const seatLocal = loc.seat ? { x: 0, y: loc.seat.y } : { x: 0, y: hip0.y * 0.45 };
     if (loc.sit > 0) pelvis = { x: lerp(pelvis.x, seatLocal.x, loc.sit), y: lerp(pelvis.y, seatLocal.y, loc.sit) };
     rot.root = 0;
     const lean = e.lean + loc.walking * 4 + loc.sit * -4;
-    rot.spine = lean + breath * 0.6;
+    rot.spine = lean + breath * 0.6 + Math.sin(t * 0.83 + 0.9) * 0.7 * idle;
     const rootOff = sub(pelvis, hip0);
     joints.root = pelvis; joints.spine = pelvis;
     const spineM = (p: V) => rotP(add(p, rootOff), pelvis, rot.spine!);
@@ -222,10 +257,13 @@ export class Performance {
       const swing = Math.sin(ph + (s === 'A' ? 0 : Math.PI)) * c.motion.armSwing * loc.walking;
       let tgt: V = add(sh, { x: k * L * 0.07 + swing * L * forward, y: L * 0.975 });
       if (loc.sit > 0) tgt = { x: lerp(tgt.x, sh.x + k * L * 0.12 + L * 0.35, loc.sit), y: lerp(tgt.y, sh.y + L * 0.78, loc.sit) };
-      const gt = g[s];
+      const gt = g.name === 'drink' ? undefined : g[s];
       if (gt) { const gw = add(sh, { x: (s === 'B' ? gt.x : -gt.x * 0.9) * L * (s === 'A' && g.name !== 'shrug' && g.name !== 'handsUp' ? 1 : 1), y: gt.y * L }); tgt = { x: lerp(tgt.x, s === 'A' ? sh.x - Math.abs(gw.x - sh.x) : gw.x, g.weight), y: lerp(tgt.y, gw.y, g.weight) }; }
       const pk = this.pickTarget(t, s, sh);
       if (pk) tgt = { x: lerp(tgt.x, pk.at.x, pk.w), y: lerp(tgt.y, pk.at.y, pk.w) };
+      const rc = this.reachTarget(t, s);
+      if (rc) tgt = { x: lerp(tgt.x, rc.at.x, rc.w), y: lerp(tgt.y, rc.at.y, rc.w) };
+      if (g.name === 'drink' && g[s]) { const d = add(spineM(B[`upperArm${s}`]!.joint), { x: g[s]!.x * L, y: g[s]!.y * L }); tgt = { x: lerp(tgt.x, d.x, g.weight), y: lerp(tgt.y, d.y, g.weight) }; }
       const bend: 1 | -1 = s === 'B' ? -1 : 1; // локти наружу
       const { mid, end } = ik2(sh, tgt, r.upper, r.fore, bend);
       rot[`upperArm${s}`] = r.deltaFor(`upperArm${s}`, ang(sub(mid, sh)));
@@ -260,39 +298,68 @@ export class Performance {
       let acc = 0;
       (['tail1', 'tail2', 'tail3'] as const).forEach((id, i) => { acc += Math.sin(t * 2.6 - i * 0.7) * sway * (0.5 + i * 0.35) + loc.walking * 6; rot[id] = acc; });
     }
-    const mouth = this.mouth(t);
+    const mouth = this.mouth(t); const en = this.emotionName(t);
     const held = this.held(t, joints); const pose = this.poseAt(t);
     const turn = clamp(turnK + loc.walking * 0.55 * (1 - Math.abs(turnK)), -1, 1);
     return {
       x: loc.x, dir: loc.dir, rot, joints, rootOffset: rootOff,
-      face: { turn, tilt, gazeX: clamp(gx + turn * 0.25, -1, 1), gazeY: gy, blink: this.blink(t), mouth: { ...mouth, open: clamp(mouth.open + e.mouthOpen, 0, 1), wide: mouth.wide + e.mouthWide }, expr: e, emotion: this.emotionName(t), viseme: this.visemeAt(t) },
+      face: { turn, tilt, gazeX: clamp(gx + turn * 0.25, -1, 1), gazeY: gy, blink: this.blink(t), mouth: { ...mouth, open: clamp(mouth.open + e.mouthOpen, 0, 1), wide: mouth.wide + e.mouthWide }, expr: e, emotion: en.e, prevEmotion: en.prev, emoK: en.k, viseme: this.visemeAt(t) },
       ...(held ? { held } : {}),
       ...(pose ? { pose } : {}),
+      ...(g.name === 'drink' && g.weight > 0.25 ? { front: (g.A ? 'A' : 'B') as 'A' | 'B' } : {}),
     };
   }
 
-  /** Захват предмета: рука тянется к предмету (в координатах персонажа), затем несёт его у груди. */
+  /** Где предмет в координатах персонажа (на момент t0). */
+  private propLocal(p: Prop, t0: number, at: 'top' | 'grip' | 'front' = 'grip'): V {
+    const loc = this.locomotion(t0); const g = p.grip ?? { x: 0, y: -p.h * 0.5 };
+    const base: V = { x: (p.x - loc.x) * loc.dir, y: p.y };
+    if (at === 'top') return { x: base.x - Math.sign(base.x || 1) * p.w * 0.18, y: base.y - p.h * 0.92 };
+    if (at === 'front') return { x: base.x - Math.sign(base.x || 1) * p.w * 0.3, y: base.y - p.h * 0.35 };
+    return { x: base.x + g.x * loc.dir, y: base.y + g.y };
+  }
+
+  /** Захват предмета: рука тянется к предмету, несёт его у груди; putDown — несёт обратно и отпускает. */
   private pickTarget(t: number, s: 'A' | 'B', sh: V): { at: V; w: number } | undefined {
-    const a = this.acts.find((x): x is Extract<Action, { do: 'pickUp' }> => x.do === 'pickUp' && x.hand === s && t >= x.t);
+    const a = [...this.acts].reverse().find((x): x is Extract<Action, { do: 'pickUp' }> => x.do === 'pickUp' && x.hand === s && t >= x.t);
     if (!a) return undefined;
     const p = this.props.find((x) => x.id === a.prop); if (!p) return undefined;
-    const loc = this.locomotion(a.t); const sc = 1;
-    const local: V = { x: ((p.x - loc.x) / sc) * loc.dir, y: p.y };
+    const local = this.propLocal(p, a.t);
     const u = t - a.t; const reach = ease(u / (a.dur * 0.45));
     const hold = add(sh, { x: this.rig.armLen * 0.45, y: this.rig.armLen * 0.45 });
+    const pd = this.acts.find((x): x is Extract<Action, { do: 'putDown' }> => x.do === 'putDown' && x.prop === a.prop && x.t >= a.t);
+    if (pd && t >= pd.t) {
+      const v = t - pd.t; const k1 = ease(v / (pd.dur * 0.5)); const k2 = ease((v - pd.dur * 0.5) / (pd.dur * 0.5));
+      return { at: { x: lerp(hold.x, local.x, k1), y: lerp(hold.y, local.y, k1) }, w: 1 - k2 };
+    }
     if (u < a.dur * 0.5) return { at: local, w: reach };
     return { at: { x: lerp(local.x, hold.x, ease((u - a.dur * 0.5) / (a.dur * 0.5))), y: lerp(local.y, hold.y, ease((u - a.dur * 0.5) / (a.dur * 0.5))) }, w: 1 };
   }
 
+  /** Касание предмета: подвод руки (40 %), удержание (20 %), возврат (40 %). */
+  private reachTarget(t: number, s: 'A' | 'B'): { at: V; w: number } | undefined {
+    const a = this.acts.find((x): x is Extract<Action, { do: 'reach' }> => x.do === 'reach' && x.hand === s && t >= x.t && t <= x.t + x.dur);
+    if (!a) return undefined; const p = this.props.find((x) => x.id === a.prop); if (!p) return undefined;
+    const u = (t - a.t) / a.dur; const w = u < 0.4 ? ease(u / 0.4) : u < 0.6 ? 1 : 1 - ease((u - 0.6) / 0.4);
+    return { at: this.propLocal(p, a.t, a.at), w };
+  }
+
+  private heldAct(t: number, prop?: string): Extract<Action, { do: 'pickUp' }> | undefined {
+    return [...this.acts].reverse().find((x): x is Extract<Action, { do: 'pickUp' }> => {
+      if (x.do !== 'pickUp' || (prop && x.prop !== prop) || t < x.t + x.dur * 0.45) return false;
+      const pd = this.acts.find((y): y is Extract<Action, { do: 'putDown' }> => y.do === 'putDown' && y.prop === x.prop && y.t >= x.t);
+      return !pd || t < pd.t + pd.dur * 0.5;
+    });
+  }
+
   private held(t: number, joints: Partial<Record<BoneId, V>>): Frame['held'] {
-    const a = this.acts.find((x): x is Extract<Action, { do: 'pickUp' }> => x.do === 'pickUp' && t >= x.t + x.dur * 0.45);
-    if (!a) return undefined;
+    const a = this.heldAct(t); if (!a) return undefined;
     const hnd = joints[a.hand === 'A' ? 'handA' : 'handB']; if (!hnd) return undefined;
     return { prop: a.prop, at: add(hnd, { x: 0, y: this.rig.c.proportions.height * 0.035 }), angle: 0, hand: a.hand === 'A' ? 'A' : 'B' };
   }
 
   /** Захвачен ли предмет (тогда его не рисуют на исходном месте). */
-  isHeld(t: number, prop: string): boolean { return this.acts.some((x) => x.do === 'pickUp' && x.prop === prop && t >= x.t + x.dur * 0.45); }
+  isHeld(t: number, prop: string): boolean { return !!this.heldAct(t, prop); }
 }
 
 const ZERO: Expression = { browY: 0, browTilt: 0, lidTop: 0, lidBottom: 0, pupil: 1, mouthCurve: 0, mouthOpen: 0, mouthWide: 0, headTilt: 0, headNod: 0, shoulders: 0, lean: 0, blush: 0 };

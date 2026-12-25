@@ -2,6 +2,7 @@
 // Сцена = окружение (слои с глубиной) + персонажи (cf-character/1 + действия cf-actions/1)
 // + предметы + планы (камера, переход) + графика (экранные компоненты) + речь, подписи, звук, свет.
 // GPT заполняет эти данные; исполняемого кода сцены нет.
+import { Overlay } from '../../r3/overlays.js';
 import { z } from 'zod';
 import { ActionSchema } from './motion.js';
 
@@ -60,7 +61,7 @@ export const CameraSchema = z.object({
   frame: z.enum(['wide', 'medium', 'close', 'custom']),
   /** Цель: 'cast:<id>' (персонаж), 'head:<id>' (лицо), 'prop:<id>' (предмет) или точка мира. */
   target: z.string().optional(), point: Pt.optional(),
-  /** Для custom: видимая высота мира в px. */
+  /** Видимая высота мира в px: для custom обязательна, для medium/close — переопределяет (крупная голова, широкий кадр). */
   height: Num.positive().optional(),
   /** Смещение цели в кадре (доли кадра): например {x:0.2} — персонаж правее центра, место под графику слева. */
   offset: Pt.default({ x: 0, y: 0 }),
@@ -98,9 +99,10 @@ export const SceneSchema = z.object({
   cast: z.array(CastSchema).default([]),
   props: z.array(PropSchema).default([]),
   shots: z.array(ShotSchema).min(1),
+  overlays: z.array(Overlay).max(24).default([]),
   graphics: z.array(GraphicSchema).default([]),
   narration: z.object({ text: z.string(), voice: z.string().default('ru'), speaker: z.string().optional(), at: Num.default(0), audio: z.string().optional(), words: z.array(WordSchema).default([]) }).optional(),
-  captions: z.object({ style: z.enum(['karaoke', 'phrase', 'none']).default('karaoke'), y: Num.default(1500), accent: z.array(z.string()).default([]) }).default({ style: 'karaoke', y: 1500, accent: [] }),
+  captions: z.object({ plate:z.boolean().optional(), style: z.enum(['karaoke', 'phrase', 'none']).default('karaoke'), y: Num.default(1500), accent: z.array(z.string()).default([]) }).default({ style: 'karaoke', y: 1500, accent: [] }),
   audio: z.array(z.object({ t: Num, sfx: z.enum(['whoosh', 'pop', 'click', 'type', 'ding']), gain: Num.default(0.6) })).default([]),
   lighting: z.object({ tint: z.string().optional(), tintOpacity: Num.default(0), vignette: Num.min(0).max(1).default(0.25), glows: z.array(z.object({ x: Num, y: Num, r: Num, color: z.string(), opacity: Num.default(0.35), when: z.string().optional() })).default([]) }).default({ tintOpacity: 0, vignette: 0.25, glows: [] }),
 }).superRefine((s, ctx) => {
@@ -112,6 +114,7 @@ export const SceneSchema = z.object({
     if (k === 'prop' && !ids.has(id!)) ctx.addIssue({ code: 'custom', message: `камера: нет предмета ${id}` });
   }
   for (const c of s.cast) for (const a of c.actions) if (a.do === 'pickUp' && !s.props.some((p) => p.id === a.prop && p.pickable)) ctx.addIssue({ code: 'custom', message: `${c.id}: pickUp несуществующего/невзятого предмета ${a.prop}` });
+  for (const c of s.cast) for (const a of c.actions) if ((a.do === 'reach' || a.do === 'putDown') && !ids.has(a.prop)) ctx.addIssue({ code: 'custom', message: `${c.id}: ${a.do} несуществующего предмета ${a.prop}` });
   const last = s.shots.at(-1)!; if (last.t + last.dur < s.duration - 0.01) ctx.addIssue({ code: 'custom', message: 'планы не покрывают длительность сцены' });
 });
 export type Scene = z.infer<typeof SceneSchema>;
@@ -135,7 +138,7 @@ export function solveShot(s: Scene, sh: Shot, u: number, subjects: Record<string
   if (c.frame === 'wide') { visH = H; if (sub) cx = sub.x; }
   else if (sub) {
     const head = kind === 'head' || c.frame === 'close';
-    visH = c.frame === 'custom' && c.height ? c.height : c.frame === 'medium' ? sub.height * 1.55 : sub.height * 0.72;
+    visH = c.height ?? (c.frame === 'medium' ? sub.height * 1.55 : sub.height * 0.72);
     cx = sub.x; cy = head ? sub.floor - sub.height * 0.8 : sub.floor - sub.height * 0.55;
   } else if (c.point) { cx = c.point.x; cy = c.point.y; visH = c.height ?? H * 0.6; }
   // движение внутри плана
@@ -197,7 +200,8 @@ export function estimateWords(text: string, t0: number, t1: number): z.infer<typ
 
 /**
  * Привязка к речи: любое поле `t` вида "@слово", "@слово#2" (второе вхождение) или "@слово+0.3"
- * заменяется временем начала слова в озвучке; `dur: "auto"` у плана — до начала следующего плана.
+ * заменяется временем начала слова в озвучке; `until: "@слово"` у действия задаёт dur до этого слова;
+ * `dur: "auto"` у плана — до начала следующего плана.
  * Так GPT ставит смену планов и появление графики на слова, а не на секунды.
  */
 export function resolveCues(raw: unknown, words: { w: string; t0: number; t1: number }[], duration: number): unknown {
@@ -210,7 +214,17 @@ export function resolveCues(raw: unknown, words: { w: string; t0: number; t1: nu
   };
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
-    if (v && typeof v === 'object') { const o: Record<string, unknown> = {}; for (const [k, x] of Object.entries(v)) o[k] = (k === 't' || k === 'at') && typeof x === 'string' && x.startsWith('@') ? at(x) : walk(x); return o; }
+    if (v && typeof v === 'object') {
+      const o: Record<string, unknown> = Object.create(null);
+      for (const [k, x] of Object.entries(v)) {
+        // Only the host clock resolves speech cues. The layer owns its local timeline.
+        if (k === 'layer' && 'provider' in v && v.provider === 'r2') o[k] = x;
+        else o[k] = (k === 't' || k === 'at' || k === 'until') && typeof x === 'string' && x.startsWith('@') ? at(x) : walk(x);
+      }
+      // until — конец действия по слову: dur = until − t (поза до следующей фразы, склейка точно на слове)
+      if (typeof o.until === 'number' && typeof o.t === 'number') { o.dur = Math.round((o.until - o.t) * 1000) / 1000; delete o.until; }
+      return o;
+    }
     return v;
   };
   const out = walk(raw) as { shots?: { t: number; dur: number | string }[] };

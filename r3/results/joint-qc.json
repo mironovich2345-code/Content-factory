@@ -1,0 +1,91 @@
+{
+  "status": "PASS",
+  "geometry": {},
+  "checks": [
+    {
+      "id": "hook",
+      "status": "PASS",
+      "grid": {
+        "fps": 30,
+        "from": 4,
+        "durationInFrames": 44,
+        "phase": 0.013333333333333336
+      },
+      "issues": [],
+      "hidden": 0,
+      "metrics": {
+        "audio": true,
+        "container": "isom",
+        "width": 1080,
+        "height": 1920,
+        "codec": "h264",
+        "fps": 30,
+        "duration": 22.8,
+        "frames": 684,
+        "peak": 0.7172476053237915,
+        "audioDuration": 22.778791666666667
+      }
+    },
+    {
+      "id": "tabs",
+      "status": "PASS",
+      "grid": {
+        "fps": 30,
+        "from": 58,
+        "durationInFrames": 81,
+        "phase": 0.032333333333333325
+      },
+      "issues": [],
+      "hidden": 0
+    },
+    {
+      "id": "doc",
+      "status": "PASS",
+      "grid": {
+        "fps": 30,
+        "from": 258,
+        "durationInFrames": 73,
+        "phase": 0.010999999999999233
+      },
+      "issues": [],
+      "hidden": 0
+    },
+    {
+      "id": "mute",
+      "status": "PASS",
+      "grid": {
+        "fps": 30,
+        "from": 337,
+        "durationInFrames": 66,
+        "phase": 0.014333333333333087
+      },
+      "issues": [],
+      "hidden": 0
+    },
+    {
+      "id": "timer",
+      "status": "PASS",
+      "grid": {
+        "fps": 30,
+        "from": 404,
+        "durationInFrames": 75,
+        "phase": 0.03166666666666629
+      },
+      "issues": [],
+      "hidden": 0
+    },
+    {
+      "id": "finish",
+      "status": "PASS",
+      "grid": {
+        "fps": 30,
+        "from": 541,
+        "durationInFrames": 59,
+        "phase": 0.012333333333334195
+      },
+      "issues": [],
+      "hidden": 0
+    }
+  ],
+  "qcMs": 23460
+}

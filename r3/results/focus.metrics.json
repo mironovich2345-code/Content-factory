@@ -1,0 +1,76 @@
+{
+ "tts": "RHVoice anna (LGPL), темп 82 %",
+ "wordTiming": "по фразам: 11 отрезков речи",
+ "voiceSec": 21.924331,
+ "resolveMs": 1530,
+ "prepareMs": 6388,
+ "renderMs": 104178,
+ "frames": 684,
+ "msPerFrame": 152,
+ "qcMs": 23460,
+ "qc": "PASS",
+ "totalMs": 134507,
+ "words": 48,
+ "shots": [
+  {
+   "t": 0,
+   "dur": 1.891,
+   "frame": "custom",
+   "transition": "cut"
+  },
+  {
+   "t": 1.891,
+   "dur": 3.208,
+   "frame": "custom",
+   "transition": "cut"
+  },
+  {
+   "t": 5.099,
+   "dur": 1.06,
+   "frame": "custom",
+   "transition": "cut"
+  },
+  {
+   "t": 6.159,
+   "dur": 2.25,
+   "frame": "custom",
+   "transition": "cut"
+  },
+  {
+   "t": 8.409,
+   "dur": 2.63,
+   "frame": "custom",
+   "transition": "cut"
+  },
+  {
+   "t": 11.039,
+   "dur": 2.386,
+   "frame": "custom",
+   "transition": "cut"
+  },
+  {
+   "t": 13.425,
+   "dur": 2.725,
+   "frame": "custom",
+   "transition": "cut"
+  },
+  {
+   "t": 16.15,
+   "dur": 1.771,
+   "frame": "custom",
+   "transition": "cut"
+  },
+  {
+   "t": 17.921,
+   "dur": 2.263,
+   "frame": "custom",
+   "transition": "cut"
+  },
+  {
+   "t": 20.184,
+   "dur": 2.616,
+   "frame": "custom",
+   "transition": "cut"
+  }
+ ]
+}

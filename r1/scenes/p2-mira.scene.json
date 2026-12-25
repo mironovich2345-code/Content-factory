@@ -1,0 +1,473 @@
+{
+ "schema": "cf-scene/1",
+ "id": "p2-mira",
+ "title": "R1-P2: Мира — как нейросеть упрощает обычную работу",
+ "profile": "B-presenter",
+ "duration": 18,
+ "environment": "@room",
+ "cast": [
+  {
+   "id": "mira",
+   "character": "mira",
+   "scale": 1.9,
+   "z": 30,
+   "start": {
+    "x": 520,
+    "dir": 1
+   },
+   "actions": [
+    {
+     "do": "emote",
+     "t": 0,
+     "emotion": "excited",
+     "dur": 0.01
+    },
+    {
+     "do": "gesture",
+     "t": 0.05,
+     "name": "wave",
+     "dur": 1.7,
+     "hand": "B"
+    },
+    {
+     "do": "emote",
+     "t": "@Знаете",
+     "emotion": "thinking",
+     "dur": 0.25
+    },
+    {
+     "do": "gesture",
+     "t": "@Знаете",
+     "name": "think",
+     "dur": 1.9,
+     "hand": "B"
+    },
+    {
+     "do": "turnHead",
+     "t": "@Знаете",
+     "turn": -0.2,
+     "tilt": -5,
+     "dur": 0.4
+    },
+    {
+     "do": "emote",
+     "t": "@Письма",
+     "emotion": "sad",
+     "dur": 0.25
+    },
+    {
+     "do": "gesture",
+     "t": "@Письма",
+     "name": "shrug",
+     "dur": 1.6
+    },
+    {
+     "do": "turnHead",
+     "t": "@Письма",
+     "turn": 0,
+     "tilt": 0,
+     "dur": 0.4
+    },
+    {
+     "do": "emote",
+     "t": "@Теперь",
+     "emotion": "happy",
+     "dur": 0.25
+    },
+    {
+     "do": "turnHead",
+     "t": "@открываю-0.2",
+     "turn": 0.25,
+     "tilt": 3,
+     "dur": 0.35
+    },
+    {
+     "do": "reach",
+     "t": "@открываю-0.15",
+     "prop": "laptop",
+     "hand": "B",
+     "dur": 1.15,
+     "at": "front"
+    },
+    {
+     "do": "pose",
+     "t": "@прошу",
+     "name": "explain",
+     "until": "@Она",
+     "fadeIn": 0,
+     "fadeOut": 0
+    },
+    {
+     "do": "emote",
+     "t": "@Она",
+     "emotion": "excited",
+     "dur": 0.2
+    },
+    {
+     "do": "pose",
+     "t": "@Она",
+     "name": "point",
+     "until": "@а",
+     "fadeIn": 0,
+     "fadeOut": 0
+    },
+    {
+     "do": "emote",
+     "t": "@а",
+     "emotion": "thinking",
+     "dur": 0.25
+    },
+    {
+     "do": "turnHead",
+     "t": "@а",
+     "turn": 0.3,
+     "tilt": 4,
+     "dur": 0.4
+    },
+    {
+     "do": "emote",
+     "t": "@Пока",
+     "emotion": "happy",
+     "dur": 0.25
+    },
+    {
+     "do": "turnHead",
+     "t": "@Пока",
+     "turn": 0,
+     "tilt": 0,
+     "dur": 0.4
+    },
+    {
+     "do": "pickUp",
+     "t": "@Пока-0.1",
+     "prop": "cup",
+     "hand": "B",
+     "dur": 1.1
+    },
+    {
+     "do": "gesture",
+     "t": "@пью-0.25",
+     "name": "drink",
+     "dur": 1.25,
+     "hand": "B"
+    },
+    {
+     "do": "putDown",
+     "t": "@Вот-0.15",
+     "prop": "cup",
+     "dur": 0.9
+    },
+    {
+     "do": "emote",
+     "t": "@Вот",
+     "emotion": "happy",
+     "dur": 0.25
+    },
+    {
+     "do": "gesture",
+     "t": "@нейросеть#2",
+     "name": "present",
+     "dur": 1.7,
+     "hand": "A"
+    },
+    {
+     "do": "emote",
+     "t": "@Попробуйте-0.15",
+     "emotion": "excited",
+     "dur": 0.2
+    },
+    {
+     "do": "pose",
+     "t": "@Попробуйте",
+     "name": "celebrate",
+     "dur": 2.4,
+     "fadeIn": 0
+    },
+    {
+     "do": "blink",
+     "t": 3.4
+    }
+   ]
+  }
+ ],
+ "props": [
+  {
+   "from": "lamp",
+   "id": "lamp",
+   "x": 736,
+   "y": -381,
+   "z": 24,
+   "states": [
+    {
+     "t": "@секунды",
+     "state": "on"
+    }
+   ]
+  },
+  {
+   "from": "laptop",
+   "id": "laptop",
+   "x": 860,
+   "y": -352,
+   "z": 26,
+   "state": "closed",
+   "states": [
+    {
+     "t": "@открываю+0.35",
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "from": "cup",
+   "id": "cup",
+   "x": 706,
+   "y": -333,
+   "z": 27,
+   "pickable": true
+  }
+ ],
+ "shots": [
+  {
+   "t": 0,
+   "dur": "auto",
+   "camera": {
+    "frame": "medium",
+    "target": "cast:mira",
+    "offset": {
+     "x": -0.08,
+     "y": 0
+    },
+    "move": {
+     "type": "pushIn",
+     "amount": 0.14
+    }
+   },
+   "note": "открытие: приветствие, движение с первого кадра"
+  },
+  {
+   "t": "@Знаете",
+   "dur": "auto",
+   "camera": {
+    "frame": "close",
+    "target": "head:mira",
+    "height": 980,
+    "offset": {
+     "x": 0,
+     "y": 0.04
+    },
+    "move": {
+     "type": "pushIn",
+     "amount": 0.06
+    },
+    "blur": 4
+   },
+   "transition": "cut",
+   "note": "крупный: вопрос зрителю"
+  },
+  {
+   "t": "@Письма",
+   "dur": "auto",
+   "camera": {
+    "frame": "medium",
+    "target": "cast:mira",
+    "offset": {
+     "x": 0.06,
+     "y": 0
+    },
+    "move": {
+     "type": "panLeft",
+     "amount": 0.05
+    },
+    "blur": 1.5
+   },
+   "transition": "cut",
+   "note": "средний: рутина"
+  },
+  {
+   "t": "@Теперь",
+   "dur": "auto",
+   "camera": {
+    "frame": "wide",
+    "move": {
+     "type": "pushIn",
+     "amount": 0.1
+    }
+   },
+   "transition": "smooth",
+   "note": "общий: комната, стол, ноутбук открывается"
+  },
+  {
+   "t": "@прошу",
+   "dur": "auto",
+   "camera": {
+    "frame": "medium",
+    "target": "cast:mira",
+    "offset": {
+     "x": -0.14,
+     "y": 0
+    },
+    "move": {
+     "type": "pushIn",
+     "amount": 0.05
+    },
+    "blur": 2
+   },
+   "transition": "cut",
+   "note": "средний: жест к ноутбуку (иллюстрированная поза на склейке)"
+  },
+  {
+   "t": "@Она",
+   "dur": "auto",
+   "camera": {
+    "frame": "custom",
+    "point": {
+     "x": 660,
+     "y": 1430
+    },
+    "height": 1180,
+    "move": {
+     "type": "pushIn",
+     "amount": 0.08
+    },
+    "blur": 2
+   },
+   "transition": "cut",
+   "note": "Мира и ноутбук: указывает на результат"
+  },
+  {
+   "t": "@а",
+   "dur": "auto",
+   "camera": {
+    "frame": "close",
+    "target": "head:mira",
+    "height": 1050,
+    "offset": {
+     "x": -0.06,
+     "y": 0.04
+    },
+    "move": {
+     "type": "pushIn",
+     "amount": 0.05
+    },
+    "blur": 4
+   },
+   "transition": "cut",
+   "note": "крупный: проверяет (смотрит на ноутбук)"
+  },
+  {
+   "t": "@Пока",
+   "dur": "auto",
+   "camera": {
+    "frame": "medium",
+    "target": "cast:mira",
+    "offset": {
+     "x": -0.06,
+     "y": 0
+    },
+    "move": {
+     "type": "pushIn",
+     "amount": 0.07
+    },
+    "blur": 2
+   },
+   "transition": "cut",
+   "note": "средний: какао"
+  },
+  {
+   "t": "@Вот",
+   "dur": "auto",
+   "camera": {
+    "frame": "close",
+    "target": "head:mira",
+    "height": 1000,
+    "offset": {
+     "x": 0.05,
+     "y": 0.04
+    },
+    "move": {
+     "type": "pullOut",
+     "amount": 0.08
+    },
+    "blur": 4
+   },
+   "transition": "cut",
+   "note": "крупный: вывод"
+  },
+  {
+   "t": "@Попробуйте",
+   "dur": "auto",
+   "camera": {
+    "frame": "wide",
+    "move": {
+     "type": "pullOut",
+     "amount": 0.12
+    }
+   },
+   "transition": "cut",
+   "note": "общий: финал (поза на склейке)"
+  }
+ ],
+ "graphics": [],
+ "narration": {
+  "text": "Привет, я Мира! Знаете, сколько времени съедает рутина? Письма, отчёты, заметки. Теперь я просто открываю ноутбук и прошу нейросеть. Она пишет черновик за секунды, а я только проверяю. Пока она работает, спокойно пью какао. Вот так нейросеть упрощает обычную работу. Попробуйте и вы!",
+  "speaker": "mira",
+  "at": 0.35
+ },
+ "captions": {
+  "style": "karaoke",
+  "y": 1560,
+  "accent": [
+   "рутина",
+   "нейросеть",
+   "секунды",
+   "какао",
+   "попробуйте"
+  ]
+ },
+ "audio": [
+  {
+   "t": 0.0,
+   "sfx": "pop",
+   "gain": 0.45
+  },
+  {
+   "t": "@Знаете",
+   "sfx": "whoosh",
+   "gain": 0.25
+  },
+  {
+   "t": "@открываю+0.35",
+   "sfx": "click",
+   "gain": 0.6
+  },
+  {
+   "t": "@черновик",
+   "sfx": "type",
+   "gain": 0.22
+  },
+  {
+   "t": "@секунды",
+   "sfx": "ding",
+   "gain": 0.35
+  },
+  {
+   "t": "@Попробуйте",
+   "sfx": "whoosh",
+   "gain": 0.3
+  }
+ ],
+ "lighting": {
+  "vignette": 0.22,
+  "glows": [
+   {
+    "x": 742,
+    "y": 1380,
+    "r": 210,
+    "color": "#ffd27a",
+    "opacity": 0.3,
+    "when": "prop:lamp=on"
+   }
+  ]
+ }
+}

@@ -1,0 +1,8 @@
+4366c1c7d115083e564fc8cf6ecbc2ba865982d4cf1e12ae349a7f49314c01e2  /tmp/finalA/focus.mp4
+51e4e8863f967ed20bd5904137643b09150db250fd106f67112eabf422cb4595  /tmp/finalA/focus.silent.mp4
+b2774f7beebd656b29e9fee51d72458340a5a15d6bbd8b5ca0582c534ef459b8  /tmp/finalA/focus.resolved.json
+b90e1ab2ad4f4a436e24a2e59596c864e2f008200bb6ba930294c7422cbd26d8  /tmp/finalA/focus-voice.wav
+24ce5be7bc2a2d4795c2be7d5e0480926b5943feecc9be7f1ce979388de3b1f0  /tmp/finalB/focus.mp4
+4989e722fe60b61e42cc45986eee99b71ba1d98ebed724dc512d3136cf444c29  /tmp/finalB/focus.silent.mp4
+b2774f7beebd656b29e9fee51d72458340a5a15d6bbd8b5ca0582c534ef459b8  /tmp/finalB/focus.resolved.json
+b90e1ab2ad4f4a436e24a2e59596c864e2f008200bb6ba930294c7422cbd26d8  /tmp/finalB/focus-voice.wav
